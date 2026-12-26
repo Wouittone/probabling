@@ -16,7 +16,7 @@ button{color:inherit;font:inherit;background:white;cursor:pointer;border:1px sol
 .card[aria-pressed=true]{border-color:#5742d1;background:#f1efff}
 .card strong{display:block;font-size:23px;margin:3px 0}.card span{float:right}
 .card b{display:block;color:#5742d1;margin-top:6px}a{color:inherit}.route{display:none}
-section{overflow:auto}table{width:100%;white-space:nowrap;border-collapse:collapse;font-size:14px}
+section{overflow:auto}th button{font-weight:bold;font-size:14px;padding:4px 9px}th button[aria-pressed=true]{color:white;background:#5742d1}table{width:100%;white-space:nowrap;border-collapse:collapse;font-size:14px}
 td,th{padding:9px;border-bottom:1px solid #d6ddd9;text-align:right}th:first-child{text-align:left}
 tbody tr:last-child{color:#5742d1;font-weight:bold}footer{margin-top:20px;font-size:13px;color:#425560}
 @media(max-width:820px){main{grid-template-columns:1fr}figure{min-height:310px}body{padding:16px}header span{font-size:10px}}
@@ -28,7 +28,7 @@ tbody tr:last-child{color:#5742d1;font-weight:bold}footer{margin-top:20px;font-s
 <nav><button onclick="zoom(.75)" aria-label="Zoom in">+</button><button onclick="zoom(1.33)" aria-label="Zoom out">−</button><button onclick="resetMap()">Reset</button></nav>
 <figcaption>S Start · F Finish · + Charger &nbsp; <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></figcaption>
 </figure><aside>@cards</aside></main>
-<section><h2>Same trip, different planners</h2>
+<section><h2>Same trip, different planners</h2><p>Select a planner to inspect its path, including rejected routes.</p>
 <table><thead><tr><th>Planner</th><th>Mean min</th><th>P95 min</th><th>Incl. time</th><th>Risk score</th><th>Status</th></tr></thead><tbody>@table</tbody></table>
 </section>
 <footer>Historical road snapshot · Low confidence · Synthetic delays, energy and charging · Strict fallback · Research only, unsafe for navigation.
@@ -36,6 +36,7 @@ tbody tr:last-child{color:#5742d1;font-weight:bold}footer{margin-top:20px;font-s
 <script>
 const map=document.querySelector('svg'),v=map.viewBox.baseVal;
 function selectPlan(i){
+ document.querySelectorAll('th button').forEach(el=>el.setAttribute('aria-pressed',String(el.getAttribute('onclick')==='selectPlan('+i+')')));
  document.querySelectorAll('.route').forEach((el,j)=>el.style.display=i===j?'inline':'none');
  document.querySelectorAll('.card').forEach((el,j)=>el.setAttribute('aria-pressed',String(i===j)));
 }

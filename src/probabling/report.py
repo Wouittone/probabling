@@ -30,14 +30,18 @@ def render(net, start, end, req, baselines, choices):
         layers += dot(station, "+", "#117467")
     cards = ""
     paths = ""
-    for i, r in enumerate(choices):
-        label = "ABC"[i]
+    plans = choices + [r for r, _ in baselines.values()]
+    for i, r in enumerate(plans):
         edges = [net.edges[j] for j in r.plan.path]
         points = " ".join(xy(point) for e in edges for point in e.shape)
         extra = ""
         if r.plan.stop:
             extra = dot(edges[r.plan.stop - 1].end, "+", "#007965", 28)
         paths += f'<g id="line{i}" class="route"><polyline points="{points}" stroke="white" stroke-width="16"/><polyline points="{points}" stroke="#5742d1" stroke-width="9"/>{extra}</g>'
+        if i >= len(choices):
+            continue
+        label = "ABC"[i]
+        estimated = sum(e.km for e in edges if e.estimated)
         prob = "" if r.on_time is None else f" · {r.on_time:.1%} on time"
         charge = f"+{r.charge:.2f} kWh" if r.charge else "No stop"
         text = "Recommended" if i == 0 else "Alternative"
@@ -50,13 +54,15 @@ def render(net, start, end, req, baselines, choices):
         <div>95th percentile {r.p95:.1f} min{prob}</div>
         <div>{r.drive:.1f} driving + {r.pause:.1f} break · {r.kwh:.2f} kWh</div>
         <div>€{r.generalized:.2f} incl. time · {r.reach:.3%} reach</div>
+        <div>{estimated:.1f} km with assumed speed limits</div>
         <b>{text}</b></button>"""
     layers += paths + dot(start, "S", "#203548", 25) + dot(end, "F", "#203548", 25)
     table = ""
-    for name, r in [(key, v[0]) for key, v in baselines.items()] + [
-        ("Probabling", choices[0])
-    ]:
-        table += f"<tr><th>{name}</th><td>{r.minutes:.1f}</td><td>{r.p95:.1f}</td><td>€{r.generalized:.2f}</td><td>€{r.score:.2f}</td><td>{r.status}</td></tr>"
+    rows = [
+        (key, v[0], len(choices) + i) for i, (key, v) in enumerate(baselines.items())
+    ]
+    for name, r, index in [*rows, ("Probabling", choices[0], 0)]:
+        table += f"<tr><th><button onclick='selectPlan({index})'>{name}</button></th><td>{r.minutes:.1f}</td><td>{r.p95:.1f}</td><td>€{r.generalized:.2f}</td><td>€{r.score:.2f}</td><td>{r.status}</td></tr>"
     summary = f"{req.battery:g} kWh available · €{req.vot:.2f}/min · {req.mode} · {req.reach:.2%} range target"
     if req.deadline is not None:
         summary += f" · {req.deadline:g} min budget ({req.confidence:.0%} target)"
