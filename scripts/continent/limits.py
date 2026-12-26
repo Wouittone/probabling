@@ -55,7 +55,16 @@ def fit(arcs, points, target):
         low[groups] = np.argmax(cdf >= 0.10, axis=1)
     del hist
     out = np.memmap(target, ARC, mode="w+", shape=arcs.shape)
-    errors = np.zeros(4)
+    metric_names = [
+        "default_mae_kmh",
+        "median_mae_kmh",
+        "capped_mae_kmh",
+        "default_above_limit_rate",
+        "capped_above_limit_rate",
+    ]
+    errors = np.zeros(len(metric_names))
+    class_stats = np.zeros((len(CLASSES), len(metric_names) + 1))
+    cell_stats = np.zeros((181 * 361, len(metric_names) + 1))
     n = 0
     changed = 0
     for idx, rows, keys in blocks(arcs, points):
@@ -66,12 +75,22 @@ def fit(arcs, points, target):
         defaults = DEFAULTS[k % STRATA]
         caps = np.minimum(low[k], defaults)
         n += len(val)
-        errors += [
-            np.abs(val - defaults).sum(),
-            np.abs(val - medians[k]).sum(),
-            np.count_nonzero(defaults > val),
-            np.count_nonzero(caps > val),
+        measures = [
+            np.abs(val - defaults),
+            np.abs(val - medians[k]),
+            np.abs(val - caps),
+            defaults > val,
+            caps > val,
         ]
+        for j, values in enumerate(measures):
+            errors[j] += values.sum()
+        for j, values in enumerate([np.ones(len(k)), *measures]):
+            class_stats[:, j] += np.bincount(
+                k % len(CLASSES), values, minlength=len(CLASSES)
+            )
+            cell_stats[:, j] += np.bincount(
+                k // STRATA, values, minlength=len(cell_stats)
+            )
         out[idx] = rows
         inferred = np.minimum(rows["speed"][mask], low[keys[mask]])
         changed += int(np.sum(inferred != rows["speed"][mask]))
@@ -79,16 +98,20 @@ def fit(arcs, points, target):
     out.flush()
     metrics = dict(
         zip(
-            [
-                "default_mae_kmh",
-                "median_mae_kmh",
-                "default_above_limit_rate",
-                "capped_above_limit_rate",
-            ],
-            (errors / n).tolist() if n else [None] * 4,
+            metric_names,
+            (errors / n).tolist() if n else [None] * len(errors),
             strict=True,
         )
     )
+    represented = cell_stats[cell_stats[:, 0] > 0]
+    by_class = {
+        road: {
+            "test": int(row[0]),
+            **dict(zip(metric_names, (row[1:] / row[0]).tolist(), strict=True)),
+        }
+        for road, row in zip(CLASSES, class_stats, strict=True)
+        if row[0]
+    }
     return {
         "directed_arcs": len(arcs),
         "directed_km_including_turn_copies": round(km, 1),
@@ -98,6 +121,14 @@ def fit(arcs, points, target):
         "no_numeric_limit": unknown,
         "assumed_caps_reduced": changed,
         **metrics,
+        "cells_with_holdout": len(represented),
+        "cells_median_mae_below_default": int(
+            np.count_nonzero(represented[:, 2] < represented[:, 1])
+        ),
+        "cells_capped_mae_below_default": int(
+            np.count_nonzero(represented[:, 3] < represented[:, 1])
+        ),
+        "by_road_class": by_class,
     }
 
 
