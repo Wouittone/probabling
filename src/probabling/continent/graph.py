@@ -87,7 +87,12 @@ class Network:
             return np.memmap(path, dtype, mode="r", shape=shape)
 
         self.coords = read("points", np.int32, (vertices, 2))
-        self.arcs = read("arcs", ARC, (edges,))
+        raw = self.directory / "arcs.bin"
+        fitted = self.directory / "fitted.bin"
+        self.calibrated = (
+            fitted.exists() and fitted.stat().st_mtime_ns > raw.stat().st_mtime_ns
+        )
+        self.arcs = read("fitted" if self.calibrated else "arcs", ARC, (edges,))
         self.offsets = read("offsets", np.uint32, (vertices + 1,))
         self.reverse = read("reverse", np.uint32, (edges, 2))
         self.reverse_offsets = read("reverse_offsets", np.uint32, (vertices + 1,))
