@@ -152,3 +152,71 @@ def test_conditional_speeds_and_directional_access(tmp_path):
     net = Network(tmp_path)
     assert sorted(net.arcs["speed"].tolist()) == [5, 40, 48]
     assert 3 not in net.arcs["way"]
+
+
+@pytest.mark.parametrize("restriction", ["no_straight_on", "only_straight_on"])
+@pytest.mark.parametrize("split_way", [False, True])
+def test_via_ways_remember_approach_only_when_sequence_matches(
+    tmp_path, restriction, split_way
+):
+    source = tmp_path / "sequence.osm.pbf"
+    with osmium.SimpleWriter(str(source)) as writer:
+        for i in range(1, 8):
+            writer.add_node(
+                osmium.osm.mutable.Node(
+                    id=i, location=(-100 + i * 0.01, 40 + (0.04 if i == 7 else 0))
+                )
+            )
+        ways = {
+            10: [1, 2],
+            11: [2, 3, 4],
+            12: [4, 5],
+            14: [2, 7],
+            15: [3, 7],
+            16: [4, 7],
+            17: [7, 5],
+            18: [6, 2],
+        }
+        via = [11]
+        if split_way:
+            ways[11] = [2, 3]
+            ways[13] = [3, 4]
+            via.append(13)
+        for key, nodes in sorted(ways.items()):
+            writer.add_way(
+                osmium.osm.mutable.Way(
+                    id=key, nodes=nodes, tags={"highway": "primary", "oneway": "yes"}
+                )
+            )
+        writer.add_relation(
+            osmium.osm.mutable.Relation(
+                id=1,
+                members=[
+                    ("w", 10, "from"),
+                    *(("w", i, "via") for i in via),
+                    ("w", 12, "to"),
+                ],
+                tags={"type": "restriction", "restriction": restriction},
+            )
+        )
+    subprocess.run([COMPILER, tmp_path, source], check=True)
+    net = Network(tmp_path)
+    assert net.stats["via_way_rules"] == 1
+    assert net.stats["turn_states"] == 3
+    assert net.stats["unsupported_turns"] == 0
+
+    def route(a, b):
+        def node(i):
+            return int(np.flatnonzero(net.coords[:, 1] == -1000000000 + i * 100000)[0])
+
+        return net.route(node(a), node(b), distance_table())
+
+    direct = [10, 11, 13 if split_way else 11, 12]
+    assert list(net.arcs[route(6, 5).arcs]["way"]) == [18, *direct[1:]]
+    if restriction.startswith("no"):
+        assert list(net.arcs[route(1, 5).arcs]["way"]) != direct
+        assert np.isfinite(route(1, 5).weight)
+    else:
+        assert list(net.arcs[route(1, 5).arcs]["way"]) == direct
+        assert not np.isfinite(route(1, 7).weight)
+        assert np.isfinite(route(6, 7).weight)

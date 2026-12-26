@@ -2,6 +2,7 @@
 // non-junction shape vertices, and expand via-node turn restrictions into
 // states.
 #include "index.hpp"
+#include "restrictions.hpp"
 #include <bit>
 #include <filesystem>
 #include <iostream>
@@ -253,6 +254,7 @@ static bool is_charger(const Tags &t) {
 class Compiler {
   IdSet used, split, ways_seen;
   std::vector<Rule> rules;
+  std::vector<WaySequence> sequences;
   std::vector<Point> coords, points;
   std::vector<uint8_t> traits;
   std::vector<Id> remap, offsets;
@@ -303,32 +305,49 @@ class Compiler {
       restriction = get(t, "restriction:motor_vehicle");
     if (restriction.empty())
       restriction = get(t, "restriction");
-    if (!restriction.starts_with("no_") && !restriction.starts_with("only_"))
+    if (!restriction.starts_with("no_") && !restriction.starts_with("only_")) {
+      if (!get(t, "restriction:conditional").empty())
+        omitted++;
       return;
+    }
     auto except = get(t, "except");
     if (except.find("motorcar") != except.npos ||
         except.find("motor_vehicle") != except.npos)
       return;
-    Rule rule{0, 0, 0, restriction.starts_with("only_"),
-              restriction == "no_u_turn"};
+    std::vector<Id> from, to, via;
+    U64 junction = 0;
     for (auto &member : r.members()) {
       std::string_view role = member.role();
-      if (role == "from" && !rule.from)
-        rule.from = member.positive_ref();
-      else if (role == "to" && !rule.to)
-        rule.to = member.positive_ref();
-      else if (role == "via" && !rule.via &&
-               member.type() == osmium::item_type::node)
-        rule.via = member.positive_ref();
+      auto id = member.positive_ref();
+      if (role == "via" && !junction &&
+          member.type() == osmium::item_type::node)
+        junction = id;
+      else if (member.type() == osmium::item_type::way && id < invalid &&
+               (role == "from" || role == "to" || role == "via"))
+        (role == "from" ? from : (role == "to" ? to : via)).push_back(id);
       else {
         omitted++;
         return;
       }
     }
-    if (rule.via && rule.from && rule.to) {
-      rules.push_back(rule);
-      split.insert(rule.via);
+    if (from.empty() || to.empty() || (junction != 0) == !via.empty()) {
+      omitted++;
+      return;
     }
+    bool only = restriction.starts_with("only_");
+    for (Id a : from)
+      for (Id b : to) {
+        if (junction) {
+          rules.push_back(
+              {a, b, junction, only, restriction.ends_with("u_turn")});
+          split.insert(junction);
+        } else {
+          WaySequence seq{{a}, only};
+          seq.ways.insert(seq.ways.end(), via.begin(), via.end());
+          seq.ways.push_back(b);
+          sequences.push_back(std::move(seq));
+        }
+      }
   }
   void collect(const osmium::Node &n) {
     if (!n.location().valid())
@@ -429,7 +448,7 @@ class Compiler {
       d = count;
     }
     std::cerr << count << " directed arcs before turn expansion\n";
-    arcs.reserve(count + rules.size() * 6);
+    arcs.reserve(count + rules.size() * 8 + sequences.size() * 16);
     arcs.resize(count);
     auto cursor = offsets;
     std::ifstream input("edges.tmp", std::ios::binary);
@@ -484,7 +503,9 @@ class Compiler {
           if (r.from == clone.via) {
             if (r.only) {
               has_only = true;
-              only_match |= r.to == out.way;
+              only_match |=
+                  r.to == out.way &&
+                  (r.from != r.to || (r.uturn == (next == clone.prev)));
             } else if (r.to == out.way &&
                        (!r.uturn || r.from != r.to || next == clone.prev))
               allow = false;
@@ -496,9 +517,18 @@ class Compiler {
         throw std::runtime_error("Too many turn arcs");
       offsets.push_back(arcs.size());
     }
+    std::vector<Id> bases;
+    bases.reserve(clones.size());
+    for (const auto &clone : clones)
+      bases.push_back(clone.base);
+    size_t skipped =
+        TurnSequences().expand(sequences, points, offsets, arcs, bases);
+    omitted += skipped;
     std::ofstream stats("graph.json");
     stats << "{\"version\":1,\"ways\":" << way_count << ",\"junctions\":" << n
-          << ",\"turn_states\":" << clones.size() << ",\"arcs\":" << arcs.size()
+          << ",\"turn_states\":" << points.size() - n
+          << ",\"arcs\":" << arcs.size()
+          << ",\"via_way_rules\":" << sequences.size() - skipped
           << ",\"unsupported_turns\":" << omitted
           << ",\"missing_refs\":" << missing << "}\n";
     stats.close();
