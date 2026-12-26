@@ -1,0 +1,262 @@
+// Fixed additive shortest paths and exact access to a given path. Non-additive
+// battery, charging, risk and time-of-day decisions live in Python.
+#include "index.hpp"
+#include <pybind11/numpy.h>
+#include <pybind11/stl.h>
+#include <queue>
+
+namespace py = pybind11;
+using namespace roads;
+using U32 = py::array_t<Id, py::array::c_style>;
+using I32 = py::array_t<int32_t, py::array::c_style>;
+using F64 = py::array_t<double, py::array::c_style>;
+constexpr double inf = std::numeric_limits<double>::infinity();
+
+struct Metric {
+  const double *table;
+  double minimum = inf;
+  Metric(const F64 &cost) : table(cost.data()) {
+    if (cost.size() != 11 * 151 * 32 * 2)
+      throw std::invalid_argument("Invalid metric shape");
+    for (py::ssize_t i = 0; i < cost.size(); i += 2) {
+      if (!std::isfinite(table[i]) || table[i] <= 0 ||
+          !std::isfinite(table[i + 1]) || table[i + 1] < 0)
+        throw std::invalid_argument("Metrics must be finite and positive per "
+                                    "km, with nonnegative fixed cost");
+      minimum = std::min(minimum, table[i]);
+    }
+  }
+  double weight(const Arc &arc) const {
+    auto i = 2 * ((arc.road * 151 + arc.speed) * 32 + arc.flags);
+    return table[i] * arc.decimeters * 0.0001 + table[i + 1];
+  }
+};
+
+struct Label {
+  double cost = inf;
+  Id parent = invalid, arc = invalid;
+};
+struct Entry {
+  double key;
+  Id node;
+  double cost;
+  bool operator<(const Entry &rhs) const {
+    return key != rhs.key ? key > rhs.key : node > rhs.node;
+  }
+};
+struct Side {
+  std::vector<Label> labels;
+  std::vector<Id> touched;
+  std::priority_queue<Entry> pq;
+  explicit Side(size_t n) : labels(n) {}
+  void reset() {
+    for (Id u : touched)
+      labels[u] = {};
+    touched.clear();
+    pq = {};
+  }
+  void push(Id node, Id parent, Id arc, double cost, double key) {
+    if (labels[node].cost == inf)
+      touched.push_back(node);
+    labels[node] = {cost, parent, arc};
+    pq.push({key, node, cost});
+  }
+  // With simultaneous path sources, each root's parent encodes its index.
+  Id trace(Id v, std::vector<Id> &edges) const {
+    while (labels[v].arc != invalid) {
+      edges.push_back(labels[v].arc);
+      v = labels[v].parent;
+    }
+    return labels[v].parent;
+  }
+};
+
+class Graph {
+  I32 points_;
+  U32 offsets_, arcs_, revptr_, rev_, component_;
+  const Point *points;
+  const Id *ptr, *revptr, *components;
+  const Arc *edges;
+  const Incoming *rev;
+  Id n, real;
+  Side front, back;
+  void check(Id u) const {
+    if (u >= n)
+      throw std::out_of_range("Bad vertex");
+  }
+  template <class Fn> void neighbors(Id u, bool backwards, Fn visit) const {
+    if (backwards) {
+      for (Id i = revptr[u]; i < revptr[u + 1]; i++)
+        visit(rev[i].tail, rev[i].id);
+    } else {
+      for (Id i = ptr[u]; i < ptr[u + 1]; i++)
+        visit(edges[i].head, i);
+    }
+  }
+  void from_path(const Metric &metric, const std::vector<Id> &nodes,
+                 bool backwards, double budget) {
+    Side &side = backwards ? back : front;
+    side.reset();
+    for (Id i = 0; i < nodes.size(); i++) {
+      auto u = nodes[i];
+      if (side.labels[u].cost > 0)
+        side.push(u, i, invalid, 0, 0);
+    }
+    while (!side.pq.empty()) {
+      auto [key, u, cost] = side.pq.top();
+      side.pq.pop();
+      if (cost != side.labels[u].cost)
+        continue;
+      neighbors(u, backwards, [&](Id v, Id arc) {
+        auto d = cost + metric.weight(edges[arc]);
+        if (d <= budget && d < side.labels[v].cost)
+          side.push(v, u, arc, d, d);
+      });
+    }
+  }
+
+public:
+  Graph(I32 points, U32 offsets, U32 arcs, U32 revptr, U32 rev, U32 components,
+        Id real)
+      : points_(points), offsets_(offsets), arcs_(arcs), revptr_(revptr),
+        rev_(rev), component_(components),
+        points(reinterpret_cast<const Point *>(points.data())),
+        ptr(offsets.data()), revptr(revptr.data()),
+        components(components.data()),
+        edges(reinterpret_cast<const Arc *>(arcs.data())),
+        rev(reinterpret_cast<const Incoming *>(rev.data())),
+        n(points.size() / 2), real(real), front(n), back(n) {
+    if (!n || real > n || offsets.size() != n + 1 || revptr.size() != n + 1 ||
+        components.size() != n || arcs.size() != 4LL * ptr[n] ||
+        rev.size() != 2LL * ptr[n] || this->revptr[n] != ptr[n])
+      throw std::invalid_argument("Mismatched graph files");
+  }
+  std::pair<Id, double> snap(double y, double x, double radius,
+                             Id min_component) const {
+    if (!(std::abs(y) <= 89.9 && std::abs(x) <= 180 && radius > 0 &&
+          radius <= 50000))
+      throw std::invalid_argument("Invalid coordinates or snapping radius");
+    double dy = radius / 110000;
+    double dx = dy / std::max(0.01, std::cos((std::abs(y) + dy) * 0.017453293));
+    Point q{int32_t(std::round(y * 1e7)), int32_t(std::round(x * 1e7))};
+    Id best = invalid;
+    double d = radius;
+    auto lower = [&](Id tile) {
+      return std::lower_bound(points, points + real, tile,
+                              [](Point a, Id key) { return a.tile() < key; }) -
+             points;
+    };
+    auto row = [&](double v) {
+      return int(std::clamp((v + 90) * 20, 0., 3600.));
+    };
+    auto col = [&](double v) {
+      return int(std::clamp((v + 180) * 20, 0., 7200.));
+    };
+    for (int lat = row(y - dy); lat <= row(y + dy); lat++) {
+      Id begin = lower(lat * 7201 + col(x - dx)),
+         end = lower(lat * 7201 + col(x + dx) + 1);
+      for (Id u = begin; u < end; u++) {
+        if (components[u] < min_component || ptr[u] == ptr[u + 1] ||
+            revptr[u] == revptr[u + 1])
+          continue;
+        double du = distance(q, points[u]);
+        if (du >= d)
+          continue;
+        bool local = false;
+        for (Id i = ptr[u]; i < ptr[u + 1]; i++)
+          if (edges[i].road >= 2 && !(edges[i].flags & Link)) {
+            local = true;
+            break;
+          }
+        if (local) {
+          best = u;
+          d = du;
+        }
+      }
+    }
+    return {best, d};
+  }
+  // Balanced bidirectional A*. The lower bound is consistent because each
+  // stored length rounds up and every edge costs at least minimum per km.
+  py::tuple route(Id start, Id end, const F64 &table, bool astar,
+                  double limit) {
+    check(start);
+    check(end);
+    Metric metric(table);
+    front.reset();
+    back.reset();
+    if (start == end)
+      return py::make_tuple(std::vector<Id>{}, 0., 0);
+    auto potential = [&](Id v) {
+      if (!astar)
+        return 0.;
+      return (distance(points[v], points[end]) -
+              distance(points[v], points[start])) *
+             metric.minimum / 2000;
+    };
+    front.push(start, invalid, invalid, 0, potential(start));
+    back.push(end, invalid, invalid, 0, -potential(end));
+    Id meeting = invalid;
+    double best = inf;
+    size_t count = 0;
+    while (!front.pq.empty() && !back.pq.empty()) {
+      if (front.pq.top().key + back.pq.top().key >= best ||
+          front.pq.top().key + back.pq.top().key > limit)
+        break;
+      // Expand the side with fewer settled and discovered nodes.
+      bool backwards = front.touched.size() > back.touched.size();
+      auto &side = backwards ? back : front;
+      auto &other = backwards ? front : back;
+      auto [key, u, cost] = side.pq.top();
+      side.pq.pop();
+      if (cost != side.labels[u].cost)
+        continue;
+      count++;
+      neighbors(u, backwards, [&](Id v, Id arc) {
+        double d = cost + metric.weight(edges[arc]);
+        if (d > limit || d >= side.labels[v].cost)
+          return;
+        side.push(v, u, arc, d, d + (backwards ? -1 : 1) * potential(v));
+        auto sum = d + other.labels[v].cost;
+        if (sum < best && sum <= limit) {
+          best = sum;
+          meeting = v;
+        }
+      });
+    }
+    std::vector<Id> path;
+    if (meeting != invalid) {
+      front.trace(meeting, path);
+      std::reverse(path.begin(), path.end());
+      back.trace(meeting, path);
+    }
+    return py::make_tuple(path, best, count);
+  }
+  py::list access(const std::vector<Id> &nodes, const std::vector<Id> &stations,
+                  const F64 &table, double budget) {
+    Metric metric(table);
+    for (auto u : nodes)
+      check(u);
+    from_path(metric, nodes, false, budget);
+    from_path(metric, nodes, true, budget);
+    py::list result;
+    for (auto v : stations) {
+      check(v);
+      auto d1 = front.labels[v].cost, d2 = back.labels[v].cost;
+      if (d1 > budget || d2 > budget)
+        continue;
+      std::vector<Id> into, out;
+      Id i = front.trace(v, into), j = back.trace(v, out);
+      std::reverse(into.begin(), into.end());
+      result.append(py::make_tuple(v, i, j, d1 + d2, into, out));
+    }
+    return result;
+  }
+};
+PYBIND11_MODULE(_evroads, m) {
+  py::class_<Graph>(m, "Graph")
+      .def(py::init<I32, U32, U32, U32, U32, U32, Id>())
+      .def("route", &Graph::route)
+      .def("access", &Graph::access)
+      .def("snap", &Graph::snap);
+}

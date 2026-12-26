@@ -1,0 +1,131 @@
+"""Directed continental road graph. Read-only maps are shared across queries."""
+
+import importlib.util
+import json
+import sysconfig
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+CLASSES = (
+    "motorway",
+    "trunk",
+    "primary",
+    "secondary",
+    "tertiary",
+    "unclassified",
+    "residential",
+    "living_street",
+    "service",
+    "road",
+    "track",
+)
+ASSUMED, TOLL, SIGNAL, LOCAL, LINK = 1, 2, 4, 8, 16
+INVALID = 2**32 - 1
+ARC = np.dtype(
+    [
+        ("head", "<u4"),
+        ("dm", "<u4"),
+        ("way", "<u4"),
+        ("road", "u1"),
+        ("speed", "u1"),
+        ("flags", "u1"),
+        ("reserved", "u1"),
+    ]
+)
+TABLE_SHAPE = (len(CLASSES), 151, 32, 2)
+ENGINE = Path("artifacts/native") / (
+    "_evroads" + sysconfig.get_config_var("EXT_SUFFIX")
+)
+
+
+def _load():
+    if not ENGINE.exists():
+        raise FileNotFoundError(
+            "Run uv run --group continent python scripts/continent/build.py first"
+        )
+    spec = importlib.util.spec_from_file_location("_evroads", ENGINE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def cost(table, arcs):
+    coefficients = table[arcs["road"], arcs["speed"], arcs["flags"]]
+    return coefficients[:, 0] * (arcs["dm"] * 0.0001) + coefficients[:, 1]
+
+
+def distance_table():
+    table = np.zeros(TABLE_SHAPE)
+    table[..., 0] = 1.0
+    return table
+
+
+@dataclass(frozen=True)
+class PathResult:
+    arcs: np.ndarray
+    weight: float
+    settled: int
+
+
+class Network:
+    """One reusable query workspace per instance. Arc lengths are decimeters."""
+
+    def __init__(self, directory):
+        self.directory = Path(directory)
+        self.stats = json.loads((self.directory / "graph.json").read_text())
+        if self.stats["version"] != 1 or not np.little_endian:
+            raise ValueError("Expected graph version 1 and a little-endian host")
+        vertices = self.stats["junctions"] + self.stats["turn_states"]
+        edges = self.stats["arcs"]
+
+        def read(name, dtype, shape):
+            path = self.directory / (name + ".bin")
+            if path.stat().st_size != np.dtype(dtype).itemsize * np.prod(shape):
+                raise ValueError(f"Truncated or mismatched graph component {name}")
+            return np.memmap(path, dtype, mode="r", shape=shape)
+
+        self.coords = read("points", np.int32, (vertices, 2))
+        self.arcs = read("arcs", ARC, (edges,))
+        self.offsets = read("offsets", np.uint32, (vertices + 1,))
+        self.reverse = read("reverse", np.uint32, (edges, 2))
+        self.reverse_offsets = read("reverse_offsets", np.uint32, (vertices + 1,))
+        self.sizes = read("components", np.uint32, (vertices,))
+        self.engine = _load().Graph(
+            self.coords,
+            self.offsets,
+            self.arcs.view(np.uint32),
+            self.reverse_offsets,
+            self.reverse,
+            self.sizes,
+            self.stats["junctions"],
+        )
+
+    def snap(self, point, radius=2000, min_component=100):
+        """Return road node and straight-line access distance in meters."""
+        node, meters = self.engine.snap(*point, radius, min_component)
+        if node == INVALID:
+            raise ValueError(f"No suitable junction within {radius:g} m of {point}")
+        return node, meters
+
+    def route(self, origin, destination, table, *, astar=True, limit=float("inf")):
+        path, weight, visited = self.engine.route(
+            origin, destination, table, astar, limit
+        )
+        return PathResult(np.asarray(path, dtype=np.uint32), weight, visited)
+
+    def vertices(self, origin, arc_ids):
+        return np.r_[np.uint32(origin), self.arcs["head"][arc_ids]]
+
+    def check_path(self, origin, destination, arc_ids):
+        vertices = self.vertices(origin, arc_ids)
+        if (
+            vertices[-1] != destination
+            or np.any(arc_ids < self.offsets[vertices[:-1]])
+            or np.any(arc_ids >= self.offsets[vertices[:-1] + 1])
+        ):
+            raise ValueError("Discontinuous or forbidden road movement")
+
+    def access(self, vertices, station_nodes, table, budget):
+        return self.engine.access(vertices.tolist(), list(station_nodes), table, budget)
