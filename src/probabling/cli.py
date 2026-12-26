@@ -30,7 +30,18 @@ def main():
     )
     parser.add_argument("--from", type=point, dest="origin", default=START)
     parser.add_argument("--to", type=point, default=END)
-    parser.add_argument("--battery", type=float, default=1.5, help="usable kWh (0–60)")
+    parser.add_argument("--battery", type=float, default=1.5, help="initial usable kWh")
+    parser.add_argument(
+        "--max-stops",
+        type=int,
+        help="maximum charging stops (default unlimited, 0 disables charging)",
+    )
+    parser.add_argument(
+        "--capacity",
+        type=float,
+        default=60.0,
+        help="usable pack capacity in kWh (default 60)",
+    )
     parser.add_argument("--vot", type=float, default=0.8, help="euros per minute")
     parser.add_argument(
         "--risk", choices=["neutral", "averse", "deadline"], default="neutral"
@@ -50,6 +61,8 @@ def main():
             args.confidence,
             args.reach,
             args.seed,
+            max_stops=args.max_stops,
+            capacity=args.capacity,
         )
         net = Network()
         planner = Planner(net)
@@ -83,6 +96,11 @@ def main():
     if not choices:
         print("No feasible plan found in this candidate set. No report written.")
         return 2
+    for number, s in enumerate(choices[0].sessions, 1):
+        lat, lon = net.coords[s.node]
+        print(
+            f"Stop {number} • {lat:.5f},{lon:.5f} • +{s.charge:.2f} kWh • {s.minutes:.1f} min"
+        )
     args.output.parent.mkdir(exist_ok=True, parents=True)
     args.output.write_text(
         render(net, start, end, req, baselines, choices), encoding="utf-8"

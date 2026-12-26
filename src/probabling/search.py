@@ -1,10 +1,11 @@
 """Reference solvers and bounded route/profile/station enumeration."""
 
+from functools import cache
 from time import perf_counter
 
 import networkx as nx
 
-from .model import PROFILES, Plan, Scenarios, segment
+from .model import PROFILES, Plan, Scenarios, energy_factor, segment
 from .roads import distance
 
 
@@ -91,31 +92,94 @@ class Planner:
                     add(Plan(path, profile))
             fast = [baselines["Dijkstra"][0]]
             fast_ms = baselines["Dijkstra"][1]
-            # One possible stop. Preserve the incoming road through the station.
-            for station in self.net.stations:
-                if station in (start, end):
-                    continue
-                for metric in ("time", "energy"):
-                    tick = perf_counter()
-                    try:
-                        first = self.path(start, station, metric)
-                        last = self.path(station, end, metric, incoming=first[-1])
-                    except nx.NetworkXNoPath:
-                        continue
-                    if metric == "time":
-                        fast_ms += 1000 * (perf_counter() - tick)
-                    for profile in PROFILES:
-                        plan = Plan(first + last, profile)
-                        direct = add(plan)
-                        if direct.status == "range":
-                            direct = add(Plan(plan.path, profile, (len(first),)))
-                        if metric == "time" and profile == "normal":
-                            fast.append(direct)
+            limit = (
+                req.max_stops if req.max_stops is not None else len(self.net.stations)
+            )
+            if limit:
+                fast_ms += self._via_chargers(start, end, req, limit, add, fast)
             baselines["Via Dijkstra"] = (
                 min(fast, key=lambda r: (r.status != "ok", r.minutes)),
                 fast_ms,
             )
         return baselines, list(evaluated.values()), 1000 * (perf_counter() - started)
+
+    def _via_chargers(self, start, end, req, limit, add, fast):
+        """Expand reachable station chains one charging opportunity at a time."""
+        stations = set(self.net.stations) - {start, end}
+        factor = energy_factor(req)
+        fast_ms = 0.0
+
+        @cache
+        def leg(incoming, target, metric):
+            nonlocal fast_ms
+            tick = perf_counter()
+            node = start if incoming is None else self.net.edges[incoming].end
+            try:
+                return self.path(node, target, metric, incoming=incoming)
+            except nx.NetworkXNoPath:
+                return ()
+            finally:
+                if metric == "time":
+                    fast_ms += 1000 * (perf_counter() - tick)
+
+        @cache
+        def demand(path, profile):
+            return factor * sum(segment(self.net.edges[i], profile)[2] for i in path)
+
+        # A label contains the incoming turn history, prior stop offsets,
+        # profile, visited chargers and whether every leg was fastest-path.
+        layer = [
+            ((), (), profile, frozenset(), profile == "normal") for profile in PROFILES
+        ]
+        for _ in range(min(limit, len(stations))):
+            following = {}
+            for path, stops, profile, visited, is_fast in layer:
+                available = req.capacity if path else req.battery
+                incoming = path[-1] if path else None
+                for station in sorted(stations - visited):
+                    for metric in ("time", "energy"):
+                        prefix = leg(incoming, station, metric)
+                        if not prefix or demand(prefix, profile) > available:
+                            continue
+                        if any(self.net.edges[i].end == end for i in prefix):
+                            continue
+                        arrived = path + prefix
+                        offsets = (*stops, len(arrived))
+                        via_fast = is_fast and metric == "time"
+                        extend = False
+                        for objective in ("time", "energy"):
+                            suffix = leg(prefix[-1], end, objective)
+                            if not suffix:
+                                continue
+                            full = arrived + suffix
+                            if not stops:
+                                add(Plan(full, profile))
+                            result = add(Plan(full, profile, offsets))
+                            if via_fast and objective == "time":
+                                fast.append(result)
+                            if result.status != "ok":
+                                extend = True
+                        if not extend:
+                            continue
+                        # Merge equivalent arrival states within this depth.
+                        # Keep a time-only label for the Via Dijkstra baseline.
+                        key = (prefix[-1], profile, via_fast)
+                        weight = sum(self.weights[i]["time"] for i in arrived)
+                        if key not in following or weight < following[key][0]:
+                            following[key] = (
+                                weight,
+                                (
+                                    arrived,
+                                    offsets,
+                                    profile,
+                                    visited | {station},
+                                    via_fast,
+                                ),
+                            )
+            layer = [label for _, label in following.values()]
+            if not layer:
+                break
+        return fast_ms
 
 
 def frontier(results):

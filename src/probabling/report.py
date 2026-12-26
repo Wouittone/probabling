@@ -68,6 +68,9 @@ def render(net, start, end, req, baselines, choices):
     for name, r, index in [*rows, ("Probabling", choices[0], 0)]:
         table += f"<tr><th><button onclick='selectPlan({index})'>{name}</button></th><td>{r.minutes:.1f}</td><td>{r.p95:.1f}</td><td>€{r.generalized:.2f}</td><td>€{r.score:.2f}</td><td>{r.status}</td></tr>"
     summary = f"{req.battery:g} kWh available · €{req.vot:.2f}/min · {req.mode} · {req.reach:.2%} range target"
+    summary += f" · {req.capacity:g} kWh pack"
+    if req.max_stops is not None:
+        summary += f" · Stop limit {req.max_stops}"
     if req.deadline is not None:
         summary += f" · {req.deadline:g} min budget ({req.confidence:.0%} target)"
     html = files("probabling").joinpath("report.html").read_text()
