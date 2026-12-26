@@ -196,7 +196,7 @@ class Simulation:
                 }
             )
         # Initial energy is valued on consumption, purchased energy at payment.
-        initial_used = np.minimum(req.battery, energy_draw * energy)
+        initial_used = np.minimum(self.driving.home_stock, energy_draw * energy)
         initial = initial_used * req.home_price / AC_EFFICIENCY
         cash = initial + toll + paid
         total = cash + req.vot * elapsed
@@ -237,7 +237,9 @@ class Simulation:
                 "kwh": energy,
                 "initial_eur": float(initial.mean()),
                 "purchased_remaining_kwh": float(
-                    np.maximum(0, inventory - (req.battery - initial_used)).mean()
+                    np.maximum(
+                        0, inventory - (self.driving.home_stock - initial_used)
+                    ).mean()
                 ),
                 "tolls_eur": toll,
                 "charging_eur": float(paid.mean()),

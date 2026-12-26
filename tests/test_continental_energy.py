@@ -293,3 +293,61 @@ def test_speed_can_avoid_a_stop_and_enforce_user_cap(simulate):
         planner.solve(0, 2, replace(req, mode="deadline", deadline=10)).status
         == "deadline"
     )
+
+
+def test_strict_outage_limits_and_restored_reserve(simulate):
+    from probabling.continent.planner import Planner
+    from probabling.continent.recovery import Incident, recover
+
+    planner = Planner(
+        Line([5, 5, 50]), [station(1), station(1, name="duplicate"), station(2)]
+    )
+    req = Trip(
+        capacity=19,
+        battery=10,
+        max_stops=3,
+        departure_hour=23,
+        deadline=200,
+        mode="deadline",
+    )
+    incident = Incident("1", 5, 0, 100, 5, 55, 90, 50, completed_stops=1, spent_km=1)
+    strict = recover(planner, 0, 3, req, incident)
+    assert strict.status == "alert" and not strict.alternatives
+    assert strict.diagnostics["reason"] == "strict_fallback"
+    flex = replace(req, deviation_km=10, deviation_minutes=30, deviation_euros=5)
+    outcome = recover(planner, 0, 3, flex, incident)
+    assert outcome.status == "ok"
+    assert outcome.request.departure_hour == pytest.approx(2 / 3)
+    assert outcome.request.max_stops == 2 and outcome.request.deadline == 100
+    winner = outcome.alternatives[0]
+    assert winner["legs"][1]["station"]["id"] == "2"
+    assert winner["deviation"]["added_km"] == pytest.approx(6)
+    assert winner["initial_eur"] == 0
+    d = Driving(flex)
+    assert winner["legs"][0]["deviation_kwh_at_q"] == pytest.approx(
+        4 * d.deviation_rate * d.factor
+    )
+    assert winner["legs"][1]["deviation_kwh_at_q"] == pytest.approx(
+        10 * d.deviation_rate * d.factor
+    )
+    for request in [
+        replace(flex, deviation_km=5.9),
+        replace(flex, deadline=99),
+        replace(flex, max_stops=1),
+    ]:
+        result = recover(planner, 0, 3, request, incident)
+        assert result.status == "alert" and not result.alternatives
+
+
+def test_recovery_all_limits_inclusive(simulate):
+    from probabling.continent.recovery import Incident
+
+    incident = Incident("1", 5, 5, 0, 20, 100, 60, 10)
+    req = Trip(deviation_km=15, deviation_minutes=10, deviation_euros=3)
+    ev = {"stops": 1, "km": 115, "minutes": 70, "euros": 13, "legs": [{"km": 35}]}
+    assert incident.accepts(ev, req)
+    for key in ("km", "minutes", "euros"):
+        assert not incident.accepts({**ev, key: ev[key] + 0.01}, req)
+    assert not incident.accepts({**ev, "stops": 0}, req)
+    assert not replace(incident, spent_minutes=1).accepts(ev, req)
+    assert incident.accepts({**ev, "euros": 500}, replace(req, deviation_euros=None))

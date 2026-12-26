@@ -179,7 +179,17 @@ class Corridor:
             "mixed": MODES,
         }[policy]
         origin = Label(
-            req.battery, req.battery, req.battery, 0, 0, 0, 0, None, 0, 0, ""
+            req.battery,
+            req.battery,
+            self.driving.home_stock,
+            0,
+            0,
+            0,
+            0,
+            None,
+            0,
+            0,
+            "",
         )
         states = [[origin]]
         n = len(self.branches)
@@ -188,6 +198,8 @@ class Corridor:
             candidates = {}
             b = self.branches[j]
             for i in range(j):
+                if self.driving.diversion and not i and j == n - 1:
+                    continue
                 if not states[i]:
                     continue
                 a = self.branches[i]

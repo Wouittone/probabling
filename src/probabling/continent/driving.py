@@ -103,6 +103,7 @@ class Driving:
     def __init__(self, req, *, diversion=None):
         self.req = req
         self.diversion = diversion
+        self.home_stock = req.battery if diversion is None else diversion.initial_stock
         self.slowdown = hourly_slowdown()
         self.factor = energy_factor(req)
         # One conservative flat-road deviation model for all legs. The

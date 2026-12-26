@@ -2,6 +2,7 @@
 
 import csv
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -146,9 +147,23 @@ def load(directory):
 
 def compatible(stations, plug, unavailable):
     """One service option per junction, preferring known power and short access distance."""
+    # A site can be present in several feeds. Suppress duplicate records at
+    # the failed junction or within 100 m of the unavailable coordinates.
+    failed = [s for s in stations if s.name in unavailable] if unavailable else []
     selected = {}
     for station in stations:
         if station.plug != plug or station.name in unavailable:
+            continue
+        if failed and any(
+            station.node == s.node
+            or 111_200
+            * math.hypot(
+                station.lat - s.lat,
+                (station.lon - s.lon) * math.cos(math.radians(s.lat)),
+            )
+            <= 100
+            for s in failed
+        ):
             continue
         old = selected.get(station.node)
 
