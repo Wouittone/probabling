@@ -1,167 +1,136 @@
-# Probabling routing algorithm
+# Routing algorithm
 
-**Status — proposed first Python version.** The product goal is Bayesian route
-planning with adjustable risk tolerance. The model, risk scale and search limits
-below are design proposals pending review against the original discussion.
+For a departure and destination, choose a route, speed profile and resupply
+plan together. Compare feasible plans in euros using the driver's value of time
+(VOT). A slower road or speed may win if it avoids a charging stop. The
+[product scope](scope.md) defines release constraints and unresolved decisions.
 
-Given a start, destination and departure instant, recommend a feasible route.
-Show its typical duration, how bad a slow trip could be and the expected time
-cost of choosing it over the fastest route on average.
+## Inputs
 
-## Planning contract
+| Input | Meaning |
+| --- | --- |
+| Journey | Origin, destination, departure instant with time zone |
+| Vehicle | Fuel or electricity, current usable quantity, capacity, speed-dependent consumption, compatible stations and refill or charging characteristics |
+| Value of time | Adjustable nonnegative €/min, personal default **0.80** (€48/h), professional **2.00** (€120/h) |
+| Risk mode | Risk-neutral, risk-averse or deadline-constrained |
+| Deadline | Arrival instant and minimum on-time probability, default **95%** when a deadline applies |
+| Prices | Fuel or electricity unit prices, tolls, station tariffs and fees |
+| Reachability | Per-leg confidence q, default **99.9%**, and strict or flexible fallback |
+| Flexible limits | Maximum added distance and time, and optionally maximum added monetary cost |
 
-- Accept a versioned directed graph with stable edge IDs, endpoints, positive
-  baseline traversal times in seconds, a region and an IANA time zone per edge.
-  The graph provider applies mode, access and turn restrictions before search,
-  expanding nodes into turn states where needed. Remove known closed edges.
-  Assume this topology stays fixed throughout the trip.
-- Accept start and end nodes, a timezone-aware departure instant, risk tolerance
-  `r` in [0, 1], and an optional arrival deadline at or after departure.
-  Reject unknown nodes, invalid times, nonfinite values and out-of-range inputs.
-  A valid same-node request returns an empty route of zero duration. Return
-  `no_route` if no eligible path connects the nodes.
-- Pin a fitted model, graph snapshot, observation cutoff, scenario count and
-  random seed per request. Exclude observations unavailable at planning time.
-  Reject mismatched model and graph versions or a failed model fit.
-- Return the selected ordered edge IDs and the ranked alternatives. For each,
-  return the mean, median, 90th percentile, slowest-decile mean and score in
-  seconds, median arrival instant, and probability of arrival by the deadline
-  when supplied. Include the difference in mean duration from the lowest-mean
-  candidate, flags for edges without observations, search limits and run metadata.
+Use km, km/h, minutes, euros and either kWh or liters consistently. Reject
+incompatible units, unknown nodes, invalid times, negative limits, quantities
+outside capacity and probabilities outside [0, 1]. Require a positive q,
+an arrival instant for deadline mode and explicit flexible limits until
+defaults are agreed. Never silently relax a constraint.
 
-## Learning traversal times
+Each directed road edge supplies distance, applicable speed limits, a
+conditional travel-time distribution, a consumption model, sample count and
+sample age. Respect turn restrictions, closures and vehicle access. Station
+records describe location, compatibility, prices, opening conditions, service
+rates and available evidence about queues or outages.
 
-Train offline in **PyMC**. Each observation records edge ID, entry instant,
-elapsed seconds and trip ID. Reject duplicate traversal records, unknown edges
-and nonpositive or nonfinite durations. Keep genuine long delays. Flag incomplete
-trips separately since dropping interrupted journeys can bias the tail downward.
-Use completed traversals for the first fit and report the exclusion rate.
+## Estimating travel and energy use
 
-For observation i on edge e in region g, let b be the local hour of week at
-entry and j the trip. Model the natural log of duration relative to baseline.
+Opted-in devices summarize observations locally by road segment, time period
+and conditions. Upload only anonymized aggregates. The model must work without
+raw traces or persistent trip identifiers. Preserve enough information about
+dispersion to estimate tails. Counts and mean durations alone are insufficient.
 
-```text
-log(seconds_i / baseline_e) ~ Normal(mu + region_g + edge_e + hour_b + trip_j, sigma)
-mu                          ~ Normal(0, 0.5)
-region_g, edge_e, hour_b, trip_j ~ Normal(0, scale_for_effect)
-scale_for_effect, sigma      ~ HalfNormal(0.5)
-```
+The first implementation will use Python. A proposed baseline uses PyMC for
+offline Bayesian fitting, ArviZ for diagnostics and NumPy for online sampling.
+For example, fit histogram counts with a multinomial likelihood whose bin
+probabilities come from a positive travel-time model. Partially pool related
+roads and periods. For sparse or old observations, rely more on priors,
+widen uncertainty and flag the evidence gap. Validate the choice of priors
+and bins before adopting them.
 
-Normal parameters denote mean and standard deviation. Give each effect family
-its own scale. These starting priors are dimensionless. Check prior predictive
-durations against plausible trips before fitting. Pooling lets sparse edges
-borrow information from their region. For an unseen edge in a known region,
-draw its effect from the fitted edge population once per scenario. Apply the
-same rule for unseen regions or hours. Never substitute zero travel time.
+For each simulated journey, sample shared conditions and model parameters
+once, then edge-level variation conditional on them. Reuse scenarios across
+plans for fair comparisons. Evaluate each edge at its simulated entry instant,
+including any preceding stops. Use local time for traffic periods and elapsed
+time for clock arithmetic. Never sum edge percentiles to obtain a trip percentile.
 
-Fit with NUTS using four chains. Inspect divergences, rank-normalized R-hat,
-bulk and tail effective sample sizes with **ArviZ**. As initial release gates,
-require zero post-warmup divergences, R-hat below 1.01 and both effective sample
-sizes at least 400 for monitored parameters. Persist posterior draws, feature
-mapping, training cutoff, diagnostics and dependency versions. Keep inference
-off the request path.
+A target speed is a legal upper bound. Traffic may force slower progress.
+For example, a prototype can use the greater of sampled traffic time and
+60 × distance / target speed in minutes, provided the traffic model represents
+unrestricted driver pace subject to road rules. Use the resulting driving
+conditions for consumption. Account for uncertainty in consumption as well
+as travel time. Recheck time-dependent limits and never advise exceeding them.
 
-## Candidate search and simulation
+## Search and evaluation
 
-1. Generate up to 10 shortest loopless paths by baseline duration and up to 10
-   by posterior predictive median duration per edge at departure. Use Yen's
-   algorithm with deterministic edge-ID tie breaks. Preserve parallel roads
-   as distinct choices. Deduplicate identical edge sequences. Freeze this set
-   across risk settings. A small exhaustive graph can bypass the cap in tests.
-2. Generate 10,000 scenarios with **NumPy**. For each, sample one joint posterior
-   draw with replacement and one new trip effect from its fitted population.
-   Share both across candidates. The trip effect captures common slowdowns.
-   Reuse a standard normal residual for the same edge and entry-hour bucket
-   across alternatives within a scenario. Draw independent residuals for
-   different edges. Key randomness by scenario and stable IDs so candidate
-   iteration order cannot change results.
-3. For each path start the clock at departure. At each edge, convert the current
-   instant to local time to find b. Multiply the baseline by the exponential of
-   the modeled log ratio including the residual. Advance the clock by that
-   duration in UTC. Record total elapsed seconds. Reject nonfinite simulations.
-4. Score whole-trip samples and rank the candidates. Cache samples for changes
-   to risk tolerance or deadline alone. Invalidate them when any simulation
-   input changes.
+1. Generate candidate paths that cover fast, inexpensive and reliable options.
+   Extend partial paths with legal segment speeds and compatible station
+   actions, including how much to buy. Include passing a station without
+   stopping. Apply the same process to fuel and electric vehicles.
+2. Track arrival time, remaining energy or fuel, expense and uncertainty at
+   each extension. Enforce the reachability rule for every leg, including
+   the first and last. A short low-charge path can be worse downstream than
+   a longer path with more usable energy.
+3. Simulate each complete plan. Advance the clock through driving, queuing,
+   connecting or fueling, and service. Update inventory and tariffs at each
+   stop. Track station availability separately from physical reachability.
+4. Apply hard constraints, score survivors, then select alternatives. Return
+   a distinct reason for disconnected roads, insufficient range or a missed
+   probability threshold when known. Distinguish an exhausted search budget
+   from proven infeasibility.
 
-The result is the best **among generated candidates**. Both searches can miss
-a reliable detour. The first version chooses a fixed path and does not model
-mid-trip rerouting or scheduled departures.
+A proposed Python search uses multiple labels per node with discretized speed
+and refill choices. Retain different time and inventory states. Prune only
+when future feasibility and objective dominance are established, or label
+the search approximate. Re-evaluate finalists without rounding inventory.
+Report the best plans found within the search budget. Exact enumeration on
+small graphs provides a reference.
 
-## Risk and ranking
+## Cost and risk
 
-For N equally weighted total durations sorted from fastest to slowest, use
-nearest-rank quantiles (one-based index ceil(pN)). Let M be the sample mean
-and S the mean of the largest N/10 samples, also called empirical CVaR at 90%.
-Require N to be a positive multiple of ten. Take exactly that many tail samples
-even when durations tie at the cutoff.
+Compute the following in each scenario, with VOT in €/min.
 
-```text
-score(r) = r * M + (1 - r) * S
-```
+~~~text
+T = driving minutes + resupply break minutes
+C = energy or fuel cost + tolls + resupply cost
+G = C + VOT × T
+~~~
 
-Minimize score. At r = 1 the traveler accepts delays to minimize average time.
-At r = 0 the planner minimizes the average duration in the worst tenth of trips.
-Break exact ties by lower M, then lexicographic edge-ID sequence. Round only
-for display. Estimate on-time probability as the fraction of arrivals at or
-before the deadline. The deadline is informational in this proposal.
+Count each expense once. One proposed convention values starting inventory
+consumed at the supplied unit price, charges purchases at station tariffs,
+and includes session fees once. Track inventory by source, consuming starting
+stock first. Report purchased energy remaining at arrival so the user can
+see the effect of this accounting choice.
 
-### Worked decision
+| Mode | Selection among reachable plans |
+| --- | --- |
+| Risk-neutral | Minimize E[G]. |
+| Risk-averse | Minimize E[G] plus a penalty for uncertainty. |
+| Deadline-constrained | Require P(departure + T ≤ deadline) ≥ threshold, then minimize E[G]. |
 
-Suppose route A takes 10 minutes in nine scenarios and 50 in one. Route B
-always takes 18 minutes. For a deadline 18 minutes after departure the results
-are as follows, with times expressed in minutes for readability.
+For the first risk-averse experiment use E[G] + λ × SD(G), with dimensionless
+λ > 0. The penalty and its calibration remain proposals. All modes enforce
+resupply confidence. With a deadline, report the probability even outside
+deadline mode. Estimate it from the fraction of complete scenarios arriving
+on time, including equality. A failed journey cannot count as on time.
+Do not score an incomplete trip as a cheap, short success.
 
-| Route | Mean | p90 | Slowest tenth | On time | Score at r = 0.5 | Score at r = 1 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| A | 14 | 10 | 50 | 90% | 32 | 14 |
-| B | 18 | 18 | 18 | 100% | 18 | 18 |
+## Alternatives and explanations
 
-B costs four extra minutes on average. A wins at or above r = 8/9, including
-the crossover where the lower mean breaks the tie. The p90 alone would hide
-A's 50-minute delay.
+Return the selected plan and up to two other distinct Pareto choices. Aim
+for two or three when available. Compare expected total time and monetary
+cost, plus the active risk penalty in risk-averse mode. A plan dominates
+another if it is no worse on every active dimension and strictly better on
+at least one. Filter infeasible plans first. Preserve the selected optimum
+when choosing a representative subset. Prefer useful extremes over near
+duplicates. Show fewer options when the frontier is small.
 
-## Verification before release
+For each plan expose the route, speed profile, stops and amounts, E[G], E[C],
+E[T], expected driving and break minutes, trip-time percentiles (initially
+p50 and p90), and on-time probability when applicable. Show risk penalties
+separately. Report per-leg reachability, the weakest leg, sample counts and
+ages, and stale, cold-start or low-coverage warnings. Distinguish model
+confidence from the probability of reaching a station.
 
-### Deterministic acceptance cases
-
-- Feed the worked example directly to the scorer. Check both endpoints, the
-  crossover, deadline equality and the case where all ten samples tie.
-- On a two-edge route departing at 08:59 UTC with UTC edges, force the first
-  edge to take 120 seconds. Check that the second uses the 09:00 bucket.
-  Repeat across a daylight-saving transition and verify UTC elapsed time.
-- With identical inputs and a fixed seed, reverse candidate generation order.
-  Require identical per-route samples and rankings. Identical prefixes must
-  reach their common final node at identical times within each scenario.
-- Exercise disconnected nodes, a same-node query, forbidden turns, parallel
-  edges, missing observations, stale graph IDs and invalid risk values.
-  Check the documented status or fallback for each.
-
-### Predictive and search quality
-
-Use rolling chronological splits with whole trips held out. At each cutoff,
-fit on earlier observations and simulate the actual paths of later trips
-using only information available at departure. Compare against baseline
-durations and a historical resampling model by hour of week.
-
-Report median absolute error, 90th-percentile pinball loss, observed coverage
-of the predicted 90th percentile and Brier score for fixed deadlines.
-Break down results by region, time of day and data sparsity. Use trip-level
-bootstrap intervals to show uncertainty. Observations of one chosen route
-cannot establish how an untraveled alternative would have performed.
-
-On small graphs enumerate all loopless paths and score them using the same
-scenarios. Report how often the capped search misses the winner and the
-excess score in seconds. Repeat with independent seeds and doubled scenario
-counts to measure ranking stability separately from search error. Record
-request latency and peak memory by candidate count and path length. Set
-deployment thresholds after benchmarking representative graphs.
-
-## Decisions to confirm
-
-- Does risk tolerance describe aversion to slow trips, or should the user
-  specify a minimum probability of meeting a deadline?
-- Are timestamped edge traversals with trip IDs available? End-to-end times
-  alone would require a different observation model.
-- Which transport modes and network sizes must the first release support?
-  Timetables and transfer failures would require explicit waiting and
-  connection logic.
+For two feasible plans, divide money saved by extra minutes to find the
+risk-neutral break-even VOT. For example, “B saves €2 and adds 10 minutes.
+It costs less overall if your time is worth less than €0.20/min.” At equality
+the plans tie. For equal times compare money directly. Explain any risk
+penalty or binding constraint separately.

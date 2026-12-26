@@ -1,4 +1,11 @@
-# probabling
-A Bayesian route planner with risk tolerance settings
+# Probabling
 
-See the [proposed routing algorithm](docs/algorithm.md) for the Python model, risk settings, worked example and validation plan.
+Probabling is an open-source route planner for iOS and Android. It weighs time,
+money and uncertainty when choosing roads, legal driving speeds and charging
+or fueling stops.
+
+The project is at the specification stage. The first routing prototype will
+use Python and probabilistic programming libraries.
+
+- [Routing algorithm](docs/algorithm.md) covers inputs, route selection and user-facing trade-offs.
+- [Project scope](docs/scope.md) records product constraints, milestones and open questions.
