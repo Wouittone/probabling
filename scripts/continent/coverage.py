@@ -52,9 +52,27 @@ def collect(folder):
         or any(set(c[-1]) != set(curves) for c in cells.values())
     ):
         raise ValueError("Incomplete grid results")
+    limits = {}
+    if (folder / "limit-cells.csv").exists() or (
+        folder / "limit-cells.csv.gz"
+    ).exists():
+        for row in read(folder, "limit-cells.csv"):
+            train, test, unknown = (int(row[k]) for k in ("train", "test", "unknown"))
+            if train + test + unknown != int(row["arcs"]):
+                raise ValueError(f"Incorrect speed counts for {row['id']}")
+            limits[row["id"]] = [
+                train,
+                test,
+                unknown,
+                round(float(row["capped_mae_kmh"]), 1) if test else None,
+                round(float(row["capped_above_limit_rate"]) * 100, 1) if test else None,
+            ]
+        if not limits.keys() <= cells.keys():
+            raise ValueError("Missing tests for calibrated road cells")
     graph = summary.get("graph", {})
     return {
         "cells": list(cells.values()),
+        "limits": limits,
         "curves": {c: CURVES[c].name for c in curves},
         "samples": summary["samples"],
         "arcs": graph.get("arcs"),
@@ -70,9 +88,7 @@ def render(folder, out):
     payload["map"] = {name: layers[name] for name in ("land", "lakes", "borders")}
     # Place names help orient the reader even when browsing from a phone.
     payload["cities"] = [
-        [round(x, 3), round(y, 3), name]
-        for x, y, name in layers["cities"]
-        if x < -50
+        [round(x, 3), round(y, 3), name] for x, y, name in layers["cities"] if x < -50
     ]
     text = json.dumps(
         payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")

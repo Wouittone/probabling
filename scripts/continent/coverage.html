@@ -77,6 +77,7 @@ a{color:inherit}
 <p id="location"></p><div id="selected"></div>
 <table><thead><tr><th>Profile</th><th>km</th><th>min</th><th>Stops</th><th>Score €</th></tr></thead><tbody id="profiles"></tbody></table>
 <div id="note"></div>
+<p id="calibration" style="margin-top:14px;font-size:14px"></p>
 </div>
 </aside>
 </div>
@@ -163,6 +164,8 @@ function inspect(i){
   const fields=status==='ok'?[km.toFixed(1),num(min),stops,score.toFixed(2)]:['—','—','—','—'];
   return '<tr class="'+(k===vehicle?'active':'')+'"><td>'+names[k]+'</td>'+fields.map(value=>'<td>'+value+'</td>').join('')+'</tr>';
  }).join('');
+ const fit=data.limits[c[0]+'/'+c[1]];
+ $('calibration').textContent=fit?('Speed limits · '+num(fit[0])+' training links, '+num(fit[1])+' held out and '+num(fit[2])+' unknown. '+(fit[1]?'Mean absolute error '+fit[3]+' km/h. Assumed caps exceeded posted limits on '+fit[4]+'% of held-out links.':'No local holdout available.')):'';
  const message=kind==='island'?'Neither road search connected these junctions.':kind==='missing'?'A road path exists. No EV plan met the constraints within the bounded search.':"Both road searches found the same minimum driving-time weight. Minutes include all charging breaks.";
  $('note').innerHTML='<b>'+names[vehicle]+' · '+num(rec[5])+' ms</b>'+message;
  draw();

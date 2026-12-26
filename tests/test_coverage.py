@@ -22,7 +22,12 @@ def test_results_join_and_compressed_inputs(tmp_path):
         module["collect"](tmp_path)
     with grid.open("a") as out:
         out.write("49/-120,pair,leaf,search_exhausted,96,,,,\n")
+    (tmp_path / "limit-cells.csv").write_text(
+        "id,arcs,train,test,unknown,capped_mae_kmh,capped_above_limit_rate\n"
+        "49/-120,150,80,20,50,5.1,0.12\n"
+    )
     data = module["collect"](tmp_path)
+    assert data["limits"]["49/-120"] == [80, 20, 50, 5.1, 12.0]
     y, x, kind, check, rows = data["cells"][0]
     assert (y, x, kind, check) == (49, -120, "pair", "equal")
     assert rows["id4"][1:5] == [45, 38, 33.2, 0]
