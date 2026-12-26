@@ -1,13 +1,46 @@
 # Probabling
 
-An experimental EV route planner that weighs travel time, energy, charging
-and uncertainty. The Python demo covers part of Leipzig, Germany.
+Probabling is an experimental EV route planner. It chooses roads, cruising
+speeds, charging stations and partial charges together. It ranks the
+feasible plans by expected monetary cost and the driver's value of time,
+with optional risk and arrival-deadline constraints.
 
-**Research only.** Roads come from a historical OpenStreetMap snapshot.
-Traffic, vehicle behavior, service times and prices are synthetic. Do not
-use this demo for navigation or battery safety decisions.
+**Research only.** Traffic priors are historical. The model cannot verify
+current limits, physical station access, outages or real battery reserves.
+Do not use these estimates for navigation or battery safety decisions.
 
-## Run the demo
+## North America
+
+[Build the road graph and run a trip](docs/north-america.md). The Python
+planner uses a C++20 OpenStreetMap compiler and shortest-path engine for
+continental graphs. It runs locally on Linux. No online route service or
+API key is required to plan trips.
+
+After preparing the graph, run
+
+```sh
+uv run --locked --group continent probabling-na \
+    --from 37.7749,-122.4194 --to 34.0522,-118.2437 \
+    --curve id4 --soc 0.8 --html artifacts/california.html \
+    --json artifacts/california.json
+```
+
+Open the HTML file to explore charging sessions, alternatives and cost
+breakdowns. Use `--curve ioniq5`, `model3`, `id4` or `leaf` to select the
+vehicle. `--max-stops 0` excludes charging, a positive value sets a ceiling
+and omission permits any number of planned stops. `--soc` is a fraction.
+Distances use km, energy uses kWh and prices use euros.
+
+- [Charging, consumption and traffic calibration](docs/calibration.md)
+- [Benchmark data and comparison methods](benchmarks/README.md)
+- [Search, probability model, outages and limitations](docs/north-america.md#how-a-request-works)
+
+## Small Leipzig demo
+
+This earlier pure Python experiment uses a historical German OSM fixture
+and synthetic traffic, vehicle, station and price assumptions. It is a
+quick way to try the objective and stop limits with a small download.
+The continental planner has separate controls and data requirements.
 
 From the repository root with Git, [uv](https://docs.astral.sh/uv/) and
 Python 3.12 or later, run the following commands.
