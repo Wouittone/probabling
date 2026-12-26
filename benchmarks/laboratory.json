@@ -1,0 +1,70 @@
+{
+  "source": "Vartak and Thurston (2025), ANL/TAPS-25/5, DOI 10.2172/3012171",
+  "profiles": {
+    "ioniq5": {
+      "peak_kw": 233,
+      "average_over_peak_10_80": 0.8619323862103113,
+      "average_over_peak_10_100": 0.507027611353042,
+      "minutes_10_100": 35.60527486338833
+    },
+    "model3": {
+      "peak_kw": 249,
+      "average_over_peak_10_80": 0.40991367334427437,
+      "average_over_peak_10_100": 0.2633706881967631,
+      "minutes_10_100": 65.00767477331698
+    },
+    "id4": {
+      "peak_kw": 140,
+      "average_over_peak_10_80": 0.8776493414264426,
+      "average_over_peak_10_100": 0.5325971988334349,
+      "minutes_10_100": 58.69944108458242
+    },
+    "leaf": {
+      "peak_kw": 46,
+      "average_over_peak_10_80": 0.6202479457320572,
+      "average_over_peak_10_100": 0.18469659558794574,
+      "minutes_10_100": 240.8551479604365
+    }
+  },
+  "lab_10_100": {
+    "vehicles": 18,
+    "minutes_min_median_max": [
+      39.8,
+      71.35,
+      143.0
+    ],
+    "average_over_midpoint_peak_min_median_max": [
+      0.2,
+      0.3303030303030303,
+      0.88
+    ]
+  },
+  "lab_10_80": {
+    "vehicles": 12,
+    "average_over_peak_assumed": 0.7410901659711843,
+    "minutes_min_median_max": [
+      19.0,
+      34.0,
+      96.0
+    ],
+    "constant_peak": {
+      "mae_minutes": 15.781666666666666,
+      "mape_percent": 35.349194975722234,
+      "worst_minutes": 60.8
+    },
+    "median_shape": {
+      "mae_minutes": 9.673908423296151,
+      "mape_percent": 19.550722827139147,
+      "worst_minutes": 48.50240575804823
+    },
+    "median_shape_closer": 11
+  },
+  "cold_soak": {
+    "pairs": 7,
+    "cold_over_nominal_power_min_median_max": [
+      0.3763440860215054,
+      0.6230769230769231,
+      1.3272727272727274
+    ]
+  }
+}
