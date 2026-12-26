@@ -49,3 +49,46 @@ Run `uv run --group continent python scripts/continent/laboratory.py` to
 regenerate `laboratory.json`. The fleet is anonymous. A test of the median
 ratio of average to peak DC power is possible without guessing identities.
 Model-specific forecasts cannot be verified from these anonymized rows.
+
+## Exhaustive charging comparisons
+
+`enumeration.json` contains 20 development cases on a three-link motorway
+with two candidate charging sites. The station order, road distance,
+charging power, risk mode, value of time and stop ceiling vary. The tests
+include a faster charger before a slower one, the reverse order, a low
+value of time, stopping once, and a binding stop ceiling. The 32 cases in
+`holdout.json` use a separate generator seeded with 20261227, frozen before
+examining the results. It also varies queue time, power derating, prices,
+session fees and departure hour.
+
+The reference tries every subset of sites within the user cap, every
+combination of leg speeds, 5% SOC increments from 5% to 100%, and the
+exact minimum target for the following leg. Candidates that cannot cover a
+leg with the scheduled departure target are discarded. The reference and
+planner use the same simulator with 1,024 common draws. This isolates the
+search decision on a single corridor. It does not check the stochastic
+model or prove that the correct road corridor was chosen.
+
+| Measure | Development | Independent |
+| --- | ---: | ---: |
+| Requests | 20 | 32 |
+| Feasible combinations enumerated | 28,582 | 81,322 |
+| Requests with a feasible choice | 16 | 29 |
+| Missed feasible requests | 0 | 0 |
+| Equal or lower score within 0.01% | 16 | 25 |
+| Signed score gap, median | 0.00% | 0.00% |
+| Signed score gap, p95 | 0.00% | 0.60% |
+| Largest gap | 0.00% | 1.36% |
+
+Gap is `100 × (chosen score / reference score − 1)` on jointly feasible
+requests. The planner can have a negative gap because its refinement tries
+1% steps. Four independent cases had a higher score. The largest difference
+was for the ID.4 in `random-3`. Reproduce the two files after building the
+native compiler and query engine. Neither command needs a continental map
+or network service.
+
+```sh
+uv run --locked --group continent python scripts/continent/enumerate_plans.py --dense
+uv run --locked --group continent python scripts/continent/enumerate_plans.py \
+    --dense --holdout --output benchmarks/holdout.json
+```
