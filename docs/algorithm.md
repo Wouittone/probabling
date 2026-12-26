@@ -65,7 +65,7 @@ as travel time. Recheck time-dependent limits and never advise exceeding them.
    actions, including how much to buy. Include passing a station without
    stopping. Apply the same process to fuel and electric vehicles.
 2. Track arrival time, remaining energy or fuel, expense and uncertainty at
-   each extension. Enforce the reachability rule for every leg, including
+   each extension. Enforce the [reachability rule](resupply.md) for every leg, including
    the first and last. A short low-charge path can be worse downstream than
    a longer path with more usable energy.
 3. Simulate each complete plan. Advance the clock through driving, queuing,
