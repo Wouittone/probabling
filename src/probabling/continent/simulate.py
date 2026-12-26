@@ -12,6 +12,7 @@ from ..charging import EFFICIENCY
 from ..model import SIGMA, reliability
 from .aggregates import STALE_DAYS
 from .calibration import model
+from .clock import Clock
 from .driving import AC_EFFICIENCY, BASE, DELAY, ENERGY, ESTIMATED, KM, TOLLED
 from .graph import cost
 
@@ -31,6 +32,7 @@ class Simulation:
         self.network = network
         self.driving = driving
         self.req = driving.req
+        self.clock = Clock(self.req.departure) if self.req.departure else None
         n = self.req.samples
         rng = np.random.default_rng(self.req.seed)
         self.quantiles = np.maximum(1e-15, rng.random(n))
@@ -86,7 +88,11 @@ class Simulation:
             blocks = np.add.reduceat(data, start, axis=0)
             cells = graph.coords[arcs["head"][start]] // 2_000_000
             for i, block, (y, x) in zip(start, blocks, cells, strict=True):
-                hour = ((elapsed / 60 + self.req.departure_hour).astype(int)) % 24
+                hour = (
+                    self.clock.hours_at(graph.coords[arcs["head"][i]], elapsed)
+                    if self.clock
+                    else ((elapsed / 60 + self.req.departure_hour).astype(int)) % 24
+                )
                 draw = self._draw(f"cell/{y}/{x}")
                 delay = block[DELAY] * self.ppf[hour, draw]
                 arc = int(leg.arcs[i])

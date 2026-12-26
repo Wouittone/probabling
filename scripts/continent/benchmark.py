@@ -133,7 +133,7 @@ def evaluate(planner, src, dst, req, replay=True):
         ):
             raise ValueError("Invalid recommendation")
         if replay:
-            row.update(independent_check(planner.network, winner, req))
+            row.update(independent_check(planner.network, winner, outcome.request))
     return row, (outcome.origin, outcome.destination)
 
 

@@ -8,6 +8,7 @@ import numpy as np
 from ..charging import CURVES
 from ..model import Request, energy_factor
 from .calibration import consumption, model
+from .clock import instant
 from .graph import ASSUMED, LINK, LOCAL, SIGNAL, TABLE_SHAPE, TOLL, cost
 from .stations import COMPATIBLE
 
@@ -19,6 +20,7 @@ class Trip(Request):
     capacity: float | None = None
     battery: float | None = None
     departure_hour: float = 12
+    departure: str | None = None
     charger_kw: float = 350
     power_factor: float = 1.0
     plug: str | None = None
@@ -36,6 +38,8 @@ class Trip(Request):
     unavailable: tuple[str, ...] = ()
 
     def __post_init__(self):
+        if self.departure is not None:
+            instant(self.departure)
         if self.curve not in CURVES:
             raise ValueError("Invalid vehicle profile")
         if self.capacity is None:

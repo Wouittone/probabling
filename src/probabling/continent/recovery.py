@@ -2,7 +2,9 @@
 
 import math
 from dataclasses import dataclass, replace
+from datetime import timedelta
 
+from .clock import instant
 from .planner import Outcome
 
 
@@ -95,6 +97,11 @@ def recover(planner, current, destination, req, incident):
     revision = replace(
         req,
         battery=incident.battery,
+        departure=(
+            instant(req.departure) + timedelta(minutes=incident.elapsed_minutes)
+        ).isoformat()
+        if req.departure
+        else None,
         departure_hour=(req.departure_hour + incident.elapsed_minutes / 60) % 24,
         deadline=remaining,
         max_stops=stops,

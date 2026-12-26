@@ -8,6 +8,7 @@ from time import perf_counter
 
 from ..charging import CURVES
 from ..cli import point
+from .clock import instant
 from .driving import Trip
 from .graph import Network
 from .stations import COMPATIBLE
@@ -63,7 +64,11 @@ def parser():
         type=int,
         help="charging stop limit, zero disables stops, omit for unrestricted",
     )
-    p.add_argument(
+    departure = p.add_mutually_exclusive_group()
+    departure.add_argument(
+        "--depart", dest="departure", help="ISO 8601 departure with offset or Z"
+    )
+    departure.add_argument(
         "--departure-hour",
         type=float,
         default=12,
@@ -80,7 +85,11 @@ def parser():
         "--vot", type=float, default=0.8, help="value of time in EUR/min"
     )
     value.add_argument("--professional", action="store_true", help="use 2 EUR/min")
-    p.add_argument("--deadline", type=float, help="minutes from departure")
+    deadline = p.add_mutually_exclusive_group()
+    deadline.add_argument(
+        "--arrive-by", help="ISO 8601 deadline with offset or Z, requires --depart"
+    )
+    deadline.add_argument("--deadline", type=float, help="minutes from departure")
     p.add_argument(
         "--confidence",
         type=float,
@@ -146,6 +155,13 @@ def request(args):
     opts = vars(args).copy()
     for key in ("origin", "to", "graph", "incident", "json", "aggregates", "as_of"):
         del opts[key]
+    arrival = opts.pop("arrive_by")
+    if arrival:
+        if not args.departure:
+            raise ValueError("--arrive-by needs --depart")
+        opts["deadline"] = (
+            instant(arrival) - instant(args.departure)
+        ).total_seconds() / 60
     if opts.pop("professional"):
         opts["vot"] = 2.0
     soc = opts.pop("soc")

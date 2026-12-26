@@ -49,3 +49,38 @@ def test_defaults_and_overrides():
 def test_invalid_requests(opts):
     with pytest.raises(ValueError):
         request(parser().parse_args(opts.split()))
+
+
+def test_deadline_uses_elapsed_time_across_offsets():
+    p = parser()
+    req = request(
+        p.parse_args(
+            [
+                "--depart",
+                "2026-03-08T01:55:00-05:00",
+                "--arrive-by",
+                "2026-03-08T03:05:00-04:00",
+            ]
+        )
+    )
+    assert req.deadline == 10
+    with pytest.raises(ValueError):
+        request(p.parse_args(["--depart", "2026-03-08T01:55:00"]))
+
+
+def test_local_traffic_hour_includes_clock_changes_and_zone_boundaries():
+    pytest.importorskip("tzfpy")
+    import numpy as np
+
+    from probabling.continent.clock import Clock
+
+    ny = (407128000, -740060000)
+    la = (340522000, -1182437000)
+    nf = (475617000, -527120000)
+    spring = Clock("2026-03-08T06:55:00Z")
+    assert spring.hours_at(ny, np.array([0, 5, 50])).tolist() == [1, 3, 3]
+    assert spring.hours_at(la, np.array([0, 5, 50])).tolist() == [22, 23, 23]
+    assert spring.arrival(ny, 10) == "2026-03-08T03:05:00-04:00"
+    autumn = Clock("2026-11-01T05:55:00Z")
+    assert autumn.hours_at(ny, np.array([0, 5, 65])).tolist() == [1, 1, 2]
+    assert autumn.arrival(nf, 10) == "2026-11-01T02:35:00-03:30"

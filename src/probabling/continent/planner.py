@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
+from .clock import localize
 from .driving import MODES, Driving, Trip
 from .graph import ASSUMED, TOLL
 from .search import Corridor, Leg
@@ -169,6 +170,7 @@ class Planner:
 
     def solve(self, origin, destination, req, *, diversion=None):
         n = self.network
+        req = localize(req, n.coords[origin])
         outcome = Outcome(req, origin, destination)
         driving = Driving(req, diversion=diversion)
         sim = Simulation(n, driving, self.observations)
@@ -210,6 +212,9 @@ class Planner:
                     v = leg.destination.node if leg.destination else destination
                     n.check_path(u, v, leg.arcs)
                 cache[key] = sim.run(legs)
+                cache[key].data["mean_arrival_local"] = sim.clock.arrival(
+                    n.coords[destination], cache[key]["minutes"]
+                )
             return cache[key]
 
         def direct(path, mode):
