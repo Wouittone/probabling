@@ -96,6 +96,11 @@ footer p+p{margin-top:8px}
 </div>
 <div class="panel"><h2>Cost and uncertainty</h2><dl id="detail"></dl><div class="note" id="warning"></div></div>
 </section>
+<section class="panel">
+<div class="row"><h2>Driving legs</h2><span class="cap" id="landscape"></span></div>
+<div class="table"><table><thead><tr><th>Leg</th><th>Profile</th><th>km</th><th>Driving</th><th>Rise / fall</th><th>Demand</th><th>Arrival</th><th>Reach</th></tr></thead><tbody id="legs"></tbody></table></div>
+<p class="small" id="assumptions"></p>
+</section>
 <section class="panel"><div class="row"><h2>Compare strategies</h2><span class="cap">Same trip and battery</span></div><div class="table">
 <table><thead><tr><th>Plan</th><th>km</th><th>Total time</th><th>p95</th><th>Stops</th><th>Cash</th><th>Score</th><th>Result</th></tr></thead><tbody id="comparison"></tbody></table>
 </div><p class="small">A lower score is better. Only feasible options qualify. The two road searches assume no charging.</p></section>
@@ -114,7 +119,7 @@ footer p+p{margin-top:8px}
 </div></section>
 </main>
 <footer><p>Estimates depend on modeled traffic, usable energy, queues and prices. Availability and access are unverified. Junction paths simplify road geometry. Follow posted limits and verify charging options independently. Explore only while parked.</p>
-<p>Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL) · <a href="https://www.openstreetmap.org/fixthemap">Report a map issue</a> · Stations from <a href="https://afdc.energy.gov/stations/">AFDC</a>, <a href="https://openchargemap.org/">Open Charge Map</a> (CC BY 4.0) and OSM · Context from <a href="https://naturalearthdata.com/">Natural Earth</a> · Charge profiles fitted to <a href="https://evkx.net/">EVKX</a></p></footer>
+<p>Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL) · <a href="https://www.openstreetmap.org/fixthemap">Report a map issue</a> · Stations from <a href="https://afdc.energy.gov/stations/">AFDC</a>, <a href="https://openchargemap.org/">Open Charge Map</a> (CC BY 4.0) and OSM · Elevation from <a href="https://doi.org/10.25921/fd45-gt74">NOAA ETOPO 2022</a> · Context from <a href="https://naturalearthdata.com/">Natural Earth</a> · Charge profiles fitted to <a href="https://evkx.net/">EVKX</a></p></footer>
 <script type="application/json" id="journey">__JOURNEY__</script>
 <script>
 "use strict";
@@ -254,6 +259,19 @@ function choose(i){
   b.onclick=()=>{zoom=4;tx=ty=0;mapDraw();const [x,y]=point(leg.xy[0]);tx=w/2-x;ty=h/2-y;mapDraw();$('map').scrollIntoView({block:'center'})};
   $('timeline').append(b);
  });
+ const terrain=data.evidence.uses_terrain;
+ $('landscape').textContent=terrain?'Approximate terrain':'Flat-road model';
+ $('legs').innerHTML=v.legs.map((leg,j)=>{
+  const label=(j===0?'Start':'Stop '+j)+' → '+(j===v.legs.length-1?'Finish':'Stop '+(j+1));
+  const climb=terrain?num(leg.ascent_m)+' / '+num(leg.descent_m)+' m':'—';
+  const values=[label,({normal:'Normal',steady:'Steady',eco:'Eco'})[leg.profile],leg.km.toFixed(1),time(leg.minutes),climb,leg.kwh.toFixed(1)+' kWh',pct(leg.arrival_kwh/req.capacity),(100*leg.energy_confidence).toFixed(3)+'%'];
+  return '<tr>'+values.map(value=>'<td>'+value+'</td>').join('')+'</tr>';
+ }).join('');
+ const factors=[];
+ if(req.consumption_factor!==1)factors.push('Consumption multiplier '+req.consumption_factor+'×.');
+ if(req.power_factor!==1)factors.push('Charging acceptance '+pct(req.power_factor)+'.');
+ if(req.deviation_km)factors.push('Allowance for '+req.deviation_km+' km of deviation per leg.');
+ $('assumptions').textContent='Arrival shows mean usable charge. Reach is modeled energy confidence. It assumes a working station. '+(terrain?'Coarse elevations may miss hills, bridges and tunnels. ':'')+factors.join(' ');
  const metrics=[['Starting energy used',eur(v.initial_eur)],['Public charging',eur(v.charging_eur)],['Tolls',eur(v.tolls_eur)],['Expected cash cost',eur(v.euros)],['Generalized cost',eur(v.generalized)],['Risk penalty',eur(v.penalty)],['Total score',eur(v.score)],['p50 / p90 / p95',num(v.p50)+' / '+num(v.p90)+' / '+num(v.p95)+' min']];
  if(v.on_time!==null)metrics.push(['On time',pct(v.on_time)]);
  $('detail').innerHTML=metrics.map(([k,a])=>'<div><dt>'+k+'</dt><dd>'+a+'</dd></div>').join('');
