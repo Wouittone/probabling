@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 from time import perf_counter
 
+from .charging import CURVES
 from .model import Request
 from .report import render
 from .roads import Network
@@ -42,6 +43,15 @@ def main():
         default=60.0,
         help="usable pack capacity in kWh (default 60)",
     )
+    parser.add_argument(
+        "--curve",
+        choices=CURVES,
+        default="id4",
+        help="DC charge profile, applied to the configured capacity",
+    )
+    parser.add_argument(
+        "--charger-kw", type=float, default=50, help="DC station output in kW"
+    )
     parser.add_argument("--vot", type=float, default=0.8, help="euros per minute")
     parser.add_argument(
         "--risk", choices=["neutral", "averse", "deadline"], default="neutral"
@@ -63,6 +73,8 @@ def main():
             args.seed,
             max_stops=args.max_stops,
             capacity=args.capacity,
+            curve=args.curve,
+            charger_kw=args.charger_kw,
         )
         net = Network()
         planner = Planner(net)
@@ -77,7 +89,7 @@ def main():
         parser.error(str(exc))
     print("Leipzig EV • Historical OSM • Synthetic priors, no live data")
     print(
-        f"{len(results)} plans in {ms:.0f} ms (warm graph) | {req.battery:g} kWh | €{req.vot:.2f}/min | {req.mode}"
+        f"{len(results)} plans in {ms:.0f} ms (warm graph) | {req.battery:g} kWh | {req.curve} at ≤{req.charger_kw:g} kW | €{req.vot:.2f}/min | {req.mode}"
     )
     print(
         "Plan             min    p95    kWh   +kWh    cash    E[G]    score   on time   reach   status"

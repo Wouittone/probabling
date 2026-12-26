@@ -1,0 +1,43 @@
+import math
+
+import numpy as np
+import pytest
+
+from probabling.charging import CURVES, EFFICIENCY, Curve
+
+
+@pytest.mark.parametrize(
+    ("key", "seconds"),
+    [("ioniq5", 973), ("id4", 1657), ("model3", 1948), ("leaf", 3341)],
+)
+def test_reference_window(key, seconds):
+    c = CURVES[key]
+    cap = c.usable_kwh
+    assert 60 * c.at(350).minutes(0.1 * cap, 0.8 * cap, cap) == pytest.approx(
+        seconds, rel=0.01
+    )
+
+
+def test_integrates_both_station_crossings_exactly():
+    curve = Curve("test", 100, ((0, 50), (50, 150), (100, 50)))
+    expected = (math.log(2) / 100 + 0.5 / 100) * 6000 / EFFICIENCY
+    assert curve.at(100).minutes(0, 100, 100) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("curve", list(CURVES.values()))
+def test_taper_additivity_power_cap_and_vectorization(curve):
+    cap = curve.usable_kwh
+    grid = np.linspace(0, cap, 101)
+    full = curve.at(500)
+    t = full.minutes(grid[:-1], grid[1:], cap)
+    assert np.all(t > 0)
+    assert t.sum() == pytest.approx(full.minutes(0, cap, cap))
+    assert t[-1] > t[20]
+    assert np.all(curve.at(50).minutes(grid[:-1], grid[1:], cap) >= t - 1e-10)
+    assert curve.at(10).minutes(0, 0, cap) == 0
+    with pytest.raises(ValueError):
+        full.minutes(0, cap + 1, cap)
+    with pytest.raises(ValueError):
+        full.minutes(cap, 0, cap)
+    with pytest.raises(ValueError):
+        curve.at(float("nan"))

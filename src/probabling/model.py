@@ -6,6 +6,8 @@ from statistics import NormalDist
 
 import numpy as np
 
+from .charging import CURVES
+
 NORMAL = NormalDist()
 SIGMA = 0.08
 PROFILES = ("normal", "eco")
@@ -22,8 +24,12 @@ class Request:
     seed: int = 42
     max_stops: int | None = None
     capacity: float = 60.0
+    curve: str = "id4"
+    charger_kw: float = 50.0
 
     def __post_init__(self):
+        if self.curve not in CURVES or not 0 < self.charger_kw < math.inf:
+            raise ValueError("Invalid curve or station power")
         if self.max_stops is not None and (
             type(self.max_stops) is not int or self.max_stops < 0
         ):
@@ -162,12 +168,16 @@ class Scenarios:
                     bounds = [(a + amount, b) for a, b in bounds]
                     bounds.append((req.capacity, 0.0))
                     actual = np.minimum(amount, req.capacity - inventory)
+                    power = CURVES[req.curve].at(req.charger_kw)
+                    charging = power.minutes(
+                        inventory, inventory + actual, req.capacity
+                    )
                     inventory += actual
                     purchased += actual
                     if node not in self.queues:
                         rng = np.random.default_rng([self.seed, node, 1])
                         self.queues[node] = rng.exponential(2, len(driving))
-                    duration = 3 + actual * 60 / 50 + self.queues[node]
+                    duration = 3 + charging + self.queues[node]
                     pause += duration
                     sessions.append(
                         Session(previous, node, amount, float(duration.mean()))
