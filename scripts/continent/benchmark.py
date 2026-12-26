@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 import platform
@@ -24,13 +25,17 @@ BASELINES = ("full", "fixed80", "normal")
 METRICS = (
     "km",
     "minutes",
+    "drive",
+    "p50",
     "p95",
     "pause",
     "kwh",
     "charge",
     "stops",
     "euros",
+    "generalized",
     "score",
+    "penalty",
     "reach",
     "assumed_limit_km",
 )
@@ -109,7 +114,10 @@ def evaluate(planner, src, dst, req, replay=True):
     if outcome.baselines:
         fast = outcome.baselines["fastest_road"]
         row.update(
-            road_km=fast["km"], road_minutes=fast["drive"], direct_status=fast["status"]
+            road_km=fast["km"],
+            road_minutes=fast["drive"],
+            road_kwh=fast["kwh"],
+            direct_status=fast["status"],
         )
         for policy in BASELINES:
             base = outcome.baselines[policy]
@@ -119,6 +127,8 @@ def evaluate(planner, src, dst, req, replay=True):
     if outcome.alternatives:
         winner = outcome.alternatives[0]
         row.update({name: winner[name] for name in METRICS})
+        for name in ("ascent_m", "descent_m"):
+            row[name] = sum(step[name] for step in winner["legs"])
         if any(
             row.get(p + "_score", math.inf) + 1e-7 < winner["score"] for p in BASELINES
         ):
@@ -205,9 +215,22 @@ def run(args):
             raise ValueError("Unknown or duplicate benchmark ID")
     prefix = dest / args.suite
     rows, roads = [], []
-    defaults = Trip(
-        samples=args.samples, departure_hour=args.hour, power_factor=args.power_factor
-    )
+
+    def request(curve):
+        return Trip(
+            curve=curve,
+            samples=args.samples,
+            departure_hour=args.hour,
+            power_factor=args.power_factor,
+            consumption_factor=args.consumption_factor,
+            energy_sigma=args.energy_sigma,
+            use_terrain=not args.flat,
+            max_stops=args.max_stops,
+            mode=args.risk,
+            vot=args.vot,
+        )
+
+    defaults = request(args.curves[0])
     metric = Driving(defaults).time
     print(
         f"{len(names)} pairs × {len(args.curves)} profiles, loaded in {loaded:.3f}s",
@@ -217,12 +240,7 @@ def run(args):
         for index, (key, region, src, dst) in enumerate(names):
             pair = None
             for curve in args.curves:
-                req = Trip(
-                    curve=curve,
-                    samples=args.samples,
-                    departure_hour=args.hour,
-                    power_factor=args.power_factor,
-                )
+                req = request(curve)
                 ev, pair = evaluate(planner, src, dst, req)
                 row = {"id": key, "region": region, "curve": curve, **ev}
                 rows.append(row)
@@ -267,6 +285,16 @@ def run(args):
         "seed": defaults.seed,
         "departure_hour": args.hour,
         "power_factor": args.power_factor,
+        "consumption_factor": args.consumption_factor,
+        "energy_sigma": args.energy_sigma,
+        "max_stops": args.max_stops,
+        "risk": args.risk,
+        "vot": args.vot,
+        "uses_terrain": defaults.use_terrain and network.terrain,
+        "graph": network.stats,
+        "stations_sha256": hashlib.sha256(
+            (network.directory / "stations.json").read_bytes()
+        ).hexdigest(),
         "python": platform.python_version(),
         "numpy": np.__version__,
         "machine": platform.machine(),
@@ -314,5 +342,11 @@ if __name__ == "__main__":
     p.add_argument("--hour", type=float, default=12)
     p.add_argument("--samples", type=int, default=4096)
     p.add_argument("--power-factor", type=float, default=1.0)
+    p.add_argument("--flat", action="store_true")
+    p.add_argument("--consumption-factor", type=float, default=Trip.consumption_factor)
+    p.add_argument("--energy-sigma", type=float, default=Trip.energy_sigma)
+    p.add_argument("--max-stops", type=int)
+    p.add_argument("--risk", choices=["neutral", "averse"], default="neutral")
+    p.add_argument("--vot", type=float, default=Trip.vot)
     p.add_argument("--skip-road-check", action="store_true")
     sys.exit(run(p.parse_args()))
