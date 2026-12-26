@@ -30,3 +30,49 @@ def test_cached_ranges_only_publish_verified_pbf(tmp_path, monkeypatch, corrupte
         assert (tmp_path / "verified").read_text().strip() == digest
         with pytest.raises(SystemExit):
             downloader["main"]()
+
+
+def test_compact_resumes_after_partial_write(tmp_path, monkeypatch):
+    script = runpy.run_path("scripts/continent/download.py")
+    content = b"abcdefghijklmn"
+    digest = hashlib.md5(content, usedforsecurity=False).hexdigest()
+    script["SOURCES"]["fixture"] = ("fixture", len(content), digest)
+    target = tmp_path / "continent.pbf"
+    target.with_suffix(".assembling").write_bytes(b"abcdefghXX")
+    seen = []
+
+    def fixture(source, folder, i):
+        seen.append(i)
+        assert folder.parent == tmp_path
+        chunk = folder / str(i)
+        chunk.write_bytes(content[i * 4 : (i + 1) * 4])
+        return chunk
+
+    namespace = script["main"].__globals__
+    monkeypatch.setitem(namespace, "CHUNK", 4)
+    monkeypatch.setitem(namespace, "fetch", fixture)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "download.py",
+            "fixture",
+            str(tmp_path),
+            "--assemble",
+            str(target),
+            "--compact",
+        ],
+    )
+    script["main"]()
+    assert sorted(seen) == [2, 3]
+    assert target.read_bytes() == content
+    assert set(tmp_path.iterdir()) == {target, tmp_path / "verified"}
+
+
+def test_range_window_is_bounded():
+    script = runpy.run_path("scripts/continent/download.py")
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        out = list(script["ranges"](pool, lambda i: i * 2, range(5, 10), 2))
+    assert out == [(i, i * 2) for i in range(5, 10)]

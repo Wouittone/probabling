@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import shutil
 import subprocess
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
@@ -26,7 +27,7 @@ def fetch(source, folder, idx):
         return path
     url = f"https://download.geofabrik.de/{name}/{name}-261225.osm.pbf"
     for attempt in range(8):
-        if shutil.disk_usage(folder).free < 2 * 1024**3:
+        if shutil.disk_usage(folder).free < hi - lo + 1:
             raise OSError(
                 "Insufficient scratch space. Resume after freeing disk space."
             )
@@ -74,6 +75,31 @@ def fetch(source, folder, idx):
     raise RuntimeError(f"Unable to download {path}")
 
 
+def ranges(pool, function, indices, workers):
+    # Bound outstanding jobs even if a single slow range stalls assembly.
+    jobs = {}
+    for i in indices[:workers]:
+        jobs[i] = pool.submit(function, i)
+    for i in indices:
+        result = jobs.pop(i).result()
+        if i + workers < indices.stop:
+            jobs[i + workers] = pool.submit(function, i + workers)
+        yield i, result
+
+
+def resume(stream, digest, size):
+    """Reuse complete blocks. Any partial final write is fetched again."""
+    stream.seek(0, 2)
+    if stream.tell() > size:
+        raise ValueError(f"Oversized partial download at {stream.name}")
+    count = stream.tell() // CHUNK
+    stream.seek(0)
+    for _ in range(count):
+        digest.update(stream.read(CHUNK))
+    stream.truncate()
+    return count
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("source", choices=SOURCES)
@@ -82,28 +108,46 @@ def main():
     parser.add_argument(
         "--assemble", type=Path, help="join verified ranges into an OSM PBF file"
     )
+    parser.add_argument(
+        "--compact",
+        action="store_true",
+        help="resume in the assembled file and keep only a few temporary ranges",
+    )
     a = parser.parse_args()
+    if a.compact and not a.assemble:
+        parser.error("--compact requires --assemble")
     a.folder.mkdir(parents=True, exist_ok=True)
     name, size, expected = SOURCES[a.source]
     digest = hashlib.md5(usedforsecurity=False)
     t0 = time.monotonic()
     parts = range((size + CHUNK - 1) // CHUNK)
+    spool = nullcontext(a.folder)
+    output = nullcontext()
     if a.assemble:
         if a.assemble.exists():
             parser.error(f"{a.assemble} already exists")
         a.assemble.parent.mkdir(parents=True, exist_ok=True)
         tmp = a.assemble.with_suffix(".assembling")
+        if a.compact:
+            spool = tempfile.TemporaryDirectory(dir=a.folder)
+        output = tmp.open("r+b" if a.compact and tmp.exists() else "w+b")
     # Hash and assemble in the same pass. Only publish the final filename
     # after Geofabrik's checksum has matched and the output has closed.
     with (
-        (tmp.open("wb") if a.assemble else nullcontext()) as stream,
+        output as stream,
+        spool as scratch,
         ThreadPoolExecutor(max_workers=a.workers) as pool,
     ):
-        for i, path in enumerate(pool.map(partial(fetch, a.source, a.folder), parts)):
+        if a.compact:
+            parts = parts[resume(stream, digest, size) :]
+        fetch_range = partial(fetch, a.source, Path(scratch))
+        for i, path in ranges(pool, fetch_range, parts, a.workers):
             block = path.read_bytes()
             digest.update(block)
             if stream is not None:
                 stream.write(block)
+                if a.compact:
+                    path.unlink()
             print(
                 name,
                 i,
@@ -112,7 +156,8 @@ def main():
                 flush=True,
             )
     if digest.hexdigest() != expected:
-        raise RuntimeError(f"Source checksum mismatch {digest.hexdigest()}")
+        hint = f". Discard {tmp} before restarting" if a.compact else ""
+        raise RuntimeError(f"Source checksum mismatch {digest.hexdigest()}{hint}")
     if a.assemble:
         tmp.replace(a.assemble)
     (a.folder / "verified").write_text(expected + "\n")
