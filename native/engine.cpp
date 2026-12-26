@@ -15,21 +15,31 @@ constexpr double inf = std::numeric_limits<double>::infinity();
 
 struct Metric {
   const double *table;
+  int stride;
   double minimum = inf;
   Metric(const F64 &cost) : table(cost.data()) {
-    if (cost.size() != 11 * 151 * 32 * 2)
+    constexpr int entries = 11 * 151 * 32;
+    stride = cost.size() / entries;
+    if ((stride != 2 && stride != 5) || cost.size() != entries * stride)
       throw std::invalid_argument("Invalid metric shape");
-    for (py::ssize_t i = 0; i < cost.size(); i += 2) {
-      if (!std::isfinite(table[i]) || table[i] <= 0 ||
-          !std::isfinite(table[i + 1]) || table[i + 1] < 0)
-        throw std::invalid_argument("Metrics must be finite and positive per "
-                                    "km, with nonnegative fixed cost");
-      minimum = std::min(minimum, table[i]);
+    for (py::ssize_t i = 0; i < cost.size(); i += stride) {
+      for (int j = 0; j < stride; j++)
+        if (!std::isfinite(table[i + j]) || table[i + j] < 0)
+          throw std::invalid_argument("Negative or nonfinite metric");
+      // The maximum downhill credit also bounds the A* potential.
+      double low = table[i] - (stride == 5 ? table[i + 4] : 0.);
+      if (low <= 0)
+        throw std::invalid_argument("Metric must remain positive per km");
+      minimum = std::min(minimum, low);
     }
   }
   double weight(const Arc &arc) const {
-    auto i = 2 * ((arc.road * 151 + arc.speed) * 32 + arc.flags);
-    return table[i] * arc.decimeters * 0.0001 + table[i + 1];
+    auto i = stride * ((arc.road * 151 + arc.speed) * 32 + arc.flags);
+    double per_km = table[i];
+    if (stride == 5 && arc.grade)
+      per_km += std::max(-table[i + 4],
+                         arc.grade * table[i + (arc.grade > 0 ? 2 : 3)]);
+    return per_km * arc.decimeters * 0.0001 + table[i + 1];
   }
 };
 

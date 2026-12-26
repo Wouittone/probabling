@@ -31,7 +31,7 @@ ARC = np.dtype(
         ("road", "u1"),
         ("speed", "u1"),
         ("flags", "u1"),
-        ("reserved", "u1"),
+        ("grade", "i1"),
     ]
 )
 TABLE_SHAPE = (len(CLASSES), 151, 32, 2)
@@ -53,7 +53,14 @@ def _load():
 
 def cost(table, arcs):
     coefficients = table[arcs["road"], arcs["speed"], arcs["flags"]]
-    return coefficients[:, 0] * (arcs["dm"] * 0.0001) + coefficients[:, 1]
+    per_km = coefficients[:, 0]
+    if coefficients.shape[-1] == 5:
+        g = arcs["grade"]
+        per_km = per_km + np.maximum(
+            -coefficients[:, 4],
+            g * np.where(g > 0, coefficients[:, 2], coefficients[:, 3]),
+        )
+    return per_km * (arcs["dm"] * 0.0001) + coefficients[:, 1]
 
 
 def distance_table():
@@ -92,7 +99,14 @@ class Network:
         self.calibrated = (
             fitted.exists() and fitted.stat().st_mtime_ns > raw.stat().st_mtime_ns
         )
-        self.arcs = read("fitted" if self.calibrated else "arcs", ARC, (edges,))
+        enriched = self.directory / "terrain.bin"
+        self.terrain = (
+            self.calibrated
+            and enriched.exists()
+            and enriched.stat().st_mtime_ns > fitted.stat().st_mtime_ns
+        )
+        name = "terrain" if self.terrain else ("fitted" if self.calibrated else "arcs")
+        self.arcs = read(name, ARC, (edges,))
         self.offsets = read("offsets", np.uint32, (vertices + 1,))
         self.reverse = read("reverse", np.uint32, (edges, 2))
         self.reverse_offsets = read("reverse_offsets", np.uint32, (vertices + 1,))

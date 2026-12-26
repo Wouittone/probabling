@@ -151,6 +151,12 @@ def parser():
     p.add_argument(
         "--html", type=Path, help="write an offline interactive route report on success"
     )
+    p.add_argument(
+        "--flat",
+        dest="use_terrain",
+        action="store_false",
+        help="ignore terrain for sensitivity comparison",
+    )
     return p
 
 

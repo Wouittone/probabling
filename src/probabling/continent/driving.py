@@ -21,6 +21,7 @@ class Trip(Request):
     battery: float | None = None
     departure_hour: float = 12
     departure: str | None = None
+    use_terrain: bool = True
     charger_kw: float = 350
     power_factor: float = 1.0
     plug: str | None = None
@@ -137,9 +138,19 @@ class Driving:
             self.speed[mode] = target
             v = target * flow
             self.base[mode] = np.stack([60 / v, fixed], axis=-1)
-            self.energy[mode] = np.stack(
-                [consumption(req.curve, v, urban), 0.7 * fixed / 60], axis=-1
-            )
+            flat = consumption(req.curve, v, urban)
+            coefficients = [flat, 0.7 * fixed / 60]
+            if req.use_terrain:
+                # A grade of 1 per mille means a rise of one meter per km.
+                gravity = model()["energy"]["test_kg"][req.curve] * 9.80665 / 3_600_000
+                coefficients.extend(
+                    [
+                        np.full_like(flat, gravity / 0.90),
+                        np.full_like(flat, gravity * 0.60),
+                        flat * 0.75,
+                    ]
+                )
+            self.energy[mode] = np.stack(coefficients, axis=-1)
         self.tolls = np.stack(
             [req.toll_per_km * ((flags & TOLL) != 0), np.zeros_like(urban)], axis=-1
         )
@@ -150,11 +161,10 @@ class Driving:
     def metrics(self):
         # Generalized travel weight omits fixed stop costs, which are handled
         # by the charging search. All weights are nonnegative.
-        generalized = (
-            self.time * self.req.vot
-            + self.energy["normal"] * max(0.001, self.req.home_price / AC_EFFICIENCY)
-            + self.tolls
+        generalized = self.energy["normal"] * max(
+            0.001, self.req.home_price / AC_EFFICIENCY
         )
+        generalized[..., :2] += self.time * self.req.vot + self.tolls
         metrics = {
             "time": self.time,
             "energy": self.energy["eco"],

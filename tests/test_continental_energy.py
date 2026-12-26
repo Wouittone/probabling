@@ -438,3 +438,28 @@ def test_html_and_json_can_be_exported_together(simulate, tmp_path, monkeypatch)
     assert "site</script>" not in content
     assert 'id="journey"' in content
     assert before == json.dumps(outcome.as_dict(net), allow_nan=False)
+
+
+@pytest.mark.parametrize("curve", CURVES)
+def test_gradient_energy_is_directional_and_bounded(curve):
+    from probabling.continent.calibration import model
+    from probabling.continent.graph import cost
+
+    net = Line([1, 1, 1, 1])
+    net.arcs["grade"] = [0, 10, -10, -127]
+    drive = Driving(Trip(curve=curve))
+    slope = cost(drive.energy["normal"], net.arcs)
+    flat = Driving(Trip(curve=curve, use_terrain=False))
+    flat_energy = cost(flat.energy["normal"], net.arcs)
+    assert np.all(flat_energy == slope[0])
+    potential = 10 * model()["energy"]["test_kg"][curve] * 9.80665 / 3_600_000
+    assert slope[1] - slope[0] == pytest.approx(potential / 0.90)
+    assert slope[0] - slope[2] == pytest.approx(potential * 0.60)
+    assert slope[3] == pytest.approx(0.25 * slope[0])
+    assert slope[1] + slope[2] > 2 * slope[0]
+    # The road objective must use exactly the same grade penalty as the
+    # inventory calculation without changing prices or the time metric.
+    weights = drive.metrics()
+    expected = cost(weights["time"], net.arcs) * drive.req.vot
+    expected += slope * drive.req.home_price / 0.90
+    np.testing.assert_allclose(cost(weights["generalized"], net.arcs), expected)

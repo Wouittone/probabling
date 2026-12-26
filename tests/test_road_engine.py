@@ -220,3 +220,31 @@ def test_via_ways_remember_approach_only_when_sequence_matches(
         assert list(net.arcs[route(1, 5).arcs]["way"]) == direct
         assert not np.isfinite(route(1, 7).weight)
         assert np.isfinite(route(6, 7).weight)
+
+
+def test_grade_weights_match_python_and_dijkstra(graph, tmp_path):
+    import os
+    import shutil
+
+    from probabling.continent.driving import Driving, Trip
+
+    for source in graph.directory.glob("*.bin"):
+        shutil.copyfile(source, tmp_path / source.name)
+    shutil.copyfile(graph.directory / "graph.json", tmp_path / "graph.json")
+    arcs = graph.arcs.copy()
+    arcs.tofile(tmp_path / "fitted.bin")
+    arcs["grade"] = np.resize([-127, -10, 0, 5, 50], len(arcs))
+    arcs.tofile(tmp_path / "terrain.bin")
+    for i, name in enumerate(("arcs", "fitted", "terrain")):
+        os.utime(tmp_path / (name + ".bin"), (i + 1, i + 1))
+    net = Network(tmp_path)
+    assert net.terrain
+    for table in Driving(Trip()).metrics().values():
+        weights = cost(table, arcs)
+        for u, v in [(0, 6), (0, 7), (6, 0), (2, 4)]:
+            fast = net.route(u, v, table)
+            ref = net.route(u, v, table, astar=False)
+            assert fast.weight == pytest.approx(ref.weight)
+            assert fast.weight == pytest.approx(weights[fast.arcs].sum())
+    os.utime(tmp_path / "fitted.bin", (4, 4))
+    assert not Network(tmp_path).terrain

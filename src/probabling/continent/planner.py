@@ -92,6 +92,8 @@ class Outcome:
                 else 0,
                 "traffic_prior": "California PeMS D7 weekdays, May 2012",
                 "limit_calibration": network.calibrated,
+                "uses_terrain": self.request.use_terrain
+                and getattr(network, "terrain", False),
                 "warnings": [
                     "The historical delay prior is stale. Check each option for recent local coverage.",
                     "Availability, queues and prices are unverified. Reachability covers energy only.",

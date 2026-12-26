@@ -63,10 +63,14 @@ def energy():
     ]
     matching = {key: v for v, (key, _) in VEHICLES.items()}
     coeff = {}
+    mass = {}
     for r in rows:
         key = r[header.index("Test Vehicle ID")]
         if key in matching and r[header.index("Test Veh Configuration #")] == 0:
             coeff[matching[key]] = [r[i] for i in columns]
+            mass[matching[key]] = round(
+                r[header.index("Equivalent Test Weight (lbs.)")] * 0.45359237, 2
+            )
     wb.close()
     with (DATA / "nrc.csv").open(encoding="latin-1") as file:
         ratings = {
@@ -85,7 +89,11 @@ def energy():
         "worst_percent": round(float(100 * errors.max()), 2),
         "cars": list(VEHICLES),
     }
-    return {"abc": coeff, "offset": residual.mean(axis=0).round(8).tolist()}, report
+    return {
+        "abc": coeff,
+        "test_kg": mass,
+        "offset": residual.mean(axis=0).round(8).tolist(),
+    }, report
 
 
 def local_histograms(ratio):

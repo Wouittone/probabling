@@ -38,7 +38,8 @@ enum Flags : uint8_t {
 struct Arc {
   Id head;
   uint32_t decimeters, way;
-  uint8_t road, speed, flags, reserved;
+  uint8_t road, speed, flags;
+  int8_t grade; // per mille, zero before terrain enrichment
 };
 static_assert(sizeof(Arc) == 16 && sizeof(Point) == 8);
 template <class T>

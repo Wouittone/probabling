@@ -224,10 +224,14 @@ class Simulation:
             estimated += float(summary[ESTIMATED])
             inventory -= energy_draw * watt
             inventory = np.maximum(0, inventory)
+            arcs = self.network.arcs[leg.arcs]
+            rise = arcs["grade"] * (arcs["dm"] * 0.0001)
             steps.append(
                 {
                     "station": stop,
                     "profile": leg.mode,
+                    "ascent_m": float(np.maximum(0, rise).sum()),
+                    "descent_m": float(np.maximum(0, -rise).sum()),
                     "km": distance,
                     "kwh": watt,
                     "minutes": float(elapsed.mean()) - start,

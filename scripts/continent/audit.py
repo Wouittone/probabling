@@ -136,12 +136,13 @@ def audit(n):
             )
         tables[name] = driving.energy
     bins = np.zeros((len(CLASSES), 151, 32, 2))
+    grade_km = np.zeros((*bins.shape[:-1], 255))
     for idx, tails in spans(n.offsets):
         arcs = n.arcs[idx]
         before = raw[idx]
         known = (arcs["flags"] & ASSUMED) == 0
         for key in ARC.names:
-            if key != "speed":
+            if key not in ("speed", "grade"):
                 require(np.array_equal(before[key], arcs[key]), f"immutable {key}")
         require(np.all(arcs["head"] < len(n.coords)), "head IDs")
         require(np.all(arcs["way"] > 0), "OSM way IDs")
@@ -179,6 +180,10 @@ def audit(n):
         keys = (arcs["road"], arcs["speed"], arcs["flags"])
         np.add.at(bins[..., 0], keys, meters / 1000)
         np.add.at(bins[..., 1], keys, 1)
+        require(np.all(arcs["grade"] > -128), "bounded grade")
+        np.add.at(
+            grade_km, (*keys, arcs["grade"].astype(np.int16) + 127), meters / 1000
+        )
     for idx, heads in spans(n.reverse_offsets):
         tails, ids = n.reverse[idx].T
         require(np.all(tails < len(n.coords)) and np.all(ids < count), "reverse IDs")
@@ -189,15 +194,25 @@ def audit(n):
         require(np.array_equal(heads, n.arcs["head"][ids]), "reverse heads")
         seen[ids] = True
     require(seen.all(), "one reverse arc per forward arc")
+    index = np.nonzero(grade_km)
+    grades = index[-1] - 127
+    lengths = grade_km[index]
+
+    def average(table):
+        flat = (bins * table[..., :2]).sum()
+        if table.shape[-1] == 5:
+            params = table[index[:-1]]
+            change = grades * np.where(grades > 0, params[:, 2], params[:, 3])
+            flat += (lengths * np.maximum(-params[:, 4], change)).sum()
+        return round(float(flat / km.sum() * 100), 4)
+
     consumption = {
-        curve: {
-            mode: round(float((bins * table).sum() / km.sum() * 100), 4)
-            for mode, table in modes.items()
-        }
+        curve: {mode: average(table) for mode, table in modes.items()}
         for curve, modes in tables.items()
     }
     return {
         "checked_vertices": len(n.coords),
+        "terrain": n.terrain,
         "checked_arcs": count,
         "max_strong_component": int(n.sizes.max()),
         "including_turn_copies_km": round(float(km.sum()), 1),
