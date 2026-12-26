@@ -125,14 +125,39 @@ def compare(req, fractions, powers, grid):
         return row
 
 
-def benchmark(grid, samples):
-    rows = []
+def cases(samples, holdout):
+    rng = np.random.default_rng(20261227)
     for curve in CURVES:
-        for case, (fractions, powers, options) in FIXTURES.items():
-            req = replace(Trip(curve=curve, samples=samples), **options)
-            row = compare(req, fractions, powers, grid)
-            print(case, row, flush=True)
-            rows.append({"case": case, **row})
+        req = Trip(curve=curve, samples=samples)
+        if not holdout:
+            for case, (fractions, powers, options) in FIXTURES.items():
+                yield case, replace(req, **options), fractions, powers
+            continue
+        # Freeze the independent workload before looking at its outcomes.
+        for i in range(8):
+            fractions = rng.uniform([0.24, 0.30, 0.30], [0.78, 0.97, 0.97])
+            powers = rng.choice([25, 50, 62, 100, 150, 200, 300, 350], 2)
+            trip = replace(
+                req,
+                seed=100 + i,
+                queue=float(rng.uniform(0, 12)),
+                power_factor=float(rng.uniform(0.55, 1.0)),
+                public_price=float(rng.uniform(0.18, 0.98)),
+                session_fee=float(rng.uniform(0, 5)),
+                vot=float(rng.uniform(0.08, 2.2)),
+                departure_hour=float(rng.uniform(5, 21)),
+                mode="averse" if i % 2 else "neutral",
+                max_stops=1 if i == 7 else None,
+            )
+            yield f"random-{i}", trip, fractions, powers.tolist()
+
+
+def benchmark(grid, samples, holdout):
+    rows = []
+    for case, req, fractions, powers in cases(samples, holdout):
+        row = compare(req, fractions, powers, grid)
+        print(case, row, flush=True)
+        rows.append({"case": case, **row})
     gaps = [r["gap_percent"] for r in rows if "gap_percent" in r]
     return {
         "grid": list(grid),
@@ -151,12 +176,15 @@ def benchmark(grid, samples):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--dense", action="store_true", help="use 5%% SOC increments")
+    p.add_argument(
+        "--holdout", action="store_true", help="use 32 seeded independent cases"
+    )
     p.add_argument("--samples", type=int, default=1024)
     p.add_argument("--output", type=Path, default=Path("benchmarks/enumeration.json"))
     args = p.parse_args()
     levels = (
         tuple(i / 20 for i in range(1, 21)) if args.dense else (0.4, 0.65, 0.8, 1.0)
     )
-    report = benchmark(levels, args.samples)
+    report = benchmark(levels, args.samples, args.holdout)
     args.output.parent.mkdir(exist_ok=True, parents=True)
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
