@@ -9,6 +9,7 @@ import numpy as np
 from .clock import localize
 from .driving import MODES, Driving, Trip
 from .graph import ASSUMED, TOLL
+from .refine import refine_targets
 from .search import Corridor, Leg
 from .simulate import Evaluation, Simulation
 from .stations import compatible, load
@@ -271,6 +272,17 @@ class Planner:
                 if any(admissible(ev) for ev in cache.values()):
                     break
 
+        # Leave the fixed-SOC references unchanged. Refine only a bounded
+        # set of finalists and rescore from scratch, including every constraint.
+        candidates = frontier(ev for ev in cache.values() if admissible(ev))
+        if not candidates and req.mode == "deadline":
+            candidates = sorted(
+                (ev for ev in cache.values() if ev["status"] == "late"),
+                key=lambda ev: (-ev["on_time"], ev["minutes"]),
+            )[:3]
+        for ev in candidates:
+            if ev["stops"] >= 2:
+                evaluate(refine_targets(ev, driving))
         outcome.alternatives = frontier(ev for ev in cache.values() if admissible(ev))
         failures = Counter(ev["status"] for ev in cache.values())
         outcome.diagnostics = {

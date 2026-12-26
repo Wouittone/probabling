@@ -487,3 +487,29 @@ def test_energy_fit_applies_to_every_debit_and_tail(simulate):
     assert reliability(bound, result["kwh"] + drive.reserve(55), 0.25) == pytest.approx(
         req.reach
     )
+
+
+def test_shift_charge_to_faster_station_without_losing_reach(simulate):
+    from probabling.continent.refine import refine_targets
+    from probabling.continent.search import Leg
+
+    req = Trip(curve="ioniq5", queue=0, traffic_scale=0, samples=512)
+    d = Driving(req)
+    length = req.capacity / d.required(d.energy["normal"][0, 115, 0, 0], 1)
+    net = Line(np.array([0.60, 0.62, 0.80]) * length, 115)
+    fast, slow = station(1, 250), station(2, 35)
+    sim = simulate(net, d)
+    original = sim.run(
+        (
+            Leg(None, req.battery, "normal", np.array([0]), fast),
+            Leg(fast, req.capacity * 0.8, "steady", np.array([1]), slow),
+            Leg(slow, req.capacity * 0.8, "eco", np.array([2]), None),
+        )
+    )
+    changed = sim.run(refine_targets(original, d))
+    assert changed["stops"] == original["stops"] == 2
+    assert changed["reach"] >= req.reach - 1e-12
+    assert changed["pause"] < original["pause"]
+    assert changed["score"] < original["score"]
+    assert 0.80 < changed.legs[1].target / req.capacity < 1
+    assert changed.legs[2].target < original.legs[2].target
