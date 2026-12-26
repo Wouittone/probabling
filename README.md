@@ -1,13 +1,53 @@
 # Probabling
 
-Probabling is an open-source route planner for iOS and Android. It weighs time,
-money and uncertainty when choosing roads, legal driving speeds and charging
-or fueling stops.
+An experimental EV route planner that weighs travel time, energy, charging
+and uncertainty. The Python demo covers part of Leipzig, Germany.
 
-The project is at the specification stage. The first routing prototype will
-use Python and probabilistic programming libraries.
+**Research only.** Roads come from a historical OpenStreetMap snapshot.
+Traffic, vehicle behavior, service times and prices are synthetic. Do not
+use this demo for navigation or battery safety decisions.
 
-- [Routing algorithm](docs/algorithm.md) covers inputs, route selection and user-facing trade-offs.
-- [Project scope](docs/scope.md) records product constraints, milestones and open questions.
-- [Resupply rules](docs/resupply.md) define leg confidence and missed-stop behavior.
-- [Validation plan](docs/validation.md) gives acceptance examples and benchmarks.
+## Run the demo
+
+From the repository root with Git, [uv](https://docs.astral.sh/uv/) and
+Python 3.12 or later, run the following commands.
+
+```sh
+uv sync --locked
+uv run python scripts/prepare.py
+uv run probabling --battery 1.5 --risk deadline --deadline 55
+```
+
+Open `artifacts/leipzig.html` in a browser. Select a route or a baseline
+planner to see its path. Drag to pan and use the zoom buttons to inspect
+the street network. The HTML works offline.
+
+The first run downloads a checksum-pinned OSM file from GraphHopper via Git.
+The compiled network stays in `data/processed/`. Reuse it for further runs.
+
+```sh
+# Try a slower profile that skips the charging stop
+uv run probabling --battery 2.95 --output artifacts/eco.html
+
+# Compare with a professional value of time and risk aversion
+uv run probabling --from 51.381,12.37 --to 51.302,12.39 --battery 2 --risk averse --vot 2
+
+# Check correctness and compare the fixed 12-case workload
+uv run pytest -q
+uv run python scripts/benchmark.py
+```
+
+Battery is usable kWh, deadline is minutes from departure and VOT is €/min.
+Use `--confidence 0.95` for the deadline threshold and `--reach 0.999` for
+energy reliability. Run `uv run probabling --help` for all options.
+An infeasible search exits with code 2 and leaves any previous report unchanged.
+
+## Documentation
+
+- [EV demo and benchmark](docs/ev-demo.md) describes the implemented subset.
+- [Routing algorithm](docs/algorithm.md) describes the wider design.
+- [Project scope](docs/scope.md), [resupply rules](docs/resupply.md) and
+  [validation plan](docs/validation.md) cover future development.
+
+Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+under the ODbL. The repository's code license is separate.
