@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from functools import partial
 from pathlib import Path
 
@@ -87,9 +88,22 @@ def main():
     digest = hashlib.md5(usedforsecurity=False)
     t0 = time.monotonic()
     parts = range((size + CHUNK - 1) // CHUNK)
-    with ThreadPoolExecutor(max_workers=a.workers) as pool:
+    if a.assemble:
+        if a.assemble.exists():
+            parser.error(f"{a.assemble} already exists")
+        a.assemble.parent.mkdir(parents=True, exist_ok=True)
+        tmp = a.assemble.with_suffix(".assembling")
+    # Hash and assemble in the same pass. Only publish the final filename
+    # after Geofabrik's checksum has matched and the output has closed.
+    with (
+        (tmp.open("wb") if a.assemble else nullcontext()) as stream,
+        ThreadPoolExecutor(max_workers=a.workers) as pool,
+    ):
         for i, path in enumerate(pool.map(partial(fetch, a.source, a.folder), parts)):
-            digest.update(path.read_bytes())
+            block = path.read_bytes()
+            digest.update(block)
+            if stream is not None:
+                stream.write(block)
             print(
                 name,
                 i,
@@ -99,17 +113,10 @@ def main():
             )
     if digest.hexdigest() != expected:
         raise RuntimeError(f"Source checksum mismatch {digest.hexdigest()}")
+    if a.assemble:
+        tmp.replace(a.assemble)
     (a.folder / "verified").write_text(expected + "\n")
     print("verified", name, expected)
-    if a.assemble:
-        if a.assemble.exists():
-            parser.error(f"{a.assemble} already exists")
-        tmp = a.assemble.with_suffix(".assembling")
-        with tmp.open("wb") as stream:
-            for i in parts:
-                with (a.folder / f"{i:04d}").open("rb") as part:
-                    shutil.copyfileobj(part, stream, 1024 * 1024)
-        tmp.replace(a.assemble)
 
 
 if __name__ == "__main__":
