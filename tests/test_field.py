@@ -30,18 +30,18 @@ def test_regeneration_and_units(field):
 
 def test_fit_does_not_read_future_observations(field):
     rows = [
-        dict(
-            train=i < 3,
-            max_snap_m=50,
-            temp=10,
-            obs_min=5,
-            obs_km=4,
-            obs_kwh=kwh,
-            km=4,
-            kwh=0.5,
-            minutes=4,
-            p95=5,
-        )
+        {
+            "train": i < 3,
+            "max_snap_m": 50,
+            "temp": 10,
+            "obs_min": 5,
+            "obs_km": 4,
+            "obs_kwh": kwh,
+            "km": 4,
+            "kwh": 0.5,
+            "minutes": 4,
+            "p95": 5,
+        }
         for i, kwh in enumerate([0.4, 0.5, 0.6, 0.5])
     ]
     a = field["validate"](rows)
