@@ -119,3 +119,49 @@ are as follows, with times expressed in minutes for readability.
 B costs four extra minutes on average. A wins at or above r = 8/9, including
 the crossover where the lower mean breaks the tie. The p90 alone would hide
 A's 50-minute delay.
+
+## Verification before release
+
+### Deterministic acceptance cases
+
+- Feed the worked example directly to the scorer. Check both endpoints, the
+  crossover, deadline equality and the case where all ten samples tie.
+- On a two-edge route departing at 08:59 UTC with UTC edges, force the first
+  edge to take 120 seconds. Check that the second uses the 09:00 bucket.
+  Repeat across a daylight-saving transition and verify UTC elapsed time.
+- With identical inputs and a fixed seed, reverse candidate generation order.
+  Require identical per-route samples and rankings. Identical prefixes must
+  reach their common final node at identical times within each scenario.
+- Exercise disconnected nodes, a same-node query, forbidden turns, parallel
+  edges, missing observations, stale graph IDs and invalid risk values.
+  Check the documented status or fallback for each.
+
+### Predictive and search quality
+
+Use rolling chronological splits with whole trips held out. At each cutoff,
+fit on earlier observations and simulate the actual paths of later trips
+using only information available at departure. Compare against baseline
+durations and a historical resampling model by hour of week.
+
+Report median absolute error, 90th-percentile pinball loss, observed coverage
+of the predicted 90th percentile and Brier score for fixed deadlines.
+Break down results by region, time of day and data sparsity. Use trip-level
+bootstrap intervals to show uncertainty. Observations of one chosen route
+cannot establish how an untraveled alternative would have performed.
+
+On small graphs enumerate all loopless paths and score them using the same
+scenarios. Report how often the capped search misses the winner and the
+excess score in seconds. Repeat with independent seeds and doubled scenario
+counts to measure ranking stability separately from search error. Record
+request latency and peak memory by candidate count and path length. Set
+deployment thresholds after benchmarking representative graphs.
+
+## Decisions to confirm
+
+- Does risk tolerance describe aversion to slow trips, or should the user
+  specify a minimum probability of meeting a deadline?
+- Are timestamped edge traversals with trip IDs available? End-to-end times
+  alone would require a different observation model.
+- Which transport modes and network sizes must the first release support?
+  Timetables and transfer failures would require explicit waiting and
+  connection logic.
