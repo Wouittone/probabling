@@ -1,0 +1,242 @@
+"""Plan one EV trip on a compiled continental road graph."""
+
+import argparse
+import json
+from pathlib import Path
+from time import perf_counter
+
+from ..charging import CURVES
+from ..cli import point
+from .driving import Trip
+from .graph import Network
+from .stations import COMPATIBLE
+
+
+def parser():
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter
+    )
+    p.add_argument("--graph", type=Path, default=Path("data/processed/america"))
+    p.add_argument(
+        "--from",
+        type=point,
+        dest="origin",
+        default=(37.7749, -122.4194),
+        help="latitude,longitude",
+    )
+    p.add_argument(
+        "--to", type=point, default=(34.0522, -118.2437), help="latitude,longitude"
+    )
+    p.add_argument(
+        "--curve", choices=CURVES, default="id4", help="vehicle and DC power curve"
+    )
+    p.add_argument(
+        "--plug",
+        choices=sorted(set(COMPATIBLE.values())),
+        help="override connector for compatible equipment",
+    )
+    p.add_argument(
+        "--charger-kw",
+        type=float,
+        default=350,
+        help="additional DC output ceiling in kW",
+    )
+    p.add_argument(
+        "--capacity", type=float, help="override usable profile capacity in kWh"
+    )
+    charge = p.add_mutually_exclusive_group()
+    charge.add_argument(
+        "--battery", type=float, help="initial usable kWh, otherwise 80%% of capacity"
+    )
+    charge.add_argument(
+        "--soc", type=float, help="initial state of charge as a fraction"
+    )
+    p.add_argument(
+        "--max-stops",
+        type=int,
+        help="charging stop limit, zero disables stops, omit for unrestricted",
+    )
+    p.add_argument(
+        "--departure-hour",
+        type=float,
+        default=12,
+        help="departure hour on a 24-hour clock",
+    )
+    p.add_argument(
+        "--risk",
+        dest="mode",
+        choices=["neutral", "averse", "deadline"],
+        default="neutral",
+    )
+    value = p.add_mutually_exclusive_group()
+    value.add_argument(
+        "--vot", type=float, default=0.8, help="value of time in EUR/min"
+    )
+    value.add_argument("--professional", action="store_true", help="use 2 EUR/min")
+    p.add_argument("--deadline", type=float, help="minutes from departure")
+    p.add_argument(
+        "--confidence",
+        type=float,
+        default=0.95,
+        help="minimum on-time probability in deadline mode",
+    )
+    p.add_argument(
+        "--reach", type=float, default=0.999, help="minimum energy reliability"
+    )
+    for option, unit in {
+        "home_price": "EUR per grid kWh at home",
+        "public_price": "EUR per DC kWh at the connector",
+        "session_fee": "EUR per paid session",
+        "toll_per_km": "EUR per tagged toll km",
+        "queue": "mean wait in minutes",
+        "connect": "fixed minutes per plug-in",
+        "traffic_scale": "multiplier on modeled congestion delay",
+    }.items():
+        p.add_argument(
+            "--" + option.replace("_", "-"),
+            type=float,
+            default=getattr(Trip, option),
+            help=unit,
+        )
+    p.add_argument(
+        "--deviation-km", type=float, help="flexible fallback distance allowance"
+    )
+    p.add_argument(
+        "--deviation-minutes", type=float, help="flexible fallback time allowance"
+    )
+    p.add_argument(
+        "--deviation-euros",
+        type=float,
+        help="optional flexible fallback cost allowance",
+    )
+    p.add_argument(
+        "--unavailable", action="append", default=[], help="omit a site ID, repeatable"
+    )
+    p.add_argument(
+        "--incident",
+        type=Path,
+        help="missed-stop JSON. Use current coordinates for --from",
+    )
+    p.add_argument(
+        "--samples", type=int, default=4096, help="Monte Carlo scenario count"
+    )
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument(
+        "--json",
+        type=Path,
+        help="write structured plans, road paths and baseline metrics",
+    )
+    return p
+
+
+def request(args):
+    opts = vars(args).copy()
+    for key in ("origin", "to", "graph", "incident", "json"):
+        del opts[key]
+    if opts.pop("professional"):
+        opts["vot"] = 2.0
+    soc = opts.pop("soc")
+    if soc is not None:
+        cap = (
+            args.capacity
+            if args.capacity is not None
+            else CURVES[args.curve].usable_kwh
+        )
+        opts["battery"] = soc * cap
+    if (args.deviation_km is None) != (args.deviation_minutes is None):
+        raise ValueError("Provide both --deviation-km and --deviation-minutes")
+    opts["deviation_km"] = args.deviation_km or 0
+    opts["unavailable"] = tuple(opts["unavailable"])
+    return Trip(**opts)
+
+
+def show(result, seconds):
+    req = result.request
+    print(
+        f"{CURVES[req.curve].name} · {req.connector.upper()} · {req.battery:.1f}/{req.capacity:g} kWh · {req.mode} · €{req.vot:.2f}/min"
+    )
+    print(f"{result.status} in {seconds:.3f} s on a loaded graph")
+    print(
+        "Plan                km     min     p95  stops   cash €   E[G] €  score €    reach  on time  status"
+    )
+
+    def row(name, ev):
+        if ev is None:
+            print(f"{name:<16}  no candidate")
+            return
+        p = "—" if ev["on_time"] is None else f"{ev['on_time']:.1%}"
+        print(
+            f"{name:<16} {ev['km']:6.1f} {ev['minutes']:7.1f} {ev['p95']:7.1f} {ev['stops']:6}"
+            f" {ev['euros']:8.2f} {ev['generalized']:8.2f} {ev['score']:8.2f} {ev['reach']:8.3%} {p:>8}  {ev['status']}"
+        )
+
+    for name, ev in result.baselines.items():
+        row(name, ev)
+    for i, ev in enumerate(result.alternatives):
+        row("ABC"[i], ev)
+    if result.alternatives:
+        from .planner import explain
+
+        winner = result.alternatives[0]
+        print(
+            f"A includes {winner['drive']:.1f} min driving and {winner['pause']:.1f} min for charging and waiting."
+        )
+        for leg in winner["legs"]:
+            s = leg["station"]
+            if s:
+                print(
+                    f"  {s['id']} • {s['kw']:g} kW • target {s['target_kwh'] / req.capacity:.1%} • +{s['added_kwh']:.1f} kWh • {s['minutes']:.1f} min"
+                )
+        for i, item in enumerate(result.alternatives[1:]):
+            print(f"{'BC'[i]} vs A • {explain(item, winner)}")
+    elif result.status == "alert":
+        print(f"Alert. Keep the current route. {result.diagnostics['reason']}")
+    else:
+        print(
+            "No feasible plan found within this search. Constraints were kept unchanged."
+        )
+    print(
+        "Research only. Stale traffic prior, assumed limits and unverified charger availability."
+    )
+    print(
+        "Roads © OpenStreetMap contributors • Stations from AFDC, Open Charge Map and OSM"
+    )
+
+
+def main(argv=None):
+    p = parser()
+    args = p.parse_args(argv)
+    try:
+        req = request(args)
+        from .planner import Planner
+        from .recovery import Incident, recover
+
+        n = Network(args.graph)
+        planner = Planner(n)
+        tick = perf_counter()
+        if args.incident:
+            try:
+                incident = Incident(**json.loads(args.incident.read_text()))
+            except TypeError as exc:
+                raise ValueError(f"Invalid incident file. {exc}") from exc
+            current, first = n.snap(args.origin)
+            end, last = n.snap(args.to)
+            result = recover(planner, current, end, req, incident)
+            result.diagnostics["snap_m"] = [first, last]
+        else:
+            result = planner.plan(args.origin, args.to, req)
+        show(result, perf_counter() - tick)
+        if args.json:
+            out = result.as_dict(n)
+            args.json.parent.mkdir(parents=True, exist_ok=True)
+            args.json.write_text(
+                json.dumps(out, allow_nan=False, ensure_ascii=False) + "\n"
+            )
+            print(args.json)
+    except ImportError as exc:
+        p.error(
+            f"{exc}. Use uv run --group continent and build the native road engine."
+        )
+    except (OSError, ValueError) as exc:
+        p.error(str(exc))
+    return 0 if result.alternatives else 2
