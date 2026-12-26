@@ -10,6 +10,13 @@ import rasterio
 from probabling.continent.graph import ARC
 from probabling.continent.terrain import annotate, heights
 
+GRID = Path("data/raw/terrain/etopo.tif")
+URL = (
+    "https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/data/30s/"
+    "30s_surface_elev_gtif/ETOPO_2022_v1_30s_N90W180_surface.tif"
+)
+SHA256 = "8630abc401cc6bdd30b507a68d3eb9eda5b65f5636f7199e4b1eefd476b5a9e2"
+
 
 def enrich(folder, raster):
     fitted = folder / "fitted.bin"
@@ -36,8 +43,10 @@ def enrich(folder, raster):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument(
-        "--raster", type=Path, default=Path("data/raw/terrain/etopo.tif")
-    )
+    parser.add_argument("--raster", type=Path, default=GRID)
     args = parser.parse_args()
+    from observations import download
+
+    args.raster.parent.mkdir(exist_ok=True, parents=True)
+    download(args.raster, URL, SHA256, timeout=3600)
     enrich(args.directory, args.raster)

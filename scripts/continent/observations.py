@@ -91,6 +91,7 @@ def download(path, url, digest=None, *, timeout=900):
                 "%{http_code}",
                 url,
             ],
+            check=False,
             capture_output=True,
             text=True,
         )
