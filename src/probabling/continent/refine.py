@@ -6,15 +6,19 @@ import numpy as np
 from scipy.special import ndtri
 
 from ..charging import EFFICIENCY
+from .driving import ENERGY
+from .graph import cost
 
 
-def refine_targets(evaluation, driving):
+def refine_targets(evaluation, driving, *, network=None, between=None):
     """Shift charge between consecutive stops with different acceptance rates.
 
     For fixed roads and speeds, compare buying now versus buying at the next
     stop. Screen at 1% intervals using 32 equally weighted consumption quantiles.
     No driving time is saved at this stage and later carry is approximate. The
     planner retains the original plan and tests this proposal with all scenarios.
+    The optional between profile only changes legs between pairs of chargers.
+    This leaves the fixed initial inventory and the final leg unchanged.
     """
     req = driving.req
     legs = list(evaluation.legs)
@@ -39,7 +43,16 @@ def refine_targets(evaluation, driving):
         if not i:
             inventory = np.maximum(0, inventory - step["kwh"] * draw)
             continue
-        required = driving.required(step["kwh"], step["km"])
+        kwh = step["kwh"]
+        if between is not None and leg.destination and leg.mode != between:
+            edges = network.arcs[leg.arcs]
+            new = float(cost(driving.energy[between], edges).sum())
+            new += float(driving.approach(leg.station.meters)[ENERGY])
+            new += float(driving.approach(leg.destination.meters)[ENERGY])
+            if driving.required(new, step["km"]) <= cap:
+                kwh = new
+                leg = replace(leg, mode=between)
+        required = driving.required(kwh, step["km"])
         if required > cap + 1e-10:
             return evaluation.legs
         floor = min(cap, required)
@@ -50,7 +63,7 @@ def refine_targets(evaluation, driving):
         levels = np.unique(np.r_[floor, leg.target, grid[grid >= floor]])
         levels = levels[levels >= floor - 1e-10]
         depart, here = visit(inventory, levels[:, None], leg.station)
-        arrival = np.maximum(0, depart - step["kwh"] * draw)
+        arrival = np.maximum(0, depart - kwh * draw)
         onward = legs[i + 1]
         _, later = visit(arrival, onward.target, onward.station)
         best = np.argmin((here + later).mean(axis=1))

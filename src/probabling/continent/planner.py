@@ -283,6 +283,14 @@ class Planner:
         for ev in candidates:
             if ev["stops"] >= 2:
                 evaluate(refine_targets(ev, driving))
+        # Slowing down can avoid charging deep into the taper. Try all cruise
+        # policies between chargers on the leading sequence at constant cost
+        # in the number of proposals, even for long cross-country itineraries.
+        if candidates and candidates[0]["stops"] >= 2:
+            lead = candidates[0]
+            for mode in MODES:
+                if any(leg.mode != mode for leg in lead.legs[1:-1]):
+                    evaluate(refine_targets(lead, driving, network=n, between=mode))
         outcome.alternatives = frontier(ev for ev in cache.values() if admissible(ev))
         failures = Counter(ev["status"] for ev in cache.values())
         outcome.diagnostics = {

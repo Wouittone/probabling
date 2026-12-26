@@ -513,3 +513,8 @@ def test_shift_charge_to_faster_station_without_losing_reach(simulate):
     assert changed["score"] < original["score"]
     assert 0.80 < changed.legs[1].target / req.capacity < 1
     assert changed.legs[2].target < original.legs[2].target
+    faster = sim.run(refine_targets(original, d, network=net, between="normal"))
+    assert [leg.mode for leg in faster.legs] == ["normal", "normal", "eco"]
+    assert faster["status"] == "ok"
+    assert faster["kwh"] > changed["kwh"]
+    assert faster["legs"][1]["minutes"] < changed["legs"][1]["minutes"]
