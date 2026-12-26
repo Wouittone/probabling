@@ -1,0 +1,290 @@
+# Plan an EV trip in North America
+
+Use `probabling-na` for the continental planner. Both the command line and
+the HTML report work offline once the data has been prepared. This is a
+research tool. It cannot confirm legal access, current limits, charger
+availability or a safe battery margin for a real trip.
+
+## Build the network
+
+Use a little-endian Linux machine with a C++20 compiler, Python 3.12 or
+later, [uv](https://docs.astral.sh/uv/), Git and curl. These commands start
+in the repository root. The full import ran in a Linux VM with 23 GiB of
+RAM. The two PBFs total 20.41 GB, the optional relief grid adds 1.59 GB and
+the compiler needs scratch space and space for the output graph. Put the
+data directory on a volume with room for all three. Check the actual mount
+with `df -h data . /tmp` after creating `data`.
+
+```sh
+# Debian packages for the compiler and input readers
+sudo apt-get install -y g++ libosmium2-dev libprotozero-dev zlib1g-dev curl git
+uv sync --locked --group continent
+uv run --locked --group continent python scripts/continent/build.py
+
+# Each download can resume in place. Omit an already completed command.
+python3 scripts/continent/download.py north data/raw/continent \
+    --assemble data/raw/north.osm.pbf --compact
+python3 scripts/continent/download.py central data/raw/central \
+    --assemble data/raw/central.osm.pbf --compact
+artifacts/native/compile data/processed/america \
+    data/raw/north.osm.pbf data/raw/central.osm.pbf
+
+# Keep this order when rebuilding. Each step reads the preceding output.
+uv run --locked --group continent python scripts/continent/limits.py data/processed/america
+uv run --locked --group continent python scripts/continent/terrain.py data/processed/america
+uv run --locked --group continent python scripts/continent/observations.py
+uv run --locked --group continent python scripts/continent/stations.py data/processed/america
+uv run --locked --group continent python scripts/continent/audit.py data/processed/america
+
+# Optional offline map context
+uv run --locked --group continent python scripts/continent/geography.py
+```
+
+The downloaded files and processed graph are ignored by Git. Without
+`--compact`, the downloader keeps a cache of 16 MiB blocks as well as the
+assembled file. In either mode, it checks the exact byte ranges and the
+publisher's MD5 before renaming the file. The pinned Geofabrik extracts
+are dated 25 December 2026.
+
+| Source | Bytes | MD5 |
+| --- | ---: | --- |
+| [North America](https://download.geofabrik.de/north-america/north-america-261225.osm.pbf) | 19,611,634,287 | `b90751df8ffacf653ef1b066cac576a3` |
+| [Central America](https://download.geofabrik.de/central-america/central-america-261225.osm.pbf) | 798,347,793 | `791d3bc82acadc88efd7c98fd67771a4` |
+
+If a dated download has expired, use a matching archived PBF. Another date
+requires updating the URL, size and digest in
+[download.py](../scripts/continent/download.py), recompiling into a fresh
+directory and rerunning calibration. Arc IDs and station links belong to
+one graph. Avoid mixing data between builds.
+
+The native compiler also accepts one or more local OSM PBFs. For a smaller
+regional run, supply just the Central America file, change the output
+directory throughout, and pass `--graph` on queries. The speed prior pools
+only the imported roads. The regional result therefore need not agree with
+the continental one. The terrain step can be skipped for flat-road tests.
+The fitted traffic and vehicle parameters ship with the Python package.
+
+## Query and inspect
+
+```sh
+# San Francisco to Los Angeles, charge as often as needed
+uv run --locked --group continent probabling-na \
+    --from 37.7749,-122.4194 --to 34.0522,-118.2437 \
+    --curve id4 --soc 0.80 --html artifacts/california.html \
+    --json artifacts/california.json
+
+# A stop ceiling, a deadline with time zones, and the professional value of time
+uv run --locked --group continent probabling-na \
+    --from 43.6532,-79.3832 --to 45.5017,-73.5673 --curve model3 \
+    --depart 2026-06-17T08:00:00-04:00 --arrive-by 2026-06-17T18:00:00-04:00 \
+    --risk deadline --confidence 0.95 --max-stops 3 --professional
+
+# A willingness to deviate, with energy reserved on every leg
+uv run --locked --group continent probabling-na \
+    --from 47.6062,-122.3321 --to 45.5152,-122.6784 \
+    --curve ioniq5 --risk averse --deviation-km 10 \
+    --deviation-minutes 20 --deviation-euros 5
+```
+
+Select `ioniq5`, `model3`, `id4` or `leaf` with `--curve`. Each sets a
+usable capacity, charging curve, consumption fit and connector. See the
+[curves and calibration](calibration.md) before overriding `--plug`,
+`--capacity` or `--charger-kw`. The start defaults to 80% of usable
+capacity. Supply `--soc` as a fraction or `--battery` in kWh. Omit
+`--max-stops` for an uncapped stop count. Zero excludes stops. The ceiling
+counts planned charging visits even if a favorable energy draw might let
+the vehicle skip plugging in. Charger power and expected session time are
+shown per visit. A scheduled visit never requires buying energy when the
+battery already exceeds the target.
+
+The value of time defaults to €0.80/min. `--professional` sets €2/min.
+All prices are user assumptions in euros. Only the exchange of money for
+energy, tolls and session fees enters monetary cost. For other price,
+uncertainty and deadline options run `probabling-na --help` in the
+activated environment. Without a dated departure the planner uses local
+noon on Wednesday 17 June 2026. `--departure-hour` changes the time of day.
+Use explicit offsets with `--depart` and `--arrive-by`. Alternatively,
+`--deadline` gives minutes from departure.
+
+Exit code 2 signals an invalid request or that the search returned no
+recommendation. JSON distinguishes `disconnected`, `range_without_charging`,
+`deadline`, `search_exhausted` and a fallback `alert`. The HTML report is
+written only on success. A previous report can still exist after failure.
+Road geometry connects junctions with straight lines. Distances use the
+intervening OSM shape points. The report is unsuitable for turn-by-turn use.
+
+## Outages
+
+Use repeatable `--unavailable ID` options when outages are known before
+departure. For a stop missed en route, call the planner with current
+coordinates as `--from`, the same destination, original trip settings and
+`--incident path.json`. The JSON object contains observed battery state and
+the remaining portion of the *original* plan, including the failed stop.
+Here is an illustrative schema with invented measurements. Replace the ID
+with one from the trip JSON.
+
+```json
+{
+  "failed_site": "afdc-12345",
+  "battery": 12,
+  "initial_stock": 4,
+  "elapsed_minutes": 132,
+  "to_stop_km": 0,
+  "remaining_km": 164,
+  "remaining_minutes": 165,
+  "remaining_euros": 36,
+  "completed_stops": 1,
+  "spent_km": 0,
+  "spent_minutes": 0,
+  "spent_euros": 0
+}
+```
+
+`initial_stock` is the part of the current kWh that was in the pack at
+the start. Previous purchases are already paid. The three `spent_*` values
+are deviations already incurred. Provide the original offset-aware departure
+when crossing time zones. Strict fallback issues an alert. Flexible fallback
+requires explicit time and distance caps and optionally a cost cap. It
+removes the failed station and nearby duplicate records, subtracts completed
+stops, updates the clock and deadline, and checks a new plan against both
+the first replacement leg and the remaining itinerary. Time and money caps
+apply to expected increments. A search failure leaves the user in control.
+
+## Data and attribution
+
+* Road database © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+  under the ODbL, distributed by [Geofabrik](https://download.geofabrik.de/).
+  [Report a map issue](https://www.openstreetmap.org/fixthemap).
+* Public DC chargers come from the US Department of Energy's
+  [Alternative Fuels Data Center](https://afdc.energy.gov/stations/),
+  [Open Charge Map](https://openchargemap.org/) community records
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) and OSM
+  connector tags. The AFDC download is live and cached. Set `NLR_API_KEY`
+  for a personal key, otherwise the public demo key is used. Retain the
+  downloaded JSON to reproduce the exact station snapshot.
+* NOAA National Centers for Environmental Information,
+  [ETOPO 2022](https://doi.org/10.25921/fd45-gt74), 30 arc-second
+  surface elevations, WGS84 and EGM2008. Optional background data from
+  [Natural Earth](https://www.naturalearthdata.com/) are public domain.
+* A compiled OSM database has separate licensing obligations from the
+  application code. Review ODbL attribution and share-alike terms before
+  publishing adapted databases. Keep the station and telemetry sources
+  separate from the road data.
+
+## How a request works
+
+1. **Snap to the road network.** Find nearby junctions on a local road
+   with both incoming and outgoing traffic, in a strongly connected component
+   of at least 100 vertices. Use a 2 km radius for trip endpoints and 600 m
+   for charging sites. Endpoint access is excluded and both distances are
+   reported. A station adds a modeled approach and return at 15 km/h.
+   Euclidean proximity does not prove a drivable driveway. Only one
+   compatible station record is retained per junction, preferring known
+   power, then higher capacity and shorter access.
+2. **Generate corridors.** The compiler splits ways at junctions, retains
+   parallel edges and adds routing states for supported via-node and via-way
+   turn restrictions. It filters access, directional limits, conditional
+   access and one-way streets. A numeric conditional speed cap always
+   applies for this experiment. Ferry links, most private or local-only
+   roads, some conditional restrictions and many legal details are missing.
+   Bidirectional A* searches the compiled directed graph under fixed
+   driving-time, energy and generalized-cost weights. Other candidates
+   emphasize tail risk, congestion or avoiding tagged tolls. Distance to
+   the target and distance from the source form a balanced potential.
+   Straight-line distance times the minimum possible weight per km gives
+   a lower bound even after downhill credits. A second run with zero
+   potential supplies the Dijkstra reference.
+3. **Find charging detours.** Forward and reverse multi-source Dijkstra
+   searches start from junctions on each corridor. Connect a compatible
+   station by directed access and re-entry paths. Begin with 12 minutes
+   per direction and expand to 35 if necessary. Keep at most two sites
+   per distance bucket, ranked by access time and a rough charge duration.
+   The bucket spans one fifth of usable kWh expressed in km, clamped to
+   0.5–12 km. This is a search heuristic. Large detours, better access
+   points and entirely different corridors can be missed.
+4. **Choose speed and charge jointly.** Between stops, try the modeled
+   upper speed, 91% and 82%. The lower targets have a 50 km/h floor
+   wherever the limit allows it. All targets are bounded by the recorded
+   or assumed cap and traffic can further slow progress. Each charging
+   label records time, money, expected inventory, conservative inventory,
+   remaining initial stock, stops and a predecessor. The first pass tries
+   the minimum required kWh plus 40%, 65%, 80% and full. A fixed path also
+   supports the normal-speed, 80%-target and full-recharge baselines.
+   Retain labels in 5% energy bins with a stop count when capped. Keep
+   at most eight labels per station, including low-stop and high-inventory
+   options. There is no preset maximum number of stops.
+5. **Simulate and refine.** Evaluate finalists and feasible reference
+   policies on shared draws. On the best multi-stop sequences, compare
+   purchasing now and at the next charger in 1% SOC steps using 32
+   consumption quantiles. Reconsider speeds between chargers. Check
+   adjacent values around the largest discretionary charge with the
+   full simulator. Keep earlier feasible candidates, including baselines.
+   This construction limits regression against those baselines. It does
+   not establish optimality against all possible routes.
+6. **Return a frontier.** Rank by expected euros plus the value of time,
+   with an extra half standard deviation of generalized cost in averse
+   mode. The reported frontier uses time, money and active risk penalty.
+   The best score is retained along with up to two representative
+   nondominated alternatives. JSON also includes every leg's target,
+   expected arrival battery, station information, confidence, elapsed
+   minutes and modeled speeds. Predicted minutes include driving, modeled
+   station access, queuing, connecting and charging.
+
+### Probability model
+
+The energy multiplier is lognormal with mean one and a single normal
+draw shared across all legs. Weather, payload and other persistent
+conditions motivate shared error. The default log standard deviation
+is an assumption of 0.08. Change it with `--energy-sigma` or change the
+mean with `--consumption-factor`. `--power-factor` independently scales
+charge acceptance. These controls allow sensitivity tests without
+changing the global default based on a single city.
+
+For a fixed multiplier x, target charging means departing with at least
+the scheduled target and keeping excess carried into the stop. On arrival
+at the end of leg j, battery inventory is therefore
+
+~~~text
+max over i ≤ j of (target_i − x × sum of mean demand from i through j)
+~~~
+
+The initial target equals starting kWh. Add the consumption of the allowed
+deviation to each cumulative demand when testing fallback. The implied
+reserve uses the vehicle's flat-road 125 km/h consumption and the same
+uncertainty multiplier. For each leg the maximum target-to-demand ratio
+defines the largest successful x. The minimum over legs defines the joint
+success interval. The lognormal CDF gives its probability exactly **under
+this model**. The resulting constraint is the [range rule](resupply.md)
+expressed in kWh for mixed speeds. No fixed battery reserve is added. A
+shared multiplier does not capture independent failures on different legs.
+
+The simulator draws 4,096 scenarios by default. It samples energy conditional
+on physically completing the trip. Expected time and cost use those
+successful journeys. On-time probability multiplies the conditional
+fraction meeting the deadline by the probability of physical completion.
+A missed deadline or failed journey counts against this probability. The
+reported Monte Carlo standard error covers sampling only. The deadline
+gate uses the point estimate and can be unstable near the threshold.
+Energy reachability assumes a working compatible station. It excludes
+station uptime and queue uncertainty.
+
+Traffic delays use the historical hourly prior with assumed scaling by road
+class. The hour is recomputed at roughly ten-minute blocks, after stops and
+at each locally observed arc. Region draws share a Gaussian component and
+repeat within 0.2° cells. Queue draws are exponential with a user-supplied
+mean. These assumptions can underestimate extreme congestion. A source
+speed limit is a ceiling for simulation. Lack of a source cap is explicitly
+flagged. Do not treat modeled speeds as instructions to drive at that speed.
+
+### Opt-in local observations
+
+[DeviceHistogram](../src/probabling/continent/aggregates.py) accepts
+map-matched arc IDs, dates, local hours and time/free-flow ratios only
+after explicit opt-in. It stores counts by week, hour, arc and delay bin.
+It suppresses rows with fewer than five observations on export and clears
+counts on opt-out. Pass an export with `--aggregates file.json` and an
+optional `--as-of YYYY-MM-DD`. The loader checks graph keys and decays
+evidence with a 28-day half-life. Stale data starts at 56 days. Unobserved
+roads use the historical prior. Results report sample counts, observed
+distance fraction and stale coverage. Count suppression alone cannot
+guarantee anonymity. The prototype has no probe upload service.
