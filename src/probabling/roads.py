@@ -1,9 +1,10 @@
 """Directed segment graph. Transitions encode legal turns in the demo subset."""
 
-from dataclasses import dataclass
 import json
 import math
+from dataclasses import dataclass
 from pathlib import Path
+
 import networkx as nx
 
 

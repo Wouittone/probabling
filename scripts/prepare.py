@@ -1,11 +1,13 @@
 """Rebuild the local Leipzig demonstration network from a pinned OSM snapshot."""
 
-from collections import defaultdict, Counter
-from hashlib import sha256
-from pathlib import Path
+import itertools
 import json
 import subprocess
 import tempfile
+from collections import Counter, defaultdict
+from hashlib import sha256
+from pathlib import Path
+
 import osmium
 
 from probabling.roads import distance
@@ -143,7 +145,7 @@ def compile_graph():
             section = points[start : i + 1]
             start = i
             coords = [p[1:] for p in section]
-            km = sum(distance(a, b) for a, b in zip(coords, coords[1:]))
+            km = sum(distance(a, b) for a, b in itertools.pairwise(coords))
             if km <= 0 or section[0][0] == node:
                 continue
             for reverse, limit, estimated in directions:
@@ -163,7 +165,7 @@ def compile_graph():
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(
         json.dumps(
-            dict(edges=edges, stations=stations, restrictions=restrictions),
+            {"edges": edges, "stations": stations, "restrictions": restrictions},
             separators=(",", ":"),
         )
     )
