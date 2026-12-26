@@ -351,3 +351,69 @@ def test_recovery_all_limits_inclusive(simulate):
     assert not incident.accepts({**ev, "stops": 0}, req)
     assert not replace(incident, spent_minutes=1).accepts(ev, req)
     assert incident.accepts({**ev, "euros": 500}, replace(req, deviation_euros=None))
+
+
+def test_local_aggregate_consent_age_and_replay(simulate):
+    from datetime import date, timedelta
+
+    from probabling.continent.aggregates import DeviceHistogram, Observations
+    from probabling.continent.planner import Planner
+
+    net = Line([10])
+    collector = DeviceHistogram()
+    monday = date(2026, 1, 5)
+    collector.add(0, monday, 12, 4)
+    assert not collector.export(net)["histograms"]
+    collector.opt_in(True)
+    for _ in range(4):
+        collector.add(0, monday, 12, 4)
+    assert not collector.export(net)["histograms"]
+    for _ in range(296):
+        collector.add(0, monday + timedelta(days=2), 12, 4)
+    payload = collector.export(net)
+    assert len(payload["histograms"]) == 1
+    assert payload["histograms"][0]["week"] == monday.isoformat()
+    collector.opt_in(False)
+    assert not collector.export(net)["histograms"]
+    fresh = Observations(net, payload, monday + timedelta(days=3))
+    old = Observations(net, payload, monday + timedelta(days=365))
+    req = Trip()
+    prior = Planner(net, []).solve(0, 1, req)
+    slow = Planner(net, [], fresh).solve(0, 1, req)
+    stale = Planner(net, [], old).solve(0, 1, req)
+    assert "local_traffic" in slow.diagnostics["settled"]
+    assert slow.alternatives[0]["minutes"] > 2 * prior.alternatives[0]["minutes"]
+    assert stale.alternatives[0]["minutes"] == pytest.approx(
+        prior.alternatives[0]["minutes"], abs=0.1
+    )
+    assert slow.alternatives[0]["traffic_evidence"]["observations"] == 300
+    assert slow.alternatives[0]["traffic_evidence"]["coverage"] == 1
+    assert "stale_local_data" in stale.as_dict(net)["alternatives"][0]["warnings"]
+    off_peak = Planner(net, [], fresh).solve(0, 1, replace(req, departure_hour=8))
+    assert "cold_start" in off_peak.as_dict(net)["alternatives"][0]["warnings"]
+    payload["histograms"][0]["head"] += 1
+    with pytest.raises(ValueError):
+        Observations(net, payload, monday)
+
+
+def test_delayed_entry_after_charging_uses_next_hour(simulate):
+    from datetime import date
+
+    from probabling.continent.aggregates import DeviceHistogram, Observations
+    from probabling.continent.planner import Planner
+
+    net = Line([10, 30])
+    capture = DeviceHistogram()
+    capture.opt_in(True)
+    day = date(2026, 1, 5)
+    for _ in range(100):
+        capture.add(1, day, 13, 2)
+    observed = Observations(net, capture.export(net), day)
+    planner = Planner(net, [station(1, 50)], observed)
+    r = Trip(battery=3, capacity=15, departure_hour=12.65, connect=15, queue=0)
+    late = planner.solve(0, 2, r).alternatives[0]
+    early = planner.solve(0, 2, replace(r, departure_hour=12)).alternatives[0]
+    assert late["stops"] == early["stops"] == 1
+    assert late["traffic_evidence"]["coverage"] == pytest.approx(0.75)
+    assert early["traffic_evidence"]["coverage"] == 0
+    assert late["drive"] > early["drive"]

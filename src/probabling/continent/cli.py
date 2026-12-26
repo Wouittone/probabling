@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from datetime import date
 from pathlib import Path
 from time import perf_counter
 
@@ -132,12 +133,18 @@ def parser():
         type=Path,
         help="write structured plans, road paths and baseline metrics",
     )
+    p.add_argument("--aggregates", type=Path, help="local device histogram JSON")
+    p.add_argument(
+        "--as-of",
+        type=date.fromisoformat,
+        help="reference date for local data age, YYYY-MM-DD",
+    )
     return p
 
 
 def request(args):
     opts = vars(args).copy()
-    for key in ("origin", "to", "graph", "incident", "json"):
+    for key in ("origin", "to", "graph", "incident", "json", "aggregates", "as_of"):
         del opts[key]
     if opts.pop("professional"):
         opts["vot"] = 2.0
@@ -218,7 +225,14 @@ def main(argv=None):
         from .recovery import Incident, recover
 
         n = Network(args.graph)
-        planner = Planner(n)
+        observations = None
+        if args.aggregates:
+            from .aggregates import Observations
+
+            observations = Observations(
+                n, json.loads(args.aggregates.read_text()), args.as_of or date.today()
+            )
+        planner = Planner(n, observations=observations)
         tick = perf_counter()
         if args.incident:
             try:

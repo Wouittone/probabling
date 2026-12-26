@@ -84,11 +84,15 @@ class Outcome:
                 for name, result in self.baselines.items()
             },
             "evidence": {
-                "local_traffic_samples": 0,
+                "local_traffic_samples": self.alternatives[0]["traffic_evidence"][
+                    "observations"
+                ]
+                if self.alternatives
+                else 0,
                 "traffic_prior": "California PeMS D7 weekdays, May 2012",
                 "limit_calibration": network.calibrated,
                 "warnings": [
-                    "Cold start. No current local traffic samples. The historical delay prior is stale.",
+                    "The historical delay prior is stale. Check each option for recent local coverage.",
                     "Availability, queues and prices are unverified. Reachability covers energy only.",
                     "Assumed limits are simulation inputs. Turn and access restrictions are incomplete.",
                     "Time and cost are conditional on completing the journey. Research use only.",
@@ -99,6 +103,17 @@ class Outcome:
         driving = Driving(self.request) if paths else None
         for index, result in enumerate(self.alternatives):
             out = result.data.copy()
+            info = result["traffic_evidence"]
+            flags = []
+            if not info["observations"]:
+                flags.append("cold_start")
+            if info["stale_km"]:
+                flags.append("stale_local_data")
+            if info["coverage"] < 0.8:
+                flags.append("low_coverage")
+            if result["assumed_limit_km"]:
+                flags.append("inferred_speed")
+            out["warnings"] = flags
             if index:
                 out["trade_off"] = explain(result, self.alternatives[0])
             if paths:
@@ -132,7 +147,8 @@ class Outcome:
 class Planner:
     """Reusable road workspace and station index. One request at a time."""
 
-    def __init__(self, network, stations=None):
+    def __init__(self, network, stations=None, observations=None):
+        self.observations = observations
         self.network = network
         self.stations = load(network.directory) if stations is None else stations
         self.by_plug = {}
@@ -155,7 +171,7 @@ class Planner:
         n = self.network
         outcome = Outcome(req, origin, destination)
         driving = Driving(req, diversion=diversion)
-        sim = Simulation(n, driving)
+        sim = Simulation(n, driving, self.observations)
         sites = self._sites(req)
         metrics = driving.metrics()
         paths = {}
@@ -168,6 +184,15 @@ class Planner:
                 return outcome
             n.check_path(origin, destination, result.arcs)
             paths[name] = result.arcs
+        if self.observations:
+            outcome.diagnostics["as_of"] = self.observations.as_of.isoformat()
+            penalties = self.observations.penalties(n, driving)
+            if penalties:
+                congested = n.route(
+                    origin, destination, driving.time, penalties=penalties
+                )
+                paths["local_traffic"] = congested.arcs
+                settled["local_traffic"] = congested.settled
         if req.toll_per_km and np.any(n.arcs[paths["time"]]["flags"] & TOLL):
             avoid = n.route(origin, destination, driving.time + 100 * driving.tolls)
             settled["avoid_tolls"] = avoid.settled
@@ -242,6 +267,7 @@ class Planner:
         outcome.alternatives = frontier(ev for ev in cache.values() if admissible(ev))
         failures = Counter(ev["status"] for ev in cache.values())
         outcome.diagnostics = {
+            **outcome.diagnostics,
             "settled": settled,
             "distinct_paths": len(distinct),
             "evaluations": len(cache),

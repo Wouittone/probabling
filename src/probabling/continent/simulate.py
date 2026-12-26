@@ -10,6 +10,7 @@ from scipy.special import ndtr, ndtri
 
 from ..charging import EFFICIENCY
 from ..model import SIGMA, reliability
+from .aggregates import STALE_DAYS
 from .calibration import model
 from .driving import AC_EFFICIENCY, BASE, DELAY, ENERGY, ESTIMATED, KM, TOLLED
 from .graph import cost
@@ -25,7 +26,8 @@ class Evaluation:
 
 
 class Simulation:
-    def __init__(self, network, driving):
+    def __init__(self, network, driving, observations=None):
+        self.observations = observations
         self.network = network
         self.driving = driving
         self.req = driving.req
@@ -59,7 +61,7 @@ class Simulation:
                 self.cache[region] = np.minimum(4095, (4096 * ndtr(normal)).astype(int))
         return self.cache[region]
 
-    def _travel(self, leg, elapsed):
+    def _travel(self, leg, elapsed, evidence):
         graph = self.network
         arcs = graph.arcs[leg.arcs]
         data = self.driving.summarize(arcs, leg.mode)
@@ -70,12 +72,42 @@ class Simulation:
             # charging. Chunks avoid materializing roads × scenarios matrices.
             group = np.floor(data[:, BASE].cumsum() / 10)
             start = np.r_[0, np.flatnonzero(np.diff(group)) + 1]
+            observed = self.observations
+            if observed:
+                # Isolate locally observed arcs. Model each at its actual
+                # scenario entry hour, even when crossing an hour boundary.
+                matched = np.asarray(
+                    [i for i, arc in enumerate(leg.arcs) if arc in observed.arcs],
+                    dtype=int,
+                )
+                start = np.unique(
+                    np.r_[start, matched, matched[matched + 1 < len(arcs)] + 1]
+                )
             blocks = np.add.reduceat(data, start, axis=0)
             cells = graph.coords[arcs["head"][start]] // 2_000_000
-            for block, (y, x) in zip(blocks, cells, strict=True):
+            for i, block, (y, x) in zip(start, blocks, cells, strict=True):
                 hour = ((elapsed / 60 + self.req.departure_hour).astype(int)) % 24
-                sample = self.ppf[hour, self._draw(f"cell/{y}/{x}")]
-                elapsed += block[BASE] + block[DELAY] * sample
+                draw = self._draw(f"cell/{y}/{x}")
+                delay = block[DELAY] * self.ppf[hour, draw]
+                arc = int(leg.arcs[i])
+                if observed and arc in observed.arcs:
+                    base = cost(self.driving.base["normal"], arcs[i : i + 1])[0]
+                    for h in np.unique(hour):
+                        row = observed.data.get((arc, int(h)))
+                        if row is None:
+                            continue
+                        mask = hour == h
+                        z = np.searchsorted(row.cdf, (draw[mask] + 0.5) / 4096)
+                        scale = (1 - row.weight) * block[
+                            DELAY
+                        ] + row.weight * base * self.req.traffic_scale
+                        delay[mask] = scale * observed.excess[z]
+                        evidence["rows"][arc, int(h)] = row
+                        km = float(mask.mean() * block[KM])
+                        evidence["km"] += km
+                        if row.age_days >= STALE_DAYS:
+                            evidence["stale_km"] += km
+                elapsed += block[BASE] + delay
         if leg.destination:
             approach = self.driving.approach(leg.destination.meters)
             elapsed += approach[BASE]
@@ -141,6 +173,7 @@ class Simulation:
         charged = np.zeros_like(elapsed)
         km = energy = estimated = toll = 0.0
         steps = []
+        evidence = {"km": 0.0, "stale_km": 0.0, "rows": {}}
         for leg, (chance, extra) in zip(legs, chances, strict=True):
             s = leg.station
             stop = None
@@ -174,7 +207,7 @@ class Simulation:
                 elapsed += stop_time
                 inventory = target
             start = float(elapsed.mean())
-            summary = self._travel(leg, elapsed)
+            summary = self._travel(leg, elapsed, evidence)
             distance, watt = float(summary[KM]), float(summary[ENERGY])
             km += distance
             energy += watt
@@ -217,6 +250,13 @@ class Simulation:
         elif req.mode == "deadline" and ontime < req.confidence:
             status = "late"
         p50, p90, p95 = map(float, np.percentile(elapsed, [50, 90, 95]))
+        samples = evidence.pop("rows").values()
+        evidence.update(
+            observations=sum(r.samples for r in samples),
+            newest_days=min((r.age_days for r in samples), default=None),
+            oldest_bin_days=max((r.age_days for r in samples), default=None),
+            coverage=min(1.0, evidence["km"] / km) if km else 0,
+        )
         return Evaluation(
             legs,
             {
@@ -248,6 +288,7 @@ class Simulation:
                 "penalty": penalty,
                 "score": mean + penalty,
                 "assumed_limit_km": estimated,
+                "traffic_evidence": evidence,
                 "legs": steps,
             },
         )
