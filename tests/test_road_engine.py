@@ -122,3 +122,33 @@ def test_sparse_congestion_penalty_has_same_cost_in_both_searches(graph):
     for extra in (-1, float("nan")):
         with pytest.raises(ValueError):
             graph.route(a, b, table, penalties={edge: extra})
+
+
+def test_conditional_speeds_and_directional_access(tmp_path):
+    source = tmp_path / "conditional.osm.pbf"
+    with osmium.SimpleWriter(str(source)) as writer:
+        for i in range(1, 5):
+            writer.add_node(
+                osmium.osm.mutable.Node(id=i, location=(-100, 40 + i * 0.01))
+            )
+        for i, tags in enumerate(
+            [
+                {
+                    "maxspeed": "65 mph",
+                    "maxspeed:conditional": "50 mph @ (rain); 30 mph @ (snow)",
+                    "maxspeed:backward": "40",
+                },
+                {"motorcar:backward": "no", "maxspeed": "walk"},
+                {"access": "destination"},
+            ],
+            1,
+        ):
+            writer.add_way(
+                osmium.osm.mutable.Way(
+                    id=i, nodes=[i, i + 1], tags={"highway": "primary", **tags}
+                )
+            )
+    subprocess.run([COMPILER, tmp_path, source], check=True)
+    net = Network(tmp_path)
+    assert sorted(net.arcs["speed"].tolist()) == [5, 40, 48]
+    assert 3 not in net.arcs["way"]

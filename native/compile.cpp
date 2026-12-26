@@ -96,6 +96,12 @@ static constexpr std::array defaults = {100, 80, 65, 55, 50, 45,
 
 static int parse_speed(std::string_view value) {
   // Unmarked numeric OSM limits are km/h. Bare national codes are unknown.
+  while (value.starts_with(' '))
+    value.remove_prefix(1);
+  while (value.ends_with(' '))
+    value.remove_suffix(1);
+  if (value == "walk")
+    return 5;
   if (value.empty())
     return 0;
   int speed = 0;
@@ -107,16 +113,32 @@ static int parse_speed(std::string_view value) {
   }
   while (value.starts_with(' '))
     value.remove_prefix(1);
-  if (value == "mph")
+  if (value == "mph" || value == "MPH")
     speed = int(std::floor(speed * 1.609344));
   else if (!value.empty() && value != "km/h" && value != "kph")
     return 0;
   return speed <= 150 ? speed : 0;
 }
+// Treat every numeric conditional limit as active. The compiler does not
+// interpret school hours, weather or variable signs.
+static int lower_cap(int cap, std::string_view text) {
+  while (!text.empty()) {
+    auto delimiter = text.find(';');
+    auto field = text.substr(0, delimiter);
+    auto numeric = parse_speed(field.substr(0, field.find('@')));
+    if (numeric && (!cap || cap > numeric))
+      cap = numeric;
+    if (delimiter == text.npos)
+      break;
+    text.remove_prefix(delimiter + 1);
+  }
+  return cap;
+}
 static bool denied(std::string_view access) {
   return access == "private" || access == "no" || access == "agricultural" ||
          access == "forestry" || access == "military" ||
-         access == "emergency" || access == "delivery";
+         access == "emergency" || access == "delivery" || access == "permit" ||
+         access == "residents";
 }
 static std::string_view car_access(const Tags &tags) {
   for (auto k : {"motorcar", "motor_vehicle", "vehicle", "access"}) {
@@ -137,7 +159,9 @@ static bool way_profile(const Tags &t, Way &w) {
   if (it == classes.end() || get(t, "area") == "yes")
     return false;
   auto access = car_access(t);
-  if (denied(access))
+  // There is no address-level terminal access search. Omit local-only
+  // ways rather than create through routes over them.
+  if (denied(access) || access == "customers" || access == "destination")
     return false;
   if (type == "track" && access != "yes" && access != "permissive" &&
       get(t, "surface") != "paved")
@@ -146,11 +170,15 @@ static bool way_profile(const Tags &t, Way &w) {
       (get(t, "service") == "parking_aisle" ||
        get(t, "service") == "driveway" || get(t, "service") == "drive-through"))
     return false;
-  if (!get(t, "motor_vehicle:conditional").empty() ||
+  if (!get(t, "motorcar:conditional").empty() ||
+      !get(t, "vehicle:conditional").empty() ||
+      !get(t, "motor_vehicle:conditional").empty() ||
       !get(t, "access:conditional").empty() ||
       !get(t, "oneway:conditional").empty())
     return false;
-  auto dir = get(t, "oneway:motor_vehicle");
+  auto dir = get(t, "oneway:motorcar");
+  if (dir.empty())
+    dir = get(t, "oneway:motor_vehicle");
   if (dir.empty())
     dir = get(t, "oneway");
   if (dir.empty() && (type == "motorway" || get(t, "junction") == "roundabout"))
@@ -162,25 +190,37 @@ static bool way_profile(const Tags &t, Way &w) {
     w.flags |= Link;
   if (get(t, "toll") == "yes")
     w.flags |= Toll;
-  if (access == "destination" || access == "customers" ||
-      get(t, "service") == "alley")
+  if (get(t, "service") == "alley")
     w.flags |= Local;
-  auto speed = [&](const char *name, uint8_t &estimated) {
-    int value = parse_speed(get(t, name));
+  auto speed = [&](bool reverse, uint8_t &estimated) {
+    int value = lower_cap(
+        0, get(t, reverse ? "maxspeed:backward" : "maxspeed:forward"));
     if (!value)
-      value = parse_speed(get(t, "maxspeed"));
+      value = lower_cap(0, get(t, "maxspeed"));
     if (!value) {
       estimated = Assumed;
       value = link ? std::min(45, defaults[w.kind]) : defaults[w.kind];
     }
-    return value;
+    value = lower_cap(value, get(t, "maxspeed:motorcar"));
+    value = lower_cap(value, get(t, "maxspeed:conditional"));
+    return lower_cap(value, get(t, reverse ? "maxspeed:backward:conditional"
+                                           : "maxspeed:forward:conditional"));
   };
-  if (dir != "-1" && dir != "reverse" &&
-      !denied(get(t, "motor_vehicle:forward")))
-    w.forward = speed("maxspeed:forward", w.estimated_forward);
-  if (dir != "true" && dir != "yes" && dir != "1" &&
-      !denied(get(t, "motor_vehicle:backward")))
-    w.backward = speed("maxspeed:backward", w.estimated_backward);
+  auto direction_allowed = [&](bool reverse) {
+    for (auto k : {reverse ? "motorcar:backward" : "motorcar:forward",
+                   reverse ? "motor_vehicle:backward" : "motor_vehicle:forward",
+                   reverse ? "vehicle:backward" : "vehicle:forward",
+                   reverse ? "access:backward" : "access:forward"}) {
+      auto a = get(t, k);
+      if (!a.empty())
+        return !denied(a) && a != "destination" && a != "customers";
+    }
+    return true;
+  };
+  if (dir != "-1" && dir != "reverse" && direction_allowed(false))
+    w.forward = speed(false, w.estimated_forward);
+  if (dir != "true" && dir != "yes" && dir != "1" && direction_allowed(true))
+    w.backward = speed(true, w.estimated_backward);
   return w.forward || w.backward;
 }
 
