@@ -114,9 +114,18 @@ class Network:
             raise ValueError(f"No suitable junction within {radius:g} m of {point}")
         return node, meters
 
-    def route(self, origin, destination, table, *, astar=True, limit=float("inf")):
+    def route(
+        self,
+        origin,
+        destination,
+        table,
+        *,
+        astar=True,
+        limit=float("inf"),
+        penalties=None,
+    ):
         path, weight, visited = self.engine.route(
-            origin, destination, table, astar, limit
+            origin, destination, table, astar, limit, penalties or {}
         )
         return PathResult(np.asarray(path, dtype=np.uint32), weight, visited)
 

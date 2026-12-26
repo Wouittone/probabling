@@ -4,6 +4,7 @@
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
 #include <queue>
+#include <unordered_map>
 
 namespace py = pybind11;
 using namespace roads;
@@ -178,11 +179,15 @@ public:
   }
   // Balanced bidirectional A*. The lower bound is consistent because each
   // stored length rounds up and every edge costs at least minimum per km.
-  py::tuple route(Id start, Id end, const F64 &table, bool astar,
-                  double limit) {
+  py::tuple route(Id start, Id end, const F64 &table, bool astar, double limit,
+                  const std::unordered_map<Id, double> &penalty) {
     check(start);
     check(end);
     Metric metric(table);
+    // Positive observed delay cannot invalidate the geographic lower bound.
+    for (auto [arc, extra] : penalty)
+      if (arc >= ptr[n] || !std::isfinite(extra) || extra < 0)
+        throw std::invalid_argument("Invalid per-arc penalty");
     front.reset();
     back.reset();
     if (start == end)
@@ -214,6 +219,11 @@ public:
       count++;
       neighbors(u, backwards, [&](Id v, Id arc) {
         double d = cost + metric.weight(edges[arc]);
+        if (!penalty.empty()) {
+          auto it = penalty.find(arc);
+          if (it != penalty.end())
+            d += it->second;
+        }
         if (d > limit || d >= side.labels[v].cost)
           return;
         side.push(v, u, arc, d, d + (backwards ? -1 : 1) * potential(v));

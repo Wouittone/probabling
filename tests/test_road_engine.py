@@ -108,3 +108,17 @@ def test_access_paths_are_directed(graph):
         graph.check_path(vertices[i], node, np.asarray(inbound, dtype=np.uint32))
         graph.check_path(node, vertices[j], np.asarray(outbound, dtype=np.uint32))
         assert km == pytest.approx(sum(graph.arcs["dm"][inbound + outbound]) / 1e4)
+
+
+def test_sparse_congestion_penalty_has_same_cost_in_both_searches(graph):
+    a = graph.snap((40, -100), min_component=1)[0]
+    b = graph.snap((40.02, -100), min_component=1)[0]
+    table = distance_table()
+    edge = int(graph.route(a, b, table).arcs[0])
+    x = graph.route(a, b, table, penalties={edge: 100})
+    y = graph.route(a, b, table, astar=False, penalties={edge: 100})
+    assert x.weight == pytest.approx(y.weight)
+    assert edge not in x.arcs
+    for extra in (-1, float("nan")):
+        with pytest.raises(ValueError):
+            graph.route(a, b, table, penalties={edge: extra})
