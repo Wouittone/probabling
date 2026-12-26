@@ -98,8 +98,9 @@ The model assumes 90% traction efficiency and 0.7 kW accessories. Fixed
 junction delays add accessory energy. The choice of speed as an explicit
 decision is motivated by the effect on highway range studied by
 [Wager, Whale and Bräunl](https://doi.org/10.1016/j.rser.2016.05.060).
-The model omits grade, wind, payload, regenerative braking, cabin heating
-and battery degradation.
+The flat-road model omits grade, wind, payload changes, cabin heating and
+battery degradation. The continental graph can add gravitational work and
+limited downhill regeneration as described below.
 
 | Preset | EPA test vehicle ID | Canadian rating row, model year 2024 |
 | --- | --- | --- |
@@ -118,6 +119,34 @@ countries. They cannot establish accuracy on mountain passes, or support
 a claim that the assumed 8% log-scale energy spread covers the true tail.
 Contains information licensed under the
 [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
+
+### Terrain sensitivity
+
+The optional [NOAA ETOPO 2022 surface grid](https://doi.org/10.25921/fd45-gt74)
+provides EGM2008 heights at 30 arc-second spacing. The importer bilinearly
+interpolates grid centers at each junction, takes the height difference
+and divides by road distance. It stores grades in m/km, rounded to the
+nearest integer and clipped to ±127. The source includes the seafloor.
+Clamping negative pixels to zero before interpolation reduces coastal
+artifacts and also flattens below-sea-level land.
+
+For test mass m in kg, gravity g = 9.80665 m/s² and signed rise h in m,
+the change in battery kWh is
+
+~~~text
+uphill       m g h / (3,600,000 × 0.90)
+downhill     max(−0.75 × moving flat-road kWh, 0.60 m g h / 3,600,000)
+~~~
+
+The masses from the EPA test configuration are 2,041 kg for the Ioniq 5,
+1,928 kg for the Model 3, 2,268 kg for the ID.4 and 1,758 kg for the Leaf.
+The 60% recovery and 75% credit bound are modeling choices. The bound
+ensures a positive driving cost on every arc, so a standard additive
+shortest-path lower bound remains valid. It understates regeneration on
+long descents and cannot represent net battery gain. The grid can miss
+short hills or assign ground elevation to a bridge or tunnel. Compare the
+same request with `--flat` to quantify sensitivity. The grade model has no
+terrain-matched vehicle observations in this release.
 
 ## Travel-time uncertainty
 
@@ -167,6 +196,42 @@ Here the decision is between precomputed plans with target-SOC charging.
 An adaptive optimal routing policy over all future traffic states would be
 a different optimization problem.
 
+## Battery and trip measurements in Michigan
+
+Oh, LeBlanc and Peng published [Vehicle Energy Dataset](https://doi.org/10.1109/TITS.2020.3035596)
+([paper](https://arxiv.org/abs/1905.02081), [Apache 2.0 data](https://github.com/gsoh/VED)).
+The three pure EVs were 2013 Nissan Leafs with 24 kWh packs. The measured
+battery signals and speeds allow an independent check against the newer
+40 kWh Leaf preset. The mismatch in model year, capacity, HVAC load and
+operating conditions limits transfer.
+
+[The field check](../scripts/continent/field.py) reads only the battery EV
+rows. The original authors cropped trip ends and restricted the area around
+Ann Arbor, Michigan. A fragment can cover only part of a journey. The
+script integrates trapezoids over time at the reported cadence. Speed
+gives km. Battery power is `−current × voltage / 1000` in kW, so
+regeneration reduces net energy. It rejects nonpositive time increments,
+gaps over 15 seconds, invalid sensor values, fragments shorter than 2 km
+and nonpositive net draw. Of 504 fragments, 119 were too short and 64
+failed cadence checks.
+
+For the other 321 fragments, snap both endpoints within 250 m and route at
+the nominal speed on the fastest modeled road path. The historical path
+and the current map can differ. The primary comparison includes every
+successfully routed pair. A second analysis retains only cases within 10%
+of measured distance, as a sensitivity check. Device and trip keys and
+coordinates are used in memory. Only aggregate comparisons are published.
+
+Use observations before 1 July 2018 for fitting and evaluate on the later
+period. Fit a normal distribution to log measured/predicted energy.
+Transform its mean and standard deviation into `--consumption-factor` and
+`--energy-sigma` for the local sensitivity case. Independently estimate the
+mean and 95th percentile of the ratio of measured minutes to predicted
+mean minutes. Compare with the default priors and a constant measured rate
+per routed km. These local fits do not change defaults elsewhere. Even a
+perfect result on this small panel would be insufficient evidence for the
+99.9% reachability tail.
+
 ## Reproduction
 
 The data source URLs, checksums and commit IDs are in
@@ -177,6 +242,8 @@ root, run
 uv run --group continent python scripts/continent/observations.py
 uv run --group continent python scripts/continent/calibrate.py
 uv run --group continent python scripts/continent/laboratory.py
+# The next check requires 7z and the compiled North America graph.
+uv run --group continent python scripts/continent/field.py
 uv run --group continent pytest -q
 ```
 
