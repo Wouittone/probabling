@@ -9,7 +9,7 @@ import numpy as np
 from .clock import localize
 from .driving import MODES, Driving, Trip
 from .graph import ASSUMED, TOLL
-from .refine import refine_targets
+from .refine import adjacent_targets, refine_targets
 from .search import Corridor, Leg
 from .simulate import Evaluation, Simulation
 from .stations import compatible, load
@@ -291,6 +291,14 @@ class Planner:
             for mode in MODES:
                 if any(leg.mode != mode for leg in lead.legs[1:-1]):
                     evaluate(refine_targets(lead, driving, network=n, between=mode))
+            best = min(
+                (ev for ev in cache.values() if admissible(ev)),
+                key=lambda ev: ev["score"],
+                default=None,
+            )
+            if best:
+                for legs in adjacent_targets(best, driving):
+                    evaluate(legs)
         outcome.alternatives = frontier(ev for ev in cache.values() if admissible(ev))
         failures = Counter(ev["status"] for ev in cache.values())
         outcome.diagnostics = {

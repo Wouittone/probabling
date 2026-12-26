@@ -70,3 +70,27 @@ def refine_targets(evaluation, driving, *, network=None, between=None):
         inventory = arrival[best]
         legs[i] = replace(leg, target=float(levels[best]))
     return tuple(legs)
+
+
+def adjacent_targets(evaluation, driving):
+    """Probe the neighboring SOC values around the largest discretionary fill.
+
+    The pair approximation ignores the effect on downstream stop times and
+    queues. Re-evaluating these two trials with the full simulator corrects
+    for some of the error without enumerating every combination of targets.
+    """
+    cap = driving.req.capacity
+    legs = evaluation.legs
+    candidates = []
+    for i, leg in enumerate(legs[1:-1], 1):
+        step = evaluation["legs"][i]
+        needed = driving.required(step["kwh"], step["km"])
+        if leg.target > needed + 1e-8:
+            candidates.append((leg.target - needed, i, needed))
+    if not candidates:
+        return
+    _, i, floor = max(candidates)
+    for delta in (-0.01 * cap, 0.01 * cap):
+        amount = max(floor, min(cap, legs[i].target + delta))
+        if abs(amount - legs[i].target) > 1e-8:
+            yield legs[:i] + (replace(legs[i], target=amount),) + legs[i + 1 :]

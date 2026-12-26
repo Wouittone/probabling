@@ -518,3 +518,12 @@ def test_shift_charge_to_faster_station_without_losing_reach(simulate):
     assert faster["status"] == "ok"
     assert faster["kwh"] > changed["kwh"]
     assert faster["legs"][1]["minutes"] < changed["legs"][1]["minutes"]
+    from probabling.continent.refine import adjacent_targets
+
+    probes = list(adjacent_targets(changed, d))
+    assert len(probes) == 2
+    for trial, delta in zip(probes, [-0.01, 0.01], strict=True):
+        assert trial[1].target == pytest.approx(
+            changed.legs[1].target + delta * req.capacity
+        )
+        assert sim.run(trial)["status"] == "ok"
