@@ -76,3 +76,25 @@ def test_range_window_is_bounded():
     with ThreadPoolExecutor(max_workers=2) as pool:
         out = list(script["ranges"](pool, lambda i: i * 2, range(5, 10), 2))
     assert out == [(i, i * 2) for i in range(5, 10)]
+
+
+def test_reject_unverified_observation_file(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    code = runpy.run_path("scripts/continent/observations.py")
+    path = tmp_path / "etopo.tif"
+
+    def pretend(cmd, **kwargs):
+        cmd[cmd.index("-o") + 1].write_bytes(b"raster")
+        return SimpleNamespace(returncode=0, stdout="200")
+
+    monkeypatch.setattr(code["subprocess"], "run", pretend)
+    with pytest.raises(ValueError, match="differs"):
+        code["download"](path, "fixture", "unexpected")
+    assert not path.exists()
+    digest = hashlib.sha256(b"raster").hexdigest()
+    code["download"](path, "fixture", digest)
+    assert path.read_bytes() == b"raster"
+    path.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="differs"):
+        code["download"](path, "fixture", digest)

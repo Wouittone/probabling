@@ -70,17 +70,42 @@ FILES = {
 }
 
 
-def download(path, url, digest=None):
+def download(path, url, digest=None, *, timeout=900):
+    """Check both fresh and cached files. Never publish a partial snapshot."""
+    source = path
     if not path.exists():
-        temp = path.with_suffix(".part")
-        subprocess.run(
-            ["curl", "-fLsS", "--compressed", "--max-time", "900", url, "-o", temp],
-            check=True,
+        source = path.with_suffix(path.suffix + ".part")
+        result = subprocess.run(
+            [
+                "curl",
+                "--fail-with-body",
+                "-LsS",
+                "--compressed",
+                "--max-time",
+                str(timeout),
+                "--connect-timeout",
+                "30",
+                "-o",
+                source,
+                "-w",
+                "%{http_code}",
+                url,
+            ],
+            capture_output=True,
+            text=True,
         )
-        temp.replace(path)
-    actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        if result.returncode:
+            if result.stdout == "403" and source.exists():
+                raise RuntimeError(source.read_text(errors="replace"))
+            raise RuntimeError(
+                f"Unable to fetch {path} (HTTP {result.stdout}): {result.stderr}"
+            )
+    with source.open("rb") as stream:
+        actual = hashlib.file_digest(stream, "sha256").hexdigest()
     if digest and digest != actual:
         raise ValueError(f"{path} differs from calibration snapshot ({actual})")
+    if path != source:
+        source.replace(path)
     print(path, actual)
 
 
