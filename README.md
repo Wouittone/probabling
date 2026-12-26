@@ -29,6 +29,9 @@ The compiled network stays in `data/processed/`. Reuse it for further runs.
 # Try a slower profile that skips the charging stop
 uv run probabling --battery 2.95 --output artifacts/eco.html
 
+# Two charging stops on a deliberately small test pack
+uv run probabling --battery 1.15 --capacity 1.25 --to 51.343,12.42 --max-stops 2 --output artifacts/multistop.html
+
 # Compare with a professional value of time and risk aversion
 uv run probabling --from 51.381,12.37 --to 51.302,12.39 --battery 2 --risk averse --vot 2
 
@@ -37,7 +40,14 @@ uv run pytest -q
 uv run python scripts/benchmark.py
 ```
 
-Battery is usable kWh, deadline is minutes from departure and VOT is €/min.
+Omit `--max-stops` to allow any number of distinct intermediate chargers.
+Use `--max-stops 0` to disable charging or a positive integer to set a ceiling.
+The two-stop example above has no feasible candidate with a limit of one.
+The map numbers stops in travel order and shows planned kWh and expected
+break minutes for each.
+
+`--battery` is initial usable kWh and `--capacity` is maximum usable kWh
+(default 60). Deadline is minutes from departure and VOT is €/min.
 Use `--confidence 0.95` for the deadline threshold and `--reach 0.999` for
 energy reliability. Run `uv run probabling --help` for all options.
 An infeasible search exits with code 2 and leaves any previous report unchanged.
