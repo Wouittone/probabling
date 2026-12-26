@@ -5,6 +5,7 @@ limits always take precedence. No raw road graph files are modified.
 """
 
 import argparse
+import csv
 import json
 from pathlib import Path
 
@@ -27,17 +28,19 @@ def blocks(arcs, points, step=500000):
         yield idx, rows, cell * STRATA + kind
 
 
-def fit(arcs, points, target):
+def fit(arcs, points, target, cell_output=None):
     # Histograms use one-degree cells, road class and ramp status. All
     # directions and turn-state copies of a way belong to the same fold.
     hist = np.zeros((181 * 361 * STRATA, 151), dtype=np.uint32)
-    cells = set()
+    total = np.zeros(181 * 361, dtype=np.int64)
+    trained = np.zeros_like(total)
     km = unknown = training = 0
     for _, rows, keys in blocks(arcs, points):
         known = (rows["flags"] & ASSUMED) == 0
         train = known & (rows["way"] % 5 != 0)
         np.add.at(hist, (keys[train], rows["speed"][train]), 1)
-        cells.update(np.unique(keys // STRATA).tolist())
+        total += np.bincount(keys // STRATA, minlength=len(total))
+        trained += np.bincount(keys[train] // STRATA, minlength=len(total))
         km += float(rows["dm"].sum()) / 10000
         unknown += int((~known).sum())
         training += int(train.sum())
@@ -103,6 +106,28 @@ def fit(arcs, points, target):
             strict=True,
         )
     )
+    if cell_output is not None:
+        with cell_output.open("w") as file:
+            csv_out = csv.writer(file, lineterminator="\n")
+            csv_out.writerow(["id", "arcs", "train", "test", "unknown", *metric_names])
+            for cell in np.flatnonzero(total):
+                lat, lon = divmod(int(cell), 361)
+                test = int(cell_stats[cell, 0])
+                stats = (
+                    (cell_stats[cell, 1:] / test).round(6).tolist()
+                    if test
+                    else [None] * len(metric_names)
+                )
+                csv_out.writerow(
+                    [
+                        f"{lat - 90}/{lon - 180}",
+                        total[cell],
+                        trained[cell],
+                        test,
+                        total[cell] - trained[cell] - test,
+                        *stats,
+                    ]
+                )
     represented = cell_stats[cell_stats[:, 0] > 0]
     by_class = {
         road: {
@@ -115,7 +140,7 @@ def fit(arcs, points, target):
     return {
         "directed_arcs": len(arcs),
         "directed_km_including_turn_copies": round(km, 1),
-        "one_degree_cells": len(cells),
+        "one_degree_cells": int(np.count_nonzero(total)),
         "training": training,
         "test": n,
         "no_numeric_limit": unknown,
@@ -138,7 +163,7 @@ if __name__ == "__main__":
     folder = p.parse_args().directory
     arcs = np.memmap(folder / "arcs.bin", ARC, mode="r")
     points = np.memmap(folder / "points.bin", np.int32, mode="r").reshape(-1, 2)
-    result = fit(arcs, points, folder / "fitted.tmp")
+    result = fit(arcs, points, folder / "fitted.tmp", folder / "limit-cells.csv")
     (folder / "fitted.tmp").replace(folder / "fitted.bin")
     (folder / "limits.json").write_text(json.dumps(result, indent=2) + "\n")
     print(result)

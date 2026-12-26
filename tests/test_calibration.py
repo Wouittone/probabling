@@ -42,3 +42,35 @@ def test_tail_calibration_preserves_lower_quantiles():
     assert cdf[2] < 0.95
     assert cdf[3:] == pytest.approx([0.95, 1])
     assert (np.diff(cdf) > 0).all()
+
+
+def test_speed_fit_holds_out_whole_ways_and_marks_empty_cells(tmp_path):
+    import csv
+    import runpy
+
+    from probabling.continent.graph import ARC, ASSUMED
+
+    fit = runpy.run_path("scripts/continent/limits.py")["fit"]
+    # One training way duplicated, both directions of a held-out way and
+    # a neighboring cell with no known limits.
+    arcs = np.zeros(5, dtype=ARC)
+    arcs["head"] = [0, 0, 0, 0, 1]
+    arcs["way"] = [1, 1, 5, 5, 2]
+    arcs["speed"] = [80, 80, 50, 50, 100]
+    arcs["flags"][-1] = ASSUMED
+    points = np.array(
+        [[410000000, -930000000], [420000000, -930000000]], dtype=np.int32
+    )
+    table = tmp_path / "cells.csv"
+    output = tmp_path / "fitted.bin"
+    report = fit(arcs, points, output, table)
+    with table.open() as stream:
+        measured, unknown = csv.DictReader(stream)
+    assert report["training"] == 2 and report["test"] == 2
+    assert report["cells_with_holdout"] == 1
+    assert measured["id"] == "41/-93" and measured["test"] == "2"
+    assert float(measured["median_mae_kmh"]) == pytest.approx(30)
+    assert float(measured["capped_above_limit_rate"]) == 1
+    assert unknown["unknown"] == "1" and unknown["median_mae_kmh"] == ""
+    fitted = np.fromfile(output, ARC)
+    np.testing.assert_array_equal(fitted["speed"], [80, 80, 50, 50, 80])
