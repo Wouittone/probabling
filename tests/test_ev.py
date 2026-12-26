@@ -121,3 +121,78 @@ def test_same_node(planner):
     start = planner.net.snap(START)
     _, results, _ = planner.run(start, start, Request(battery=0))
     assert frontier(results)[0].minutes == 0
+
+
+def corridor(count):
+    """Directed road with a station at every junction."""
+    import networkx as nx
+
+    return SimpleNamespace(
+        edges=[replace(EDGE, start=i, end=i + 1) for i in range(count)],
+        graph=nx.path_graph(count, create_using=nx.DiGraph),
+        stations=list(range(1, count)),
+        coords={i: [51.33, 12.33 + i * 0.01] for i in range(count + 1)},
+        out={i: [i] for i in range(count)},
+    )
+
+
+@pytest.mark.parametrize("limit", [None, 6, 9, 5, 0])
+def test_six_stop_corridor(limit):
+    req = Request(battery=1.1, capacity=1.1, max_stops=limit)
+    net = corridor(7)
+    refs, results, _ = Planner(net).run(0, 7, req)
+    assert all(limit is None or len(r.sessions) <= limit for r in results)
+    if limit is not None and limit < 6:
+        assert not frontier(results)
+        return
+    best = frontier(results)[0]
+    assert best.plan.stops == (1, 2, 3, 4, 5, 6)
+    assert len(refs["Via Dijkstra"][0].sessions) == 6
+    assert best.reach >= req.reach
+    assert best.charge > req.capacity
+    assert best.pause == pytest.approx(sum(s.minutes for s in best.sessions))
+    assert best.euros >= 6 + 0.32 * best.kwh
+    assert best.charge == pytest.approx(sum(s.charge for s in best.sessions))
+    assert all(0 < s.charge <= req.capacity for s in best.sessions)
+    assert (
+        Scenarios(42).evaluate(net, best.plan, replace(req, max_stops=5)).status
+        == "stops"
+    )
+
+
+def test_chargers_cannot_bridge_overlong_middle_leg():
+    net = corridor(3)
+    net.edges[1] = replace(EDGE, start=1, end=2, km=10)
+    r = Scenarios(42).evaluate(
+        net, Plan((0, 1, 2), "normal", (1, 2)), Request(battery=1.1, capacity=1.1)
+    )
+    assert r.status == "range"
+    assert r.reach <= reliability(1.1, segment(net.edges[1], "normal")[2])
+
+
+def test_skip_chargers_and_reject_invalid_settings():
+    net = corridor(3)
+    req = Request(battery=4, capacity=4, max_stops=0)
+    r = Scenarios(42).evaluate(net, Plan((0, 1, 2), "normal", (1, 2)), req)
+    assert r.status == "ok" and not r.sessions and not r.plan.stops
+    assert r.pause == 0 and r.charge == 0
+    for kwargs in (
+        {"max_stops": -1},
+        {"max_stops": 0.5},
+        {"capacity": 0},
+        {"capacity": 2, "battery": 3},
+    ):
+        with pytest.raises(ValueError):
+            Request(**kwargs)
+
+
+def test_two_stops_in_leipzig(planner):
+    start = planner.net.snap(START)
+    end = planner.net.snap((51.343, 12.42))
+    req = Request(battery=1.15, capacity=1.25, max_stops=2)
+    _, results, _ = planner.run(start, end, req)
+    best = frontier(results)[0]
+    assert len(best.sessions) == 2
+    assert best.charge > req.capacity
+    _, limited, _ = planner.run(start, end, replace(req, max_stops=1))
+    assert not frontier(limited)
