@@ -108,7 +108,7 @@ class Planner:
                         plan = Plan(first + last, profile)
                         direct = add(plan)
                         if direct.status == "range":
-                            direct = add(Plan(plan.path, profile, len(first)))
+                            direct = add(Plan(plan.path, profile, (len(first),)))
                         if metric == "time" and profile == "normal":
                             fast.append(direct)
             baselines["Via Dijkstra"] = (

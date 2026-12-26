@@ -47,7 +47,7 @@ def test_charge_and_prefix():
     scenarios = Scenarios(42)
     req = Request(battery=1.1)
     direct = scenarios.evaluate(TINY, Plan((0, 1), "normal"), req)
-    plan = Plan((0, 1), "normal", 1)
+    plan = Plan((0, 1), "normal", (1,))
     stop = scenarios.evaluate(TINY, plan, req)
     assert direct.status == "range" and stop.status == "ok"
     assert stop.charge > 0 and stop.pause > 3

@@ -34,9 +34,13 @@ def render(net, start, end, req, baselines, choices):
     for i, r in enumerate(plans):
         edges = [net.edges[j] for j in r.plan.path]
         points = " ".join(xy(point) for e in edges for point in e.shape)
-        extra = ""
-        if r.plan.stop:
-            extra = dot(edges[r.plan.stop - 1].end, "+", "#007965", 28)
+        extra = "".join(
+            dot(s.node, number, "#007965", 28) for number, s in enumerate(r.sessions, 1)
+        )
+        itinerary = "".join(
+            f"<div>Stop {number} · +{s.charge:.2f} kWh · {s.minutes:.1f} min</div>"
+            for number, s in enumerate(r.sessions, 1)
+        )
         paths += f'<g id="line{i}" class="route"><polyline points="{points}" stroke="white" stroke-width="16"/><polyline points="{points}" stroke="#5742d1" stroke-width="9"/>{extra}</g>'
         if i >= len(choices):
             continue
@@ -55,7 +59,7 @@ def render(net, start, end, req, baselines, choices):
         <div>{r.drive:.1f} driving + {r.pause:.1f} break · {r.kwh:.2f} kWh</div>
         <div>€{r.generalized:.2f} incl. time · {r.reach:.3%} reach</div>
         <div>{estimated:.1f} km with assumed speed limits</div>
-        <b>{text}</b></button>"""
+        {itinerary}<b>{text}</b></button>"""
     layers += paths + dot(start, "S", "#203548", 25) + dot(end, "F", "#203548", 25)
     table = ""
     rows = [

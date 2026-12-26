@@ -20,10 +20,20 @@ class Request:
     confidence: float = 0.95
     reach: float = 0.999
     seed: int = 42
+    max_stops: int | None = None
+    capacity: float = 60.0
 
     def __post_init__(self):
-        if not 0 <= self.battery <= 60 or not 0 <= self.vot < math.inf:
-            raise ValueError("Expected 0–60 kWh and finite nonnegative VOT")
+        if self.max_stops is not None and (
+            type(self.max_stops) is not int or self.max_stops < 0
+        ):
+            raise ValueError("Maximum charging stops must be a nonnegative integer")
+        if not 0 < self.capacity < math.inf or not 0 <= self.battery <= self.capacity:
+            raise ValueError(
+                "Usable battery must be between zero and the positive capacity"
+            )
+        if not 0 <= self.vot < math.inf:
+            raise ValueError("Expected finite nonnegative VOT")
         if self.mode not in ("neutral", "averse", "deadline") or (
             self.mode == "deadline" and self.deadline is None
         ):
@@ -38,7 +48,15 @@ class Request:
 class Plan:
     path: tuple[int, ...]
     profile: str
-    stop: int | None = None  # number of traversed segments before charging
+    stops: tuple[int, ...] = ()  # segment offsets in travel order
+
+
+@dataclass(frozen=True)
+class Session:
+    offset: int
+    node: int
+    charge: float
+    minutes: float
 
 
 @dataclass
@@ -58,6 +76,7 @@ class Result:
     generalized: float
     score: float
     status: str
+    sessions: tuple[Session, ...]
 
 
 def segment(edge, profile):
@@ -87,12 +106,17 @@ def reliability(available, mean):
     return NORMAL.cdf((math.log(available / mean) + SIGMA**2 / 2) / SIGMA)
 
 
+def energy_factor(req):
+    return math.exp(SIGMA * NORMAL.inv_cdf(req.reach) - SIGMA**2 / 2)
+
+
 class Scenarios:
     def __init__(self, seed, n=4096):
         rng = np.random.default_rng(seed)
         self.traffic = rng.lognormal(-(0.4**2) / 2, 0.4, n)
         self.corridors = rng.lognormal(-(0.55**2) / 2, 0.55, (32, n))
-        self.queues = rng.exponential(2, (4, n))
+        self.seed = seed
+        self.queues = {}
         self.energy = rng.lognormal(-(SIGMA**2) / 2, SIGMA, n)
 
     def evaluate(self, net, plan, req):
@@ -106,36 +130,78 @@ class Scenarios:
             delays[bucket] += delay
         driving = sum(v[0] for v in values) + self.traffic * (delays @ self.corridors)
         mean = sum(v[2] for v in values)
-        before = sum(v[2] for v in values[: plan.stop])
-        # One shared lognormal consumption multiplier. Charge a fixed amount
-        # so both prefix and total consumption fit the same quantile.
-        factor = math.exp(SIGMA * NORMAL.inv_cdf(req.reach) - SIGMA**2 / 2)
-        charge = 0.0
-        pause = 0.0
-        if plan.stop is not None:
-            charge = max(0, math.ceil((mean * factor - req.battery) * 100) / 100)
-            if charge:
-                station = net.stations.index(legs[plan.stop - 1].end)
-                pause = 3 + charge * 60 / 50 + self.queues[station]
-        reach = min(
-            reliability(req.battery, before), reliability(req.battery + charge, mean)
-        )
+        # At the requested quantile, buy only what the next leg needs.
+        # For lower consumption draws a purchase can be clipped by capacity.
+        # Every possible last full battery yields an upper bound on inventory:
+        # initial energy (or capacity) + purchases - consumption since then.
+        factor = energy_factor(req)
+        bounds = [(req.battery, 0.0)]
+        reach = 1.0
+        successful = np.ones_like(driving, dtype=bool)
+        sessions = []
+        pause = np.zeros_like(driving)
+        inventory = np.full_like(driving, req.battery)
+        purchased = np.zeros_like(driving)
+        previous = 0
+        if any(not 0 < offset < len(legs) for offset in plan.stops):
+            raise ValueError("Charging stops must be inside the path")
+        for offset in (*plan.stops, len(legs)):
+            if previous and offset <= previous:
+                raise ValueError("Charging offsets must increase within the path")
+            demand = sum(v[2] for v in values[previous:offset])
+            if previous:
+                node = legs[previous - 1].end
+                if node not in net.stations:
+                    raise ValueError("Charging requires a station")
+                remaining = min(a - factor * b for a, b in bounds)
+                needed = min(req.capacity, demand * factor) - max(0, remaining)
+                amount = min(
+                    req.capacity - max(0, remaining), math.ceil(needed * 100) / 100
+                )
+                if amount > 0:
+                    bounds = [(a + amount, b) for a, b in bounds]
+                    bounds.append((req.capacity, 0.0))
+                    actual = np.minimum(amount, req.capacity - inventory)
+                    inventory += actual
+                    purchased += actual
+                    if node not in self.queues:
+                        rng = np.random.default_rng([self.seed, node, 1])
+                        self.queues[node] = rng.exponential(2, len(driving))
+                    duration = 3 + actual * 60 / 50 + self.queues[node]
+                    pause += duration
+                    sessions.append(
+                        Session(previous, node, amount, float(duration.mean()))
+                    )
+            bounds = [(a, b + demand) for a, b in bounds]
+            reach = min(reach, *(reliability(a, b) for a, b in bounds))
+            successful &= inventory >= self.energy * demand
+            inventory = np.maximum(0, inventory - self.energy * demand)
+            previous = offset
+        charge = sum(s.charge for s in sessions)
+        plan = Plan(plan.path, plan.profile, tuple(s.offset for s in sessions))
         total = driving + pause
         # €0.32/kWh consumed, €0.18/kWh public charging premium, €1 session.
-        cost = 0.32 * mean + 0.18 * charge + float(charge > 0)
+        cost = 0.32 * mean + 0.18 * float(purchased.mean()) + len(sessions)
         expected = float(total.mean())
         generalized = cost + req.vot * expected
         score = generalized
         if req.mode == "averse":
-            score += 0.5 * float(np.std(req.vot * total + 0.32 * mean * self.energy))
-        # Energy and traffic are independent under this prior.
+            score += 0.5 * float(
+                np.std(req.vot * total + 0.32 * mean * self.energy + 0.18 * purchased)
+            )
+        # Capacity clipping couples charging time to energy. Estimate the
+        # conditional arrival fraction among successful consumption draws.
         ontime = (
             None
             if req.deadline is None
-            else reach * float(np.mean(total <= req.deadline))
+            else reach * float(np.mean(total[successful] <= req.deadline))
+            if successful.any()
+            else 0.0
         )
         status = "ok"
-        if reach < req.reach or req.battery + charge > 60:
+        if req.max_stops is not None and len(sessions) > req.max_stops:
+            status = "stops"
+        elif reach < req.reach:
             status = "range"
         elif req.mode == "deadline" and ontime < req.confidence:
             status = "late"
@@ -156,4 +222,5 @@ class Scenarios:
             generalized,
             score,
             status,
+            tuple(sessions),
         )
