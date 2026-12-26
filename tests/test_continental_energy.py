@@ -417,3 +417,24 @@ def test_delayed_entry_after_charging_uses_next_hour(simulate):
     assert late["traffic_evidence"]["coverage"] == pytest.approx(0.75)
     assert early["traffic_evidence"]["coverage"] == 0
     assert late["drive"] > early["drive"]
+
+
+def test_html_and_json_can_be_exported_together(simulate, tmp_path, monkeypatch):
+    import json
+
+    from probabling.continent import report
+    from probabling.continent.planner import Planner
+
+    net = Line([10, 30])
+    site = station(1, name="site</script><script>unexpected()")
+    outcome = Planner(net, [site]).solve(0, 2, Trip(battery=3, capacity=15))
+    before = json.dumps(outcome.as_dict(net), allow_nan=False)
+    monkeypatch.setattr(report, "context", lambda bounds: {"cities": []})
+    monkeypatch.setattr(report, "roads", lambda network, bounds: [])
+    target = tmp_path / "journey.html"
+    report.render(net, outcome, target)
+    content = target.read_text()
+    assert "__JOURNEY__" not in content
+    assert "site</script>" not in content
+    assert 'id="journey"' in content
+    assert before == json.dumps(outcome.as_dict(net), allow_nan=False)

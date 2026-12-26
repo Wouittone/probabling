@@ -81,7 +81,7 @@ class Outcome:
             "diagnostics": self.diagnostics,
             "alternatives": [],
             "baselines": {
-                name: (result.data if result else None)
+                name: (result.data.copy() if result else None)
                 for name, result in self.baselines.items()
             },
             "evidence": {

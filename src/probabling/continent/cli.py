@@ -148,12 +148,24 @@ def parser():
         type=date.fromisoformat,
         help="reference date for local data age, YYYY-MM-DD",
     )
+    p.add_argument(
+        "--html", type=Path, help="write an offline interactive route report on success"
+    )
     return p
 
 
 def request(args):
     opts = vars(args).copy()
-    for key in ("origin", "to", "graph", "incident", "json", "aggregates", "as_of"):
+    for key in (
+        "origin",
+        "to",
+        "graph",
+        "incident",
+        "json",
+        "aggregates",
+        "as_of",
+        "html",
+    ):
         del opts[key]
     arrival = opts.pop("arrive_by")
     if arrival:
@@ -262,6 +274,11 @@ def main(argv=None):
         else:
             result = planner.plan(args.origin, args.to, req)
         show(result, perf_counter() - tick)
+        if args.html and result.alternatives:
+            from .report import render
+
+            render(n, result, args.html)
+            print(args.html)
         if args.json:
             out = result.as_dict(n)
             args.json.parent.mkdir(parents=True, exist_ok=True)

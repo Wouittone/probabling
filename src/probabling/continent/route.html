@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Probabling · EV route comparison</title>
+<style>
+:root{color-scheme:light;--text:#142f34;--muted:#54696b;--green:#066750;--mint:#e1f4ec;--line:#d6e0de;--paper:#f5f7f4;--blue:#2456ae}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--text);font:15px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit;accent-color:var(--green)}button,select{cursor:pointer}button{border:0;background:none}a{color:inherit}button:focus-visible,canvas:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #ca6000;outline-offset:3px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,3.8vw,42px);line-height:1.13;letter-spacing:-.043em;font-weight:720}
+h2{font-size:20px;letter-spacing:-.025em;font-weight:670}h3{font-size:16px}
+small,.small{font-size:13px;color:var(--muted)}
+main,header>div,footer{max-width:1260px;padding-inline:34px;margin:auto}
+header{background:#112f33;color:#fff}
+header>div,.row,.heading,.key{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header>div{height:58px}.brand{font-weight:680;letter-spacing:-.03em;font-size:21px;display:flex;align-items:center;gap:10px}
+.tag{color:#c3dfda;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.heading{padding:30px 0 23px;align-items:flex-end;flex-wrap:wrap}
+#settings{margin-top:8px;color:var(--muted);font-size:14px}
+#departure{font-size:14px;text-align:right}
+.layout{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(330px,1fr);gap:18px}
+.panel{background:white;border:1px solid var(--line);border-radius:16px;padding:22px;min-width:0}
+.map{position:relative;overflow:hidden;background:#d6e6e9;min-height:402px;border-radius:16px;border:1px solid #c9d6d3}
+canvas{display:block;width:100%;height:100%;position:absolute;inset:0;cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}
+.map nav{position:absolute;top:15px;right:15px;background:white;box-shadow:0 2px 6px #0022221a;border-radius:10px;overflow:hidden;display:grid}
+.map nav button{padding:0;width:46px;height:36px;font-size:21px}.map nav button:hover{background:#edf4f1}.map nav button:last-child{font-size:12px;font-weight:600;border-top:1px solid var(--line)}
+.map .key{position:absolute;bottom:14px;left:14px;font-size:12px;background:#ffffffed;padding:6px 12px;border-radius:8px;color:#234346;pointer-events:none;gap:8px}
+.swatch{display:inline-block;width:19px;border:2px solid currentColor;border-radius:5px}
+#choices{display:grid;gap:9px;margin:12px 0 14px}
+.option{border:1px solid var(--line);width:100%;border-radius:12px;padding:13px;text-align:left;background:#fff}
+.option:hover{border-color:var(--green)}
+.option[aria-pressed=true]{border:2px solid var(--route);padding:12px;background:color-mix(in srgb,var(--route) 5%,white)}
+.option .id,.marker{border-radius:50%;display:inline-grid;place-items:center;flex:none;width:26px;height:26px;background:var(--route);color:white;font-size:14px;font-weight:650}
+.option strong{font-size:20px;letter-spacing:-.03em}
+.option .row{justify-content:flex-start;gap:9px}.option .row span:last-child{margin-left:auto;font-weight:650;font-size:16px}
+.option small{display:block;margin-top:5px;padding-left:35px}
+#trade{min-height:40px}
+.cap{text-transform:uppercase;font-size:11px;font-weight:640;letter-spacing:.08em;color:var(--muted)}
+.badge{font-size:12px;color:var(--green);font-weight:630;background:var(--mint);border-radius:8px;padding:5px 10px}
+#figures{display:grid;grid-template-columns:repeat(5,1fr);margin:18px 0;gap:10px;padding-block:19px}
+#figures>div{padding-left:14px;border-left:1px solid var(--line)}
+#figures>div:first-child{padding-left:0;border-left:none}
+.number{font-size:clamp(19px,2.1vw,27px);line-height:1.45;letter-spacing:-.036em;font-weight:660}
+#battery{display:block;width:100%;margin-top:14px}
+#timeline{margin-top:12px;max-height:300px;overflow-y:auto}
+.stop{display:flex;align-items:flex-start;text-align:left;width:100%;gap:12px;padding:13px 4px;border-top:1px solid var(--line)}
+.stop:hover{background:#f5f9f8}
+.stop .description{flex:1}
+.stop small{display:block}
+dl{margin:10px 0 0}
+dl>div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #edf1ef}
+dt{color:var(--muted);font-size:14px}dd{font-weight:620;margin:0;text-align:right}
+.note{padding:13px 16px;background:#fff7e2;border-radius:10px;font-size:13px;margin-top:15px;color:#71501f}
+section+section{margin-top:18px}
+#lab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:30px}
+#lab>div,#lab .row,#lab select{min-width:0}#lab .controls{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:18px 0 0}
+#lab select{max-width:100%;padding:7px;border:1px solid #c3d1ce;border-radius:7px;background:white}
+#lab .row label{min-width:71px;font-size:14px}#lab .row{gap:8px}
+input[type=range]{width:100%;min-width:0}
+#lab .num{min-width:42px;text-align:right}
+#curve{display:block;width:100%;margin-top:8px}
+#chargeTime{color:var(--green);font-size:27px;font-weight:665;letter-spacing:-.03em}
+.table{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;margin-top:10px;font-size:14px}
+td,th{padding:11px 12px;text-align:right;border-bottom:1px solid #e6eceb}
+th{font-weight:560;font-size:13px;color:var(--muted)}
+td:first-child,th:first-child{text-align:left;padding-left:0}
+tr.selected{font-weight:650;color:var(--green)}
+footer{color:var(--muted);font-size:13px;padding-block:22px 40px}
+footer p+p{margin-top:8px}
+@media(max-width:900px){main,header>div,footer{padding-inline:18px}.layout,#lab{grid-template-columns:minmax(0,1fr)}.map{min-height:390px}#choices{grid-template-columns:repeat(3,1fr)}.option .row{flex-wrap:wrap}.option small{padding-left:0}#figures{grid-template-columns:repeat(3,1fr)}#figures>div{padding:0;border:0}#figures>div:last-child{grid-column:span 2}#trade{min-height:0}#departure{text-align:left}}
+@media(max-width:650px){.tag{letter-spacing:0;font-size:11px}.brand{font-size:18px}#choices{grid-template-columns:1fr}.map{min-height:310px}.panel{padding:16px}.heading{padding:22px 0 16px}.option small{padding-left:35px}.option strong{font-size:18px}#figures{grid-template-columns:repeat(2,1fr)}.cap{font-size:10px}#lab select{max-width:70%}#lab{gap:16px}.map .key{font-size:11px}.layout{gap:14px}#settings{font-size:13px}}
+</style>
+</head>
+<body>
+<header><div><div class="brand"><svg width="26" height="27" viewBox="0 0 28 28" aria-hidden="true"><path d="M5 22V10A5 5 0 0 1 10 5H19A4.5 4.5 0 0 1 19 14H12" fill="none" stroke="#8ee3bf" stroke-width="4" stroke-linecap="round"/><circle cx="5" cy="23" r="3" fill="white"/><circle cx="13" cy="14" r="3" fill="white"/></svg>Probabling</div><span class="tag">EV research · Offline</span></div></header>
+<main>
+<div class="heading"><div><h1 id="title"></h1><p id="settings"></p></div><div id="departure"></div></div>
+<div class="layout">
+<div class="map" id="map"><canvas tabindex="0" aria-label="Road junction paths and numbered stops. Use plus and minus to zoom, arrow keys to pan and Home to reset."></canvas>
+<nav aria-label="Map controls"><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button><button id="reset">Reset</button></nav>
+<div class="key"><span class="swatch" id="swatch"></span><b id="routeLabel"></b> · Junction paths · For research only</div></div>
+<div class="panel"><div class="row"><h2>Route options</h2><span class="badge">A ranks first</span></div>
+<p class="small">Total time includes charging and waiting.</p>
+<div id="choices"></div><p id="trade" class="small" aria-live="polite"></p></div>
+</div>
+<div id="figures" class="panel" aria-live="polite"></div>
+<section class="layout">
+<div class="panel">
+<div class="row"><h2>Battery along the trip</h2><span class="badge" id="stopCount"></span></div>
+<svg id="battery" role="img" aria-label="Expected state of charge by distance"></svg>
+<p class="small" id="drive"></p><div id="timeline"></div>
+</div>
+<div class="panel"><h2>Cost and uncertainty</h2><dl id="detail"></dl><div class="note" id="warning"></div></div>
+</section>
+<section class="panel"><div class="row"><h2>Compare strategies</h2><span class="cap">Same trip and battery</span></div><div class="table">
+<table><thead><tr><th>Plan</th><th>km</th><th>Total time</th><th>p95</th><th>Stops</th><th>Cash</th><th>Score</th><th>Result</th></tr></thead><tbody id="comparison"></tbody></table>
+</div><p class="small">A lower score is better. Only feasible options qualify. The two road searches assume no charging.</p></section>
+<section class="panel" id="lab">
+<div><h2>Explore charging curves</h2>
+<p class="small">Compare warm packs at their standard capacities. This calculator is independent of the selected route.</p>
+<div class="controls">
+<div class="row"><label for="profile">Vehicle</label><select id="profile"></select></div>
+<div class="row"><label for="kw">Station</label><select id="kw"><option>50</option><option>100</option><option>150</option><option>250</option><option selected>350</option></select><span class="num">kW</span></div>
+<div class="row"><label for="low">Arrival</label><input id="low" type="range" min="0" max="99" value="10"><output class="num" for="low" id="lowVal"></output></div>
+<div class="row"><label for="high">Target</label><input id="high" type="range" min="1" max="100" value="80"><output class="num" for="high" id="highVal"></output></div>
+</div></div>
+<div><div class="row"><span id="chargeTime" aria-live="polite"></span><span class="small" id="energyAdded"></span></div>
+<svg id="curve" role="img" aria-label="Connector power versus state of charge with the chosen range shaded"></svg>
+<p class="small">Plug time only. The station limits the vehicle’s power curve. The pack retains an assumed 95% of DC energy.</p>
+</div></section>
+</main>
+<footer><p>Estimates depend on modeled traffic, usable energy, queues and prices. Availability and access are unverified. Junction paths simplify road geometry. Follow posted limits and verify charging options independently. Explore only while parked.</p>
+<p>Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL) · <a href="https://www.openstreetmap.org/fixthemap">Report a map issue</a> · Stations from <a href="https://afdc.energy.gov/stations/">AFDC</a>, <a href="https://openchargemap.org/">Open Charge Map</a> (CC BY 4.0) and OSM · Context from <a href="https://naturalearthdata.com/">Natural Earth</a> · Charge profiles fitted to <a href="https://evkx.net/">EVKX</a></p></footer>
+<script type="application/json" id="journey">__JOURNEY__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), data=JSON.parse($('journey').textContent), req=data.request, plans=data.alternatives;
+const letter=i=>'ABC'[i], colors=['#046951','#2858ad','#96402b'];
+const num=x=>Math.round(x).toLocaleString('en-US'), eur=x=>'€'+x.toFixed(2), pct=x=>(100*x).toFixed(1)+'%';
+function time(x){const m=Math.round(x);return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'}
+const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+$('title').textContent=data.places.join(' → ');
+document.title=$('title').textContent+' · Probabling';
+$('settings').textContent=data.lab[req.curve].name+' · '+({ccs:'CCS1',chademo:'CHAdeMO',nacs:'NACS'})[data.connector]+' · '+req.capacity+' kWh · '+pct(req.battery/req.capacity)+' at start';
+$('departure').innerHTML='<b>'+eur(req.vot)+'/min</b> · '+req.mode+' risk<br><span class="small">Depart '+req.departure.slice(0,16).replace('T',' ')+' local</span>';
+plans.forEach((v,i)=>{
+ const b=document.createElement('button');b.className='option';b.style.setProperty('--route',colors[i]);
+ b.innerHTML='<span class="row"><span class="id">'+letter(i)+'</span><strong>'+time(v.minutes)+'</strong><span>'+eur(v.euros)+'</span></span><small>'+num(v.km)+' km · '+v.stops+' stop'+(v.stops===1?'':'s')+' · p95 '+time(v.p95)+'</small>';
+ b.onclick=()=>choose(i);$('choices').append(b);
+});
+const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d'), base=data.map;
+const vertices=plans.flatMap(v=>v.legs.flatMap(l=>l.xy));
+let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
+vertices.forEach(([x,y])=>{xmin=Math.min(xmin,x);xmax=Math.max(xmax,x);ymin=Math.min(ymin,y);ymax=Math.max(ymax,y)});
+const cx=(xmin+xmax)/2,cy=(ymin+ymax)/2,cos=Math.cos(cy*Math.PI/180);
+let chosen=0,w,h,scale,zoom=1,tx=0,ty=0;
+const point=([x,y])=>[w/2+tx+(x-cx)*cos*scale,h/2+ty-(y-cy)*scale];
+function mapDraw(){
+ const v=plans[chosen], c=colors[chosen], dpr=window.devicePixelRatio || 1;
+ w=canvas.clientWidth;h=canvas.clientHeight;if(!w||!h)return;
+ canvas.width=w*dpr; canvas.height=h*dpr;ctx.scale(dpr,dpr);
+ scale=zoom*Math.min((w-105)/Math.max(.015,(xmax-xmin)*cos),(h-119)/Math.max(.015,ymax-ymin));
+ ctx.fillStyle=base.land?'#c7e0e5':'#e8eee7';ctx.fillRect(0,0,w,h);
+ function layer(lines,color,width=0){
+  if(!lines||!lines.length)return;
+  ctx.beginPath();
+  for(const path of lines){
+   if(!path.length)continue;
+   ctx.moveTo(...point(path[0]));
+   for(let j=1;j<path.length;j++)ctx.lineTo(...point(path[j]));
+  }
+  if(width){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()}
+  else{ctx.fillStyle=color;ctx.fill('evenodd')}
+ }
+ layer(base.land,'#ebefe5');layer(base.lakes,'#c7e0e5');
+ ctx.setLineDash([6,4]);layer(base.states,'#a4b7aa',1);layer(base.borders,'#919e97',1.5);ctx.setLineDash([]);
+ layer(base.roads,'#c2d0c2',.8);
+ ctx.lineCap='round';ctx.lineJoin='round';
+ const first=point(v.legs[0].xy[0]),last=point(v.legs.at(-1).xy.at(-1));
+ const marks=v.legs.slice(1).map(l=>point(l.xy[0]));
+ const taken=[...marks,first,last];
+ const pathPixels=v.legs.flatMap(l=>l.xy.filter((_,k)=>k%4===0).map(point));
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='12px system-ui';
+ for(const [x,y,name] of base.cities){
+   const [a,b]=point([x,y]);if(a<45||a>w-45||b<15||b>h-34||taken.some(([u,t])=>Math.abs(u-a)<92&&Math.abs(t-b)<32))continue;
+   if(pathPixels.some(([u,t])=>Math.abs(u-a)<38&&Math.abs(t-b)<13))continue;
+   taken.push([a,b]);ctx.lineWidth=4;ctx.strokeStyle='#ebefe5';ctx.strokeText(name,a,b);ctx.fillStyle='#49655e';ctx.fillText(name,a,b);
+ }
+ plans.forEach((item,i)=>{if(i!==chosen)layer(item.legs.map(l=>l.xy),'#8998a1',3)});
+ layer(v.legs.map(l=>l.xy),'#fff',8);layer(v.legs.map(l=>l.xy),c,4.2);
+ function mark([a,b],text,color){
+  ctx.fillStyle=color;ctx.strokeStyle='white';ctx.lineWidth=2;ctx.beginPath();ctx.arc(a,b,13,0,Math.PI*2);ctx.fill();ctx.stroke();
+  ctx.fillStyle='white';ctx.font='bold 12px system-ui';ctx.fillText(text,a,b);
+ }
+ marks.forEach((p,i)=>mark(p,String(i+1),c));
+ [[first,0],[last,1]].forEach(([[a,b],i])=>{
+   mark([a,b],i?'E':'S','#173337');
+   const name=data.places[i];ctx.font='bold 13px system-ui';
+   const length=ctx.measureText(name).width+14;
+   const x=Math.min(w-length/2-5,Math.max(length/2+5,a)), y=b<35?b+27:b-26;
+   ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.strokeText(name,x,y);ctx.fillStyle='#153835';ctx.fillText(name,x,y);
+ });
+}
+let drag;
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX-tx,e.clientY-ty]};
+canvas.onpointermove=e=>{if(drag){tx=e.clientX-drag[0];ty=e.clientY-drag[1];mapDraw()}};
+canvas.onlostpointercapture=()=>drag=null;
+function magnify(mult){const z=Math.max(1,Math.min(32,zoom*mult));tx*=z/zoom;ty*=z/zoom;zoom=z;mapDraw()}
+$('plus').onclick=()=>magnify(1.6);$('minus').onclick=()=>magnify(1/1.6);
+function reset(){zoom=1;tx=ty=0;mapDraw()}
+$('reset').onclick=reset;
+canvas.onkeydown=e=>{
+ const actions={'+':()=>magnify(1.6),'-':()=>magnify(1/1.6),Home:reset,ArrowRight:()=>tx-=30,ArrowLeft:()=>tx+=30,ArrowDown:()=>ty-=30,ArrowUp:()=>ty+=30};
+ if(actions[e.key]){e.preventDefault();actions[e.key]();mapDraw()}
+};
+new ResizeObserver(mapDraw).observe(canvas);
+function chart(id,points,limit,max,unit,xunit,fill=null){
+ const el=$(id), width=el.parentElement.clientWidth-48;
+ const W=Math.max(285,width),H=186,left=42,right=W-18,bottom=H-26;
+ const x=a=>left+(right-left)*a/(limit||1), y=a=>bottom-(bottom-14)*a/max;
+ el.setAttribute('viewBox','0 0 '+W+' '+H);
+ let s='<g font-family="system-ui" font-size="11" fill="#54696b">';
+ for(const n of [0,.25,.5,.75,1]){
+  const h=y(n*max);
+  s+='<path d="M'+left+' '+h+'H'+right+'" stroke="#e0e8e4"/><text text-anchor="end" x="'+(left-6)+'" y="'+(h+4)+'">'+num(n*max)+(n===1?unit:'')+'</text>';
+ }
+ for(const n of [0,.5,1])s+='<text x="'+x(n*limit)+'" y="'+(bottom+19)+'" text-anchor="'+(n===0?'start':n===1?'end':'middle')+'">'+num(n*limit)+xunit+'</text>';
+ const d=points.map(([a,b])=>x(a)+','+y(b)).join(' ');
+ if(fill)s+='<rect x="'+x(fill[0])+'" y="14" width="'+(x(fill[1])-x(fill[0]))+'" height="'+(bottom-14)+'" fill="#7fd2b2" opacity=".32"/>';
+ else s+='<polygon points="'+left+','+bottom+' '+d+' '+right+','+bottom+'" fill="'+colors[chosen]+'" opacity=".10"/>';
+ s+='<polyline points="'+d+'" stroke="'+(fill?'#046951':colors[chosen])+'" stroke-width="2.7" fill="none" stroke-linejoin="round"/>';
+ if(!fill)for(let k=2;k<points.length;k+=2){
+  const [a,b]=points[k];
+  s+='<circle cx="'+x(a)+'" cy="'+y(b)+'" r="10" fill="'+colors[chosen]+'"/><text x="'+x(a)+'" y="'+(y(b)+4)+'" text-anchor="middle" fill="white" font-weight="bold">'+k/2+'</text>';
+ }
+ el.innerHTML=s+'</g>';
+}
+function battery(){
+ const v=plans[chosen];let dist=0;
+ const points=[[0,req.battery/req.capacity*100]];
+ for(const leg of v.legs){
+  const s=leg.station;
+  if(s)points.push([dist,100*(s.arrival_kwh+s.added_kwh)/req.capacity]);
+  dist+=leg.km;
+  points.push([dist,100*leg.arrival_kwh/req.capacity]);
+ }
+ chart('battery',points,v.km,100,'%',' km');
+}
+function choose(i){
+ chosen=i;
+ const v=plans[i],c=colors[i],timing=v.mean_arrival_local.slice(11,16);
+ [...$('choices').children].forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)));
+ $('routeLabel').textContent='Route '+letter(i);$('swatch').style.color=c;
+ $('trade').textContent=v.trade_off||'Lowest feasible score at '+eur(req.vot)+'/min. The score includes energy, tolls, time and any risk penalty.';
+ $('figures').innerHTML=[
+ ['Expected arrival',timing,v.mean_arrival_local.slice(0,10)+' local'],
+ ['Driving',time(v.drive),num(v.km)+' km'],
+ ['Charging breaks',time(v.pause),'Includes waiting'],
+ ['Energy used',v.kwh.toFixed(1)+' kWh','Nominal demand'],
+ ['Energy reach',(100*v.reach).toFixed(3)+'%','Model estimate only']
+ ].map(([label,value,note])=>'<div><div class="cap">'+label+'</div><div class="number">'+value+'</div><small>'+note+'</small></div>').join('');
+ $('stopCount').textContent=v.stops+' stop'+(v.stops===1?'':'s');
+ $('drive').textContent='Mean arrival charge of '+pct(v.legs.at(-1).arrival_kwh/req.capacity)+'. Lines join leg endpoints. Vertical steps show energy added.';
+ $('timeline').replaceChildren();
+ v.legs.forEach((leg,j)=>{
+  if(!j)return;
+  const s=leg.station, b=document.createElement('button');b.className='stop';b.style.setProperty('--route',c);
+  b.setAttribute('title','Center this stop on the map');
+  b.innerHTML='<span class="marker">'+j+'</span><span class="description"><b>'+escapeText(s.id)+' · '+s.kw+' kW'+(s.estimated_kw?' estimated':'')+'</b><small>'+pct(s.arrival_kwh/req.capacity)+' on arrival · target '+pct(s.target_kwh/req.capacity)+' · +'+s.added_kwh.toFixed(1)+' kWh</small><small>'+s.coordinates.map(t=>t.toFixed(4)).join(', ')+' · '+num(s.access_m)+' m from junction</small></span><b>'+time(s.minutes)+'</b>';
+  b.onclick=()=>{zoom=4;tx=ty=0;mapDraw();const [x,y]=point(leg.xy[0]);tx=w/2-x;ty=h/2-y;mapDraw();$('map').scrollIntoView({block:'center'})};
+  $('timeline').append(b);
+ });
+ const metrics=[['Starting energy used',eur(v.initial_eur)],['Public charging',eur(v.charging_eur)],['Tolls',eur(v.tolls_eur)],['Expected cash cost',eur(v.euros)],['Generalized cost',eur(v.generalized)],['Risk penalty',eur(v.penalty)],['Total score',eur(v.score)],['p50 / p90 / p95',num(v.p50)+' / '+num(v.p90)+' / '+num(v.p95)+' min']];
+ if(v.on_time!==null)metrics.push(['On time',pct(v.on_time)]);
+ $('detail').innerHTML=metrics.map(([k,a])=>'<div><dt>'+k+'</dt><dd>'+a+'</dd></div>').join('');
+ const info=v.traffic_evidence;
+ $('warning').textContent=(info.observations?num(info.observations)+' local samples cover '+pct(info.coverage)+' of the route. ':'Cold start. No local traffic samples. ')+(info.stale_km?'Some local observations are stale. ':'')+'The traffic prior uses 2012 California data. '+v.assumed_limit_km.toFixed(1)+' km have assumed speeds.';
+ $('comparison').innerHTML=Object.entries({'Selected':v,'Fastest road':data.baselines.fastest_road,'Efficient road':data.baselines.efficient_road,'Charge to 100%':data.baselines.full,'Charge to 80%':data.baselines.fixed80,'Partial, normal speed':data.baselines.normal}).map(([name,r],j)=>{
+  const cells=r?[r.km.toFixed(1),time(r.minutes),time(r.p95),r.stops,eur(r.euros),eur(r.score),({range:'Out of range',ok:'Feasible',late:'Deadline missed',stops:'Stop limit'})[r.status]]:['—','—','—','—','—','—','No plan found'];
+  return '<tr class="'+(j?'':'selected')+'"><td>'+name+'</td>'+cells.map(n=>'<td>'+n+'</td>').join('')+'</tr>';
+ }).join('');
+ reset();battery();
+}
+for(const [k,v] of Object.entries(data.lab))$('profile').add(new Option(v.name,k));
+$('profile').value=req.curve;
+function calculate(e){
+ const vehicle=data.lab[$('profile').value],kw=+$('kw').value;
+ let low=+$('low').value,high=+$('high').value;
+ if(low>=high){
+  if(e?.target===$('high'))low=high-1;else high=low+1;
+ }
+ $('low').value=low;$('high').value=high;$('lowVal').textContent=low+'%';$('highVal').textContent=high+'%';
+ $('chargeTime').textContent=(vehicle.time[kw][high]-vehicle.time[kw][low]).toFixed(1)+' min';
+ $('energyAdded').textContent='+'+((high-low)*vehicle.cap/100).toFixed(1)+' kWh · '+vehicle.cap+' kWh pack';
+ const curve=vehicle.power.map((p,j)=>[j,Math.min(p,kw)]);
+ chart('curve',curve,100,Math.ceil(Math.min(kw,Math.max(...vehicle.power))/40)*40,' kW','%',[low,high]);
+}
+['kw','profile','low','high'].forEach(id=>$(id).oninput=calculate);
+window.addEventListener('resize',()=>{battery();calculate()});
+choose(0);calculate();
+</script>
+</body></html>
