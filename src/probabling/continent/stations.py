@@ -23,6 +23,8 @@ class Station:
     verified: str
     region: str
     estimated: bool = False
+    label: str = ""
+    hours: str = ""
 
 
 def afdc_sites(path):
@@ -49,6 +51,13 @@ def afdc_sites(path):
                 powers,
                 site.get("date_last_confirmed") or "",
                 site["country"],
+                ", ".join(
+                    filter(
+                        None,
+                        [site.get("station_name"), site.get("city"), site.get("state")],
+                    )
+                ),
+                site.get("access_days_time") or "",
             )
 
 
@@ -80,6 +89,8 @@ def ocm_sites(folder):
                 powers,
                 (site.get("DateLastVerified") or "")[:10],
                 path.parent.name,
+                ", ".join(filter(None, [loc.get("Title"), loc.get("Town")])),
+                "",
             )
 
 
@@ -99,6 +110,8 @@ def osm_sites(path):
                     power,
                     "",
                     "OSM",
+                    "",
+                    "",
                 )
 
 
@@ -111,7 +124,7 @@ def prepare(network, raw=Path("data/raw")):
         ocm_sites(raw / "ocm"),
         osm_sites(network.directory / "osm_stations.csv"),
     ):
-        for name, lat, lon, powers, date, region in sources:
+        for name, lat, lon, powers, date, region, label, hours in sources:
             try:
                 node, meters = network.snap((lat, lon), radius=600)
             except ValueError:
@@ -131,6 +144,8 @@ def prepare(network, raw=Path("data/raw")):
                             date,
                             region,
                             not kw,
+                            label,
+                            hours,
                         )
                     )
     target = network.directory / "stations.json"

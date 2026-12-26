@@ -193,6 +193,9 @@ class Simulation:
                 )
                 stop = {
                     "id": s.name,
+                    "label": s.label,
+                    "reported_hours": s.hours,
+                    "connector": s.plug,
                     "node": s.node,
                     "coordinates": [s.lat, s.lon],
                     "kw": min(s.kw, req.charger_kw),

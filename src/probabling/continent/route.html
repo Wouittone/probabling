@@ -250,7 +250,7 @@ function choose(i){
   if(!j)return;
   const s=leg.station, b=document.createElement('button');b.className='stop';b.style.setProperty('--route',c);
   b.setAttribute('title','Center this stop on the map');
-  b.innerHTML='<span class="marker">'+j+'</span><span class="description"><b>'+escapeText(s.id)+' · '+s.kw+' kW'+(s.estimated_kw?' estimated':'')+'</b><small>'+pct(s.arrival_kwh/req.capacity)+' on arrival · target '+pct(s.target_kwh/req.capacity)+' · +'+s.added_kwh.toFixed(1)+' kWh</small><small>'+s.coordinates.map(t=>t.toFixed(4)).join(', ')+' · '+num(s.access_m)+' m from junction</small></span><b>'+time(s.minutes)+'</b>';
+  b.innerHTML='<span class="marker">'+j+'</span><span class="description"><b>'+escapeText(s.label||s.id)+' · '+s.kw+' kW'+(s.estimated_kw?' estimated':'')+'</b><small>'+pct(s.arrival_kwh/req.capacity)+' on arrival · target '+pct(s.target_kwh/req.capacity)+' · +'+s.added_kwh.toFixed(1)+' kWh</small><small>'+(s.label?escapeText(s.id)+' · ':'')+s.coordinates.map(t=>t.toFixed(4)).join(', ')+' · '+num(s.access_m)+' m from junction</small><small>'+escapeText(s.reported_hours||'Hours unknown')+' · '+(s.verified?'Last confirmed '+escapeText(s.verified):'Date unknown')+'</small></span><b>'+time(s.minutes)+'</b>';
   b.onclick=()=>{zoom=4;tx=ty=0;mapDraw();const [x,y]=point(leg.xy[0]);tx=w/2-x;ty=h/2-y;mapDraw();$('map').scrollIntoView({block:'center'})};
   $('timeline').append(b);
  });
