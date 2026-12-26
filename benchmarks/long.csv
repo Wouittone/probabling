@@ -1,0 +1,7 @@
+id,region,origin_lat,origin_lon,destination_lat,destination_lon
+ny-chicago,US-NY,40.7128,-74.0060,41.8781,-87.6298
+toronto-montreal,CA-ON,43.6532,-79.3832,45.5017,-73.5673
+vancouver-calgary,CA-BC,49.2827,-123.1207,51.0447,-114.0719
+mexico-monterrey,MX,19.4326,-99.1332,25.6866,-100.3161
+portland-san-diego,US-OR,45.5152,-122.6784,32.7157,-117.1611
+sf-new-york,US-CA,37.7749,-122.4194,40.7128,-74.0060

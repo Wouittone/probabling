@@ -1,0 +1,318 @@
+"""Offline geographical, urban, reference and long-haul road/EV workloads."""
+
+import argparse
+import csv
+import json
+import math
+import platform
+import sys
+from collections import Counter
+from dataclasses import replace
+from pathlib import Path
+from time import perf_counter
+
+import numpy as np
+
+from probabling.charging import CURVES
+from probabling.continent.driving import Driving, Trip
+from probabling.continent.graph import Network, cost
+from probabling.continent.planner import Planner
+from probabling.continent.simulate import Simulation
+
+BENCH = Path("benchmarks")
+BASELINES = ("full", "fixed80", "normal")
+METRICS = (
+    "km",
+    "minutes",
+    "p95",
+    "pause",
+    "kwh",
+    "charge",
+    "stops",
+    "euros",
+    "score",
+    "reach",
+    "assumed_limit_km",
+)
+
+
+def inputs(network, suite):
+    if suite == "grid":
+        with (network.directory / "pairs.csv").open() as file:
+            for r in csv.DictReader(file):
+                yield (
+                    f"{r['latitude']}/{r['longitude']}",
+                    r["kind"],
+                    int(r["origin"]),
+                    int(r["destination"]),
+                )
+        return
+    with (BENCH / (suite + ".csv")).open() as file:
+        for r in csv.DictReader(file):
+            points = [
+                (float(r[x + "_lat"]), float(r[x + "_lon"]))
+                for x in ("origin", "destination")
+            ]
+            yield r["id"], r["region"], *points
+
+
+def road_check(network, start, end, metric):
+    weights = []
+    result = {}
+    for astar in (True, False):
+        tick = perf_counter()
+        path = network.route(start, end, metric, astar=astar)
+        label = "astar" if astar else "dijkstra"
+        result[label + "_ms"] = round((perf_counter() - tick) * 1000, 3)
+        result[label + "_settled"] = path.settled
+        if math.isfinite(path.weight):
+            network.check_path(start, end, path.arcs)
+            actual = cost(metric, network.arcs[path.arcs]).sum()
+            if not math.isclose(actual, path.weight, abs_tol=1e-8):
+                raise ValueError(f"{label} score mismatch on {start} to {end}")
+        weights.append(path.weight)
+    if not math.isclose(*weights, abs_tol=1e-8, rel_tol=1e-10):
+        raise ValueError(f"A* differs from Dijkstra at {start}, {end}: {weights}")
+    result["road_check"] = "equal" if math.isfinite(weights[0]) else "disconnected"
+    return result
+
+
+def independent_check(network, ev, req):
+    # This tests sampling stability under the fitted model only.
+    test = replace(req, seed=req.seed + 17777, deadline=ev["p95"])
+    replay = Simulation(network, Driving(test)).run(ev.legs)
+    if not math.isclose(replay["reach"], ev["reach"], abs_tol=1e-12):
+        raise ValueError("Analytic probability changed with random seed")
+    return {
+        "replay_on_time_at_p95": replay["on_time"],
+        "replay_score_delta": replay["score"] - ev["score"],
+    }
+
+
+def evaluate(planner, src, dst, req, replay=True):
+    tick = perf_counter()
+    if isinstance(src, tuple):
+        try:
+            outcome = planner.plan(src, dst, req)
+        except ValueError as exc:
+            if "No suitable junction" not in str(exc):
+                raise
+            return {"status": "snap", "ms": (perf_counter() - tick) * 1000}, None
+    else:
+        outcome = planner.solve(src, dst, req)
+    row = {
+        "status": outcome.status,
+        "ms": (perf_counter() - tick) * 1000,
+        "frontier": len(outcome.alternatives),
+        "evaluations": outcome.diagnostics.get("evaluations", 0),
+    }
+    if outcome.baselines:
+        fast = outcome.baselines["fastest_road"]
+        row.update(
+            road_km=fast["km"], road_minutes=fast["drive"], direct_status=fast["status"]
+        )
+        for policy in BASELINES:
+            base = outcome.baselines[policy]
+            if base and base["status"] == "ok":
+                row[policy + "_score"] = base["score"]
+                row[policy + "_minutes"] = base["minutes"]
+    if outcome.alternatives:
+        winner = outcome.alternatives[0]
+        row.update({name: winner[name] for name in METRICS})
+        if any(
+            row.get(p + "_score", math.inf) + 1e-7 < winner["score"] for p in BASELINES
+        ):
+            raise ValueError("Feasible baseline was lost during ranking")
+        if any(
+            x["status"] != "ok"
+            or x["reach"] + 1e-12 < req.reach
+            or (req.max_stops is not None and x["stops"] > req.max_stops)
+            or not math.isclose(x["drive"] + x["pause"], x["minutes"])
+            or not math.isclose(x["euros"] + req.vot * x["minutes"], x["generalized"])
+            for x in outcome.alternatives
+        ):
+            raise ValueError("Invalid recommendation")
+        if replay:
+            row.update(independent_check(planner.network, winner, req))
+    return row, (outcome.origin, outcome.destination)
+
+
+def percentiles(values):
+    if not values:
+        return None
+    return np.percentile(values, [50, 95, 100]).round(3).tolist()
+
+
+def summarize(rows, road_rows):
+    wins = [r for r in rows if r["status"] == "ok"]
+    report = {
+        "requests": len(rows),
+        "statuses": dict(Counter(r["status"] for r in rows)),
+        "ms_p50_p95_max_including_failures": percentiles([r["ms"] for r in rows]),
+        "with_charging": sum(r["stops"] > 0 for r in wins),
+        "max_stops": max((r["stops"] for r in wins), default=None),
+        "recovered_beyond_direct_range": sum(
+            r["direct_status"] == "range" for r in wins
+        ),
+        "stopped_for_range": sum(
+            r["direct_status"] == "range" and r["stops"] > 0 for r in wins
+        ),
+        "comparisons": {},
+    }
+    if road_rows:
+        report["road_checks"] = dict(Counter(r["road_check"] for r in road_rows))
+        report["astar_ms_p50_p95_max"] = percentiles([r["astar_ms"] for r in road_rows])
+        report["dijkstra_ms_p50_p95_max"] = percentiles(
+            [r["dijkstra_ms"] for r in road_rows]
+        )
+    for name in BASELINES:
+        # Count gains only where the fastest road needs charging. On easy
+        # cases all policies can just drive directly and tie.
+        improvements = [
+            r[name + "_score"] - r["score"]
+            for r in wins
+            if r["direct_status"] == "range" and name + "_score" in r
+        ]
+        report["comparisons"][name] = {
+            "jointly_feasible_beyond_direct_range": len(improvements),
+            "lower_by_over_one_cent": sum(d > 0.01 for d in improvements),
+            "median_eur_saved": round(float(np.median(improvements)), 3)
+            if improvements
+            else None,
+        }
+    replay = [r for r in wins if "replay_on_time_at_p95" in r]
+    if replay:
+        report["mean_replay_on_time_at_p95"] = round(
+            float(np.mean([r["replay_on_time_at_p95"] for r in replay])), 6
+        )
+        report["replay_score_abs_delta_p50_p95_max"] = percentiles(
+            [abs(r["replay_score_delta"]) for r in replay]
+        )
+    return report
+
+
+def run(args):
+    before = perf_counter()
+    network = Network(args.graph)
+    planner = Planner(network)
+    loaded = perf_counter() - before
+    dest = args.output or args.graph
+    dest.mkdir(exist_ok=True, parents=True)
+    names = list(inputs(network, args.suite))
+    if args.ids:
+        names = [entry for entry in names if entry[0] in args.ids]
+        if len(names) != len(args.ids):
+            raise ValueError("Unknown or duplicate benchmark ID")
+    prefix = dest / args.suite
+    rows, roads = [], []
+    defaults = Trip(
+        samples=args.samples, departure_hour=args.hour, power_factor=args.power_factor
+    )
+    metric = Driving(defaults).time
+    print(
+        f"{len(names)} pairs × {len(args.curves)} profiles, loaded in {loaded:.3f}s",
+        flush=True,
+    )
+    with prefix.with_suffix(".jsonl").open("w") as log:
+        for index, (key, region, src, dst) in enumerate(names):
+            pair = None
+            for curve in args.curves:
+                req = Trip(
+                    curve=curve,
+                    samples=args.samples,
+                    departure_hour=args.hour,
+                    power_factor=args.power_factor,
+                )
+                ev, pair = evaluate(planner, src, dst, req)
+                row = {"id": key, "region": region, "curve": curve, **ev}
+                rows.append(row)
+                print(json.dumps(row, allow_nan=False), file=log, flush=True)
+                if args.suite != "grid":
+                    print(
+                        key,
+                        curve,
+                        row["status"],
+                        round(row["ms"]),
+                        row.get("stops"),
+                        flush=True,
+                    )
+            if pair and not args.skip_road_check:
+                roads.append({"id": key, **road_check(network, *pair, metric)})
+            if index % 25 == 0:
+                print(
+                    index + 1, len(names), round(perf_counter() - before, 1), flush=True
+                )
+    for path, records in [
+        (prefix.with_suffix(".csv"), rows),
+        (dest / (args.suite + "-roads.csv"), roads),
+    ]:
+        if not records:
+            continue
+        with path.open("w") as file:
+            fields = list(dict.fromkeys(k for r in records for k in r))
+            writer = csv.DictWriter(file, fieldnames=fields, lineterminator="\n")
+            writer.writeheader()
+            for row in records:
+                writer.writerow(
+                    {
+                        k: round(v, 6) if isinstance(v, float) else v
+                        for k, v in row.items()
+                    }
+                )
+    report = {
+        "suite": args.suite,
+        "pairs": len(names),
+        "curves": args.curves,
+        "samples": args.samples,
+        "seed": defaults.seed,
+        "departure_hour": args.hour,
+        "power_factor": args.power_factor,
+        "python": platform.python_version(),
+        "numpy": np.__version__,
+        "machine": platform.machine(),
+        "load_seconds": round(loaded, 3),
+        "wall_seconds": round(perf_counter() - before, 3),
+        "first_request_ms": round(rows[0]["ms"], 3),
+        **summarize(rows, roads),
+        "profiles": {
+            c: summarize([r for r in rows if r["curve"] == c], []) for c in args.curves
+        },
+    }
+    if args.suite == "trips":
+        with (BENCH / "osrm.csv").open() as file:
+            reference = {r["id"]: r for r in csv.DictReader(file)}
+        common = [r for r in rows if r["curve"] == args.curves[0] and "road_km" in r]
+        report["osrm_pairs"] = len(common)
+        for key, source, factor in [
+            ("road_km", "distance_m", 1000),
+            ("road_minutes", "duration_s", 60),
+        ]:
+            delta = [
+                100 * (r[key] * factor / float(reference[r["id"]][source]) - 1)
+                for r in common
+            ]
+            report[key + "_absolute_pct_p50_p95_max"] = percentiles(
+                list(map(abs, delta))
+            )
+            report[key + "_median_signed_pct"] = (
+                round(float(np.median(delta)), 3) if delta else None
+            )
+    prefix.with_suffix(".json").write_text(
+        json.dumps(report, indent=2, allow_nan=False) + "\n"
+    )
+    del report["profiles"]
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("suite", choices=["grid", "trips", "urban", "long"])
+    p.add_argument("--graph", type=Path, default=Path("data/processed/america"))
+    p.add_argument("--output", type=Path)
+    p.add_argument("--curves", nargs="+", choices=CURVES, default=list(CURVES))
+    p.add_argument("--ids", nargs="+")
+    p.add_argument("--hour", type=float, default=12)
+    p.add_argument("--samples", type=int, default=4096)
+    p.add_argument("--power-factor", type=float, default=1.0)
+    p.add_argument("--skip-road-check", action="store_true")
+    sys.exit(run(p.parse_args()))
