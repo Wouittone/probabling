@@ -1,0 +1,257 @@
+"""Combine additive road searches, nonlinear charging and stochastic scoring."""
+
+import math
+from collections import Counter
+from dataclasses import asdict, dataclass, field
+
+import numpy as np
+
+from .driving import MODES, Driving, Trip
+from .graph import ASSUMED, TOLL
+from .search import Corridor, Leg
+from .simulate import Evaluation, Simulation
+from .stations import compatible, load
+
+
+def frontier(evaluations):
+    """Choose the best feasible score and representative nondominated extremes."""
+    active = ("minutes", "euros", "penalty")
+    distinct = {}
+    for item in evaluations:
+        if item["status"] == "ok":
+            key = tuple(item[k] for k in active)
+            distinct.setdefault(key, item)
+    pool = [
+        item
+        for key, item in distinct.items()
+        if not any(
+            other != key and all(a <= b for a, b in zip(other, key, strict=True))
+            for other in distinct
+        )
+    ]
+    if not pool:
+        return []
+    pool.sort(key=lambda v: (v["score"], v["minutes"], v["euros"], v["stops"]))
+    chosen = [pool[0]]
+    for key in ("minutes", "euros", "penalty"):
+        item = min(pool, key=lambda v: v[key])
+        if all(item is not old for old in chosen):
+            chosen.append(item)
+    for item in pool:
+        if len(chosen) >= 3:
+            break
+        if all(item is not old for old in chosen):
+            chosen.append(item)
+    return chosen[:3]
+
+
+def explain(item, winner):
+    time = item["minutes"] - winner["minutes"]
+    money = item["euros"] - winner["euros"]
+    text = f"{abs(time):.1f} min {'slower' if time >= 0 else 'faster'} and €{abs(money):.2f} {'more' if money >= 0 else 'less'}."
+    if time * money < 0:
+        side = "below" if time > 0 else "above"
+        text += f" At neutral risk, this option wins {side} €{-money / time:.2f}/min."
+    if item["penalty"] or winner["penalty"]:
+        text += (
+            f" The risk penalty changes by €{item['penalty'] - winner['penalty']:+.2f}."
+        )
+    return text
+
+
+@dataclass
+class Outcome:
+    request: Trip
+    origin: int
+    destination: int
+    alternatives: list[Evaluation] = field(default_factory=list)
+    baselines: dict[str, Evaluation | None] = field(default_factory=dict)
+    diagnostics: dict = field(default_factory=dict)
+    status: str = "search_exhausted"
+
+    def as_dict(self, network, *, paths=True):
+        """Export snapped road geometry, tagged speed ceilings and stop inventory."""
+        data = {
+            "status": self.status,
+            "request": asdict(self.request),
+            "connector": self.request.connector,
+            "origin": self.origin,
+            "destination": self.destination,
+            "diagnostics": self.diagnostics,
+            "alternatives": [],
+            "baselines": {
+                name: (result.data if result else None)
+                for name, result in self.baselines.items()
+            },
+            "evidence": {
+                "local_traffic_samples": 0,
+                "traffic_prior": "California PeMS D7 weekdays, May 2012",
+                "limit_calibration": network.calibrated,
+                "warnings": [
+                    "Cold start. No current local traffic samples. The historical delay prior is stale.",
+                    "Availability, queues and prices are unverified. Reachability covers energy only.",
+                    "Assumed limits are simulation inputs. Turn and access restrictions are incomplete.",
+                    "Time and cost are conditional on completing the journey. Research use only.",
+                ],
+            },
+            "attribution": "Roads © OpenStreetMap contributors (ODbL) https://www.openstreetmap.org/copyright. Stations from AFDC, Open Charge Map (CC BY 4.0) and OpenStreetMap.",
+        }
+        driving = Driving(self.request) if paths else None
+        for index, result in enumerate(self.alternatives):
+            out = result.data.copy()
+            if index:
+                out["trade_off"] = explain(result, self.alternatives[0])
+            if paths:
+                out["legs"] = []
+                for leg, step in zip(result.legs, result["legs"], strict=True):
+                    source = leg.station.node if leg.station else self.origin
+                    ids = network.vertices(source, leg.arcs)
+                    coords = network.coords[ids].astype(float) / 1e7
+                    edges = network.arcs[leg.arcs]
+                    speed = driving.speed[leg.mode][
+                        edges["road"], edges["speed"], edges["flags"]
+                    ]
+                    known = (edges["flags"] & ASSUMED) == 0
+                    out["legs"].append(
+                        {
+                            **step,
+                            "junctions_lat_lon": coords.tolist(),
+                            "arc_ids": leg.arcs.tolist(),
+                            "osm_ways": edges["way"].tolist(),
+                            "modeled_kmh": speed.round(2).tolist(),
+                            "posted_kmh": [
+                                int(v) if ok else None
+                                for v, ok in zip(edges["speed"], known, strict=True)
+                            ],
+                        }
+                    )
+            data["alternatives"].append(out)
+        return data
+
+
+class Planner:
+    """Reusable road workspace and station index. One request at a time."""
+
+    def __init__(self, network, stations=None):
+        self.network = network
+        self.stations = load(network.directory) if stations is None else stations
+        self.by_plug = {}
+
+    def _sites(self, req):
+        if req.unavailable:
+            return compatible(self.stations, req.connector, req.unavailable)
+        if req.connector not in self.by_plug:
+            self.by_plug[req.connector] = compatible(self.stations, req.connector, ())
+        return self.by_plug[req.connector]
+
+    def plan(self, start, end, req):
+        origin, first = self.network.snap(start)
+        destination, last = self.network.snap(end)
+        result = self.solve(origin, destination, req)
+        result.diagnostics["snap_m"] = [first, last]
+        return result
+
+    def solve(self, origin, destination, req, *, diversion=None):
+        n = self.network
+        outcome = Outcome(req, origin, destination)
+        driving = Driving(req, diversion=diversion)
+        sim = Simulation(n, driving)
+        sites = self._sites(req)
+        metrics = driving.metrics()
+        paths = {}
+        settled = {}
+        for name, weights in list(metrics.items()):
+            result = n.route(origin, destination, weights)
+            settled[name] = result.settled
+            if not math.isfinite(result.weight):
+                outcome.status = "disconnected"
+                return outcome
+            n.check_path(origin, destination, result.arcs)
+            paths[name] = result.arcs
+        if req.toll_per_km and np.any(n.arcs[paths["time"]]["flags"] & TOLL):
+            avoid = n.route(origin, destination, driving.time + 100 * driving.tolls)
+            settled["avoid_tolls"] = avoid.settled
+            paths["avoid_tolls"] = avoid.arcs
+
+        cache = {}
+
+        def evaluate(legs):
+            key = tuple(
+                (leg.station, leg.target, leg.mode, leg.arcs.tobytes()) for leg in legs
+            )
+            if key not in cache:
+                for leg in legs:
+                    u = leg.station.node if leg.station else origin
+                    v = leg.destination.node if leg.destination else destination
+                    n.check_path(u, v, leg.arcs)
+                cache[key] = sim.run(legs)
+            return cache[key]
+
+        def direct(path, mode):
+            return evaluate((Leg(None, req.battery, mode, path, None),))
+
+        refs = outcome.baselines
+        refs["fastest_road"] = direct(paths["time"], "normal")
+        refs["efficient_road"] = direct(paths["energy"], "eco")
+        for policy in ("full", "fixed80", "normal"):
+            refs[policy] = (
+                refs["fastest_road"]
+                if refs["fastest_road"]["status"] != "range"
+                else None
+            )
+        distinct = {ids.tobytes(): ids for ids in paths.values()}
+        needs_charge = []
+        for path in distinct.values():
+            for mode in MODES:
+                ev = direct(path, mode)
+                if mode == "normal" and (ev["status"] == "range" or diversion):
+                    needs_charge.append(path)
+
+        def admissible(ev):
+            return ev["status"] == "ok" and (
+                diversion is None or diversion.accepts(ev, req)
+            )
+
+        counts = []
+        if req.max_stops != 0 and sites and needs_charge:
+            for budget in (12.0, 35.0):
+                for path in needs_charge:
+                    corridor = Corridor(n, origin, path, driving, sites, budget)
+                    counts.append(
+                        [budget, corridor.available, len(corridor.branches) - 2]
+                    )
+                    fastest = np.array_equal(path, paths["time"])
+                    policies = ["mixed", "eco"]
+                    if fastest:
+                        policies.extend(("normal", "fixed80", "full"))
+                    for policy in policies:
+                        plans = corridor.solve(policy)
+                        for legs in plans:
+                            ev = evaluate(legs)
+                            if fastest and policy in refs:
+                                previous = refs[policy]
+                                key = "score" if policy == "normal" else "minutes"
+                                if previous is None or (
+                                    ev["status"] != "ok",
+                                    ev[key],
+                                ) < (previous["status"] != "ok", previous[key]):
+                                    refs[policy] = ev
+                if any(admissible(ev) for ev in cache.values()):
+                    break
+
+        outcome.alternatives = frontier(ev for ev in cache.values() if admissible(ev))
+        failures = Counter(ev["status"] for ev in cache.values())
+        outcome.diagnostics = {
+            "settled": settled,
+            "distinct_paths": len(distinct),
+            "evaluations": len(cache),
+            "statuses": dict(failures),
+            "station_search_minutes_found_retained": counts,
+        }
+        if outcome.alternatives:
+            outcome.status = "ok"
+        elif failures["late"]:
+            outcome.status = "deadline"
+        elif req.max_stops == 0:
+            outcome.status = "range_without_charging"
+        return outcome

@@ -1,5 +1,6 @@
 """Common-scenario evaluation for complete plans, including stop decisions."""
 
+import itertools
 import math
 import zlib
 from dataclasses import dataclass
@@ -116,7 +117,7 @@ class Simulation:
             or any(not 0 <= leg.target <= req.capacity for leg in legs)
         ):
             raise ValueError("Invalid journey endpoints or departure energy")
-        for inbound, outbound in zip(legs, legs[1:]):
+        for inbound, outbound in itertools.pairwise(legs):
             site = outbound.station
             if (
                 not site

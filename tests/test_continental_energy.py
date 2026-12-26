@@ -26,6 +26,17 @@ class Line:
         self.coords = np.zeros((len(lengths) + 1, 2), dtype=np.int32)
         self.coords[:, 1] = np.arange(len(lengths) + 1) * 2_000_000
 
+    calibrated = False
+
+    def route(self, origin, destination, table, **kwargs):
+        from probabling.continent.graph import PathResult, cost
+
+        path = np.arange(origin, destination, dtype=np.uint32)
+        return PathResult(path, float(cost(table, self.arcs[path]).sum()), len(path))
+
+    def check_path(self, origin, destination, path):
+        assert np.array_equal(path, np.arange(origin, destination))
+
     def vertices(self, origin, path):
         return np.r_[origin, self.arcs["head"][path]]
 
@@ -191,3 +202,94 @@ def test_deadline_inclusive_and_zero_distance(simulate):
     c = corridor(req, [100], {})
     ev = simulate(c.network, c.driving).run(c.direct("normal"))
     assert ev["status"] == "late" and ev["on_time"] == 0
+
+
+def test_pareto_examples_and_break_even(simulate):
+    from probabling.continent.planner import explain, frontier
+
+    def e(minutes, euros, status="ok"):
+        return {
+            "minutes": minutes,
+            "euros": euros,
+            "penalty": 0.0,
+            "score": euros + 0.8 * minutes,
+            "stops": 0,
+            "status": status,
+        }
+
+    a, b = e(30, 12), e(40, 10)
+    results = frontier([b, e(40, 11), a, e(30, 12), e(29, 1, "late")])
+    assert results == [a, b]
+    assert "below €0.20/min" in explain(b, a)
+    assert "above €0.20/min" in explain(a, b)
+
+
+def test_one_stop_matches_enumeration(simulate):
+    """Enumerate all station, speed and target choices on a short corridor."""
+    from probabling.continent.planner import Planner
+    from probabling.continent.search import Leg
+
+    req = Trip(
+        capacity=16, battery=11, max_stops=1, queue=0, traffic_scale=0, samples=1024
+    )
+    c = corridor(req, [25, 20, 35], {1: station(1, 25), 2: station(2, 200)}, speed=120)
+    sim = simulate(c.network, c.driving)
+    options = []
+    sites = [b.station for b in c.branches if b.station]
+    for s in sites:
+        left, right = c.path[: s.node], c.path[s.node :]
+        for first in MODES:
+            for second in MODES:
+                summary = c.driving.summarize(c.network.arcs[right], second)
+                needed = c.driving.required(
+                    float(summary[:, 3].sum()), float(summary[:, 0].sum())
+                )
+                for target in [
+                    needed,
+                    *(req.capacity * x for x in (0.4, 0.65, 0.8, 1.0)),
+                ]:
+                    plan = (
+                        Leg(None, req.battery, first, left, s),
+                        Leg(s, target, second, right, None),
+                    )
+                    ev = sim.run(plan)
+                    if ev["status"] == "ok":
+                        options.append(ev["score"])
+    result = Planner(c.network, sites).solve(0, 3, req)
+    assert result.status == "ok"
+    best = result.alternatives[0]
+    assert best["score"] == pytest.approx(min(options))
+    assert best["stops"] == 1
+    assert best.legs[1].station.kw == 200
+    assert best["score"] < result.baselines["full"]["score"]
+    assert result.as_dict(c.network)["alternatives"][0]["legs"][0]["posted_kmh"] == [
+        120,
+        120,
+    ]
+
+
+def test_speed_can_avoid_a_stop_and_enforce_user_cap(simulate):
+    from probabling.continent.planner import Planner
+
+    d = Driving(Trip())
+    battery = (
+        100
+        * d.factor
+        * (d.energy["eco"][0, 120, 0, 0] + d.energy["steady"][0, 120, 0, 0])
+        / 2
+    )
+    planner = Planner(Line([50, 50], speed=120), [station(1, 20)])
+    req = Trip(battery=battery, connect=25)
+    result = planner.solve(0, 2, req)
+    assert result.baselines["fastest_road"]["status"] == "range"
+    assert result.baselines["normal"]["stops"] == 1
+    assert result.alternatives[0].legs[0].mode == "eco"
+    assert result.alternatives[0]["stops"] == 0
+    assert (
+        planner.solve(0, 2, replace(req, battery=5, max_stops=0)).status
+        == "range_without_charging"
+    )
+    assert (
+        planner.solve(0, 2, replace(req, mode="deadline", deadline=10)).status
+        == "deadline"
+    )
