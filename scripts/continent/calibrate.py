@@ -9,7 +9,13 @@ import numpy as np
 from openpyxl import load_workbook
 
 from probabling.charging import CURVES
-from probabling.continent.calibration import posterior, rolling_kwh_per_km
+from probabling.continent.calibration import bins as time_bins
+from probabling.continent.calibration import (
+    calibrated_cdf,
+    posterior,
+    ratio_bin,
+    rolling_kwh_per_km,
+)
 
 DATA = Path("data/raw/validation")
 VEHICLES = {
@@ -82,6 +88,78 @@ def energy():
     return {"abc": coeff, "offset": residual.mean(axis=0).round(8).tolist()}, report
 
 
+def local_histograms(ratio):
+    """Preserve station columns when pooling observations by hour."""
+    data = ratio.reshape(-1, 24, 12, 1026)
+    hist = np.zeros((24, 1026, 65), dtype=np.int32)
+    for hour in range(24):
+        idx = ratio_bin(data[:, hour])
+        np.add.at(hist[hour], (np.arange(1026), idx), 1)
+    return hist
+
+
+def choose_mass(speed):
+    # All choices precede June. Estimate the reference pace on the first 15
+    # weekdays as well, so it cannot leak the next eight days of speeds.
+    reference = np.quantile(speed[: 15 * 288], 0.9, axis=0)
+    ratio = np.maximum(1, reference / speed[: 23 * 288])
+    early = local_histograms(ratio[: 15 * 288])
+    later = local_histograms(ratio[15 * 288 :])
+    global_counts = early.sum(axis=1)
+    base = (global_counts.sum(axis=0) + 1) / (global_counts.sum() + 65)
+    hourly = posterior(global_counts, base, 2 * 12 * 1026)
+    empirical_cdf = later.cumsum(axis=2) / (8 * 12)
+    # Differences in discrete ranked probability score equal differences
+    # in mean squared errors against the empirical CDF at each cutoff.
+    scores = {}
+    for mass in (1, 3, 6, 12, 24, 48, 96, 192, 384):
+        local = posterior(early, hourly[:, None, :], mass)
+        scores[mass] = float(np.mean((local.cumsum(axis=2) - empirical_cdf) ** 2))
+    mass = min(scores, key=scores.get)
+    cdf = posterior(early, hourly[:, None, :], mass).cumsum(axis=2)
+    bins = time_bins()
+    weight = np.histogram(ratio[: 15 * 288], bins, weights=ratio[: 15 * 288])[0]
+    means = np.divide(
+        weight,
+        global_counts.sum(axis=0),
+        out=(bins[:-1] + bins[1:]) / 2,
+        where=global_counts.sum(axis=0) > 0,
+    )
+    # F(y-) is the probability that a simulated ratio is below the observed
+    # value. Its empirical 95th percentile gives a calibrated quantile level.
+    validation = ratio[15 * 288 :].reshape(8, 24, 12, 1026)
+    indices = np.searchsorted(means, validation)
+    left = np.pad(cdf, ((0, 0), (0, 0), (1, 0)))
+    ranks = left[np.arange(24)[:, None, None], np.arange(1026), indices]
+    cutoff = float(np.quantile(ranks, 0.95, method="higher"))
+    return mass, scores, float(np.nextafter(cutoff, 1.0))
+
+
+def test_local(train, test, hourly, means, mass, cutoff):
+    hist = local_histograms(train)
+    local = posterior(hist, hourly[:, None, :], mass)
+    cdf = local.cumsum(axis=2)
+    median = means[np.argmax(cdf >= 0.5, axis=2)]
+    p95 = means[np.argmax(cdf >= 0.95, axis=2)]
+    prob = local[:, :, means <= 1.5].sum(axis=2)
+    adjusted = calibrated_cdf(local, cutoff)
+    adjusted_p95 = means[np.argmax(adjusted >= 0.95, axis=2)]
+    adjusted_prob = adjusted[:, :, np.searchsorted(means, 1.5, side="right") - 1]
+    data = test.reshape(-1, 24, 12, 1026)
+    return {
+        "per_station_hour_training_windows": int(hist[0, 0].sum()),
+        "prior_mass": mass,
+        "raw_cutoff_for_p95": cutoff,
+        "adjusted_p95_coverage": float((data <= adjusted_p95[:, None, :]).mean()),
+        "adjusted_brier_1.5": float(
+            np.mean(((data <= 1.5) - adjusted_prob[:, None, :]) ** 2)
+        ),
+        "delay_ratio_mae": float(np.abs(data - median[:, None, :]).mean()),
+        "p95_coverage": float((data <= p95[:, None, :]).mean()),
+        "brier_1.5": float(np.mean(((data <= 1.5) - prob[:, None, :]) ** 2)),
+    }
+
+
 def traffic():
     # Caltrans PeMS District 7, weekdays May and June 2012. 12 five-minute
     # observations per hour. Relative delays avoid treating mph as km/h.
@@ -89,11 +167,12 @@ def traffic():
         speed = np.loadtxt(f, delimiter=",")
     if speed.shape != (44 * 288, 1026) or np.any(speed <= 0):
         raise ValueError("Unexpected PeMS input")
+    mass, scores, cutoff = choose_mass(speed)
     ff = np.quantile(speed[: 23 * 288], 0.9, axis=0)
     ratio = np.maximum(1, ff / speed).reshape(44, 24, -1)
     train, test = ratio[:23], ratio[23:]
     # 64 bins spaced evenly on log slowdown, plus a point mass at free flow.
-    bins = np.r_[1, np.geomspace(1.00001, 32, 65)]
+    bins = time_bins()
     counts = np.array([np.histogram(train[:, h], bins)[0] for h in range(24)])
     base = (counts.sum(axis=0) + 1) / (counts.sum() + counts.shape[1])
     prob = posterior(counts, base, 2 * 12 * 1026)
@@ -122,13 +201,20 @@ def traffic():
         "training_windows": train.size,
         "test_windows": test.size,
         "stations": len(ff),
+        "validation_cdf_mse": scores,
+        "station_hour": test_local(train, test, prob, means, mass, cutoff),
         "p95_coverage": float(np.mean(coverage)),
         "delay_ratio_mae": float(np.mean(mae)),
         "constant_mae": float(np.mean(flat)),
         "brier_1.5": float(np.mean(brier)),
         "constant_brier_1.5": float(np.mean(static)),
     }
-    fit = {"ratios": means.round(6).tolist(), "probabilities": prob.round(10).tolist()}
+    fit = {
+        "prior_mass": mass,
+        "tail_cutoff": cutoff,
+        "ratios": means.round(6).tolist(),
+        "probabilities": prob.round(10).tolist(),
+    }
     return fit, report
 
 

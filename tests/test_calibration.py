@@ -24,3 +24,21 @@ def test_fitted_traffic_and_energy():
     assert delays[17] > delays[1]
     for key in CURVES:
         assert 0 < consumption(key, 85, 0) < consumption(key, 120, 0) < 0.4
+
+
+def test_tail_calibration_preserves_lower_quantiles():
+    from probabling.continent.calibration import bins, calibrated_cdf, ratio_bin
+
+    fit = model()["traffic"]
+    assert np.array_equal(
+        ratio_bin(np.array(fit["ratios"])), np.arange(len(bins()) - 1)
+    )
+    assert ratio_bin(1) == 0 and ratio_bin(200) == 64
+    mass, q = fit["prior_mass"], fit["tail_cutoff"]
+    assert mass > 0 and 0.95 < q < 1
+    v = np.diff([0, 0.5, 0.8, 0.95, q, 1])
+    cdf = calibrated_cdf(v, q)
+    assert cdf[:2] == pytest.approx([0.5, 0.8])
+    assert cdf[2] < 0.95
+    assert cdf[3:] == pytest.approx([0.95, 1])
+    assert (np.diff(cdf) > 0).all()

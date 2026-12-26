@@ -43,3 +43,20 @@ def posterior(counts, prior, prior_mass):
     return (counts + prior_mass * prior) / (
         counts.sum(axis=-1, keepdims=True) + prior_mass
     )
+
+
+def bins():
+    """Travel time / free-flow time. Keep a mass at free flow."""
+    return np.r_[1, np.geomspace(1.00001, 32, 65)]
+
+
+def ratio_bin(ratio):
+    return np.searchsorted(bins()[1:-1], ratio, side="right")
+
+
+def calibrated_cdf(probabilities, cutoff):
+    """Adjust the upper tail while keeping the lower 80% unchanged."""
+    cdf = np.cumsum(probabilities, axis=-1)
+    if not 0.8 < cutoff < 1:
+        raise ValueError("Invalid tail cutoff")
+    return np.interp(cdf, [0.0, 0.80, cutoff, 1.0], [0.0, 0.80, 0.95, 1.0])
