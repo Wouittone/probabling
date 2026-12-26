@@ -1,0 +1,83 @@
+{
+  "charging": {
+    "ioniq5": {
+      "minutes": [
+        16.29,
+        19.315
+      ],
+      "reference_seconds": [
+        973,
+        1163
+      ],
+      "error_seconds": [
+        4.42,
+        -4.1
+      ]
+    },
+    "model3": {
+      "minutes": [
+        32.486,
+        32.522
+      ],
+      "reference_seconds": [
+        1948,
+        1939
+      ],
+      "error_seconds": [
+        1.16,
+        12.31
+      ]
+    },
+    "id4": {
+      "minutes": [
+        27.706,
+        30.994
+      ],
+      "reference_seconds": [
+        1657,
+        1863
+      ],
+      "error_seconds": [
+        5.34,
+        -3.37
+      ]
+    },
+    "leaf": {
+      "minutes": [
+        55.783,
+        185.072
+      ],
+      "reference_seconds": [
+        3341,
+        11043
+      ],
+      "error_seconds": [
+        6.0,
+        61.3
+      ]
+    }
+  },
+  "energy": {
+    "leave_one_car_out_mape_percent": [
+      5.141,
+      2.942
+    ],
+    "worst_percent": 7.41,
+    "cars": [
+      "ioniq5",
+      "model3",
+      "id4",
+      "leaf"
+    ]
+  },
+  "traffic": {
+    "training_windows": 6796224,
+    "test_windows": 6205248,
+    "stations": 1026,
+    "p95_coverage": 0.9434644674959003,
+    "delay_ratio_mae": 0.29930565311052626,
+    "constant_mae": 0.323347531946478,
+    "brier_1.5": 0.10977736230917538,
+    "constant_brier_1.5": 0.13414389588618694
+  }
+}

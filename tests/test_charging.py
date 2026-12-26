@@ -41,3 +41,15 @@ def test_taper_additivity_power_cap_and_vectorization(curve):
         full.minutes(cap, 0, cap)
     with pytest.raises(ValueError):
         curve.at(float("nan"))
+
+
+@pytest.mark.parametrize(
+    ("key", "seconds"),
+    [("ioniq5", 1163), ("model3", 1939), ("id4", 1863), ("leaf", 11043)],
+)
+def test_high_soc_reference_window(key, seconds):
+    c = CURVES[key]
+    cap = c.usable_kwh
+    assert 60 * c.at(350).minutes(0.8 * cap, cap, cap) == pytest.approx(
+        seconds, rel=0.01
+    )
