@@ -1,0 +1,303 @@
+"""Directed station detours and a bounded energy/time label search.
+
+A corridor is an ordered road path with optional branches to real chargers.
+Each pair of non-overlapping branches defines a possible leg. The search
+tries partial charging at the minimum reachable SOC and several upper levels.
+"""
+
+import math
+from dataclasses import dataclass
+from functools import lru_cache
+
+import numpy as np
+
+from ..charging import EFFICIENCY
+from .driving import AC_EFFICIENCY, BASE, DELAY, ENERGY, KM, MODES, TOLLED
+from .stations import Station
+
+
+@dataclass(frozen=True)
+class Leg:
+    station: Station | None  # where this leg starts, None at origin
+    target: float  # planned departure inventory in kWh
+    mode: str
+    arcs: np.ndarray
+    destination: Station | None
+
+
+@dataclass(frozen=True)
+class Branch:
+    station: Station | None
+    enter: int
+    leave: int
+    inbound: tuple[int, ...] = ()
+    outbound: tuple[int, ...] = ()
+
+
+@dataclass(slots=True)
+class Label:
+    remaining: float
+    expected: float
+    home: float
+    minutes: float
+    money: float
+    stops: int
+    score: float
+    previous: "Label | None"
+    source: int
+    target: float
+    mode: str
+
+
+@lru_cache(maxsize=256)
+def _minutes(integral):
+    return integral.cumulative(np.linspace(0, 1, 1001))
+
+
+def _approximate(arr, energy, capacity):
+    # Cheap screening at 0.1% SOC. The final time is integrated analytically.
+    x = min(1000, max(0.0, energy * 1000 / capacity))
+    i = min(999, int(x))
+    return capacity * (arr[i] + (arr[i + 1] - arr[i]) * (x - i))
+
+
+def _branches(network, vertices, sites, driving, budget):
+    options = network.access(vertices, sites, driving.time, budget)
+    selected = []
+    for node, i, j, minutes, into, out in options:
+        s = sites[node]
+        if i >= len(vertices) - 1:
+            continue
+        if i > j:
+            # One-way streets can make the closest re-entry lie behind the
+            # exit. Try returning to the same turn state using a legal path.
+            path = network.route(node, int(vertices[i]), driving.time, limit=budget * 2)
+            if not math.isfinite(path.weight):
+                continue
+            j = i
+            out = path.arcs.tolist()
+            minutes += path.weight
+        rank = (
+            minutes
+            + 2 * s.meters / 250
+            + 60 * min(30, driving.req.capacity / 2) / min(s.kw, driving.req.charger_kw)
+        )
+        selected.append((rank, Branch(s, i, j, tuple(into), tuple(out))))
+    return selected
+
+
+class Corridor:
+    def __init__(self, network, origin, path, driving, sites, budget=12.0):
+        self.network = network
+        self.driving = driving
+        self.req = driving.req
+        self.origin = origin
+        self.path = path
+        self.vertices = network.vertices(origin, path)
+        self.prefix = {}
+        for mode in MODES:
+            summaries = driving.summarize(network.arcs[path], mode)
+            self.prefix[mode] = np.vstack([np.zeros(6), summaries.cumsum(axis=0)])
+        distance = self.prefix["normal"][:, KM]
+        options = (
+            _branches(network, self.vertices, sites, driving, budget)
+            if sites and len(path)
+            else []
+        )
+        # Retain short access and high power options every few km. Short packs
+        # get a finer grid. This bounds labels on long, dense corridors.
+        self.available = len(options)
+        self.branches = [Branch(None, 0, 0)]
+        spacing = min(12, max(0.5, self.req.capacity / 5))
+        buckets = {}
+        for _, branch in sorted(options, key=lambda x: x[0]):
+            cell = int(distance[branch.enter] / spacing)
+            if buckets.get(cell, 0) >= 2:
+                continue
+            buckets[cell] = buckets.get(cell, 0) + 1
+            self.branches.append(branch)
+        self.branches.sort(key=lambda b: (b.leave, b.enter))
+        self.branches.append(Branch(None, len(path), len(path)))
+        self.inbound = {}
+        self.outbound = {}
+        for mode in MODES:
+            for index, b in enumerate(self.branches):
+                approach = (
+                    driving.approach(b.station.meters) if b.station else np.zeros(6)
+                )
+                for data, ids in (
+                    (self.inbound, b.inbound),
+                    (self.outbound, b.outbound),
+                ):
+                    data[mode, index] = (
+                        driving.summarize(network.arcs[list(ids)], mode).sum(axis=0)
+                        + approach
+                    )
+        self.potential = [None] + [
+            _minutes(self.req.charging(b.station)) for b in self.branches[1:-1]
+        ]
+
+    def leg_cost(self, i, j, mode):
+        a, b = self.branches[i], self.branches[j]
+        return (
+            self.outbound[mode, i]
+            + self.prefix[mode][b.enter]
+            - self.prefix[mode][a.leave]
+            + self.inbound[mode, j]
+        )
+
+    def _plan(self, last):
+        j = len(self.branches) - 1
+        legs = []
+        while last.previous is not None:
+            i = last.source
+            a, b = self.branches[i], self.branches[j]
+            ids = np.concatenate(
+                [
+                    np.asarray(a.outbound, dtype=np.uint32),
+                    self.path[a.leave : b.enter],
+                    np.asarray(b.inbound, dtype=np.uint32),
+                ]
+            )
+            legs.append(Leg(a.station, last.target, last.mode, ids, b.station))
+            last, j = last.previous, i
+        return tuple(reversed(legs))
+
+    def direct(self, mode):
+        return (Leg(None, self.req.battery, mode, self.path, None),)
+
+    def solve(self, policy="mixed"):
+        """Return candidate legs, or an empty list when no label can finish."""
+        req = self.req
+        # The full-recharge reference follows the same road path at normal
+        # speed, optimizing mean time over its station branches.
+        modes = {
+            "full": ("normal",),
+            "fixed80": ("normal",),
+            "normal": ("normal",),
+            "eco": ("eco",),
+            "mixed": MODES,
+        }[policy]
+        origin = Label(
+            req.battery, req.battery, req.battery, 0, 0, 0, 0, None, 0, 0, ""
+        )
+        states = [[origin]]
+        n = len(self.branches)
+        cap = req.capacity
+        for j in range(1, n):
+            candidates = {}
+            b = self.branches[j]
+            for i in range(j):
+                if not states[i]:
+                    continue
+                a = self.branches[i]
+                if a.leave > b.enter:
+                    continue
+                for mode in modes:
+                    leg = self.leg_cost(i, j, mode)
+                    energy, base, delay, tolls = (
+                        float(leg[k]) for k in (ENERGY, BASE, DELAY, TOLLED)
+                    )
+                    needed = self.driving.required(energy, float(leg[KM]), first=i == 0)
+                    if needed > (cap if i else req.battery) + 1e-10:
+                        continue
+                    if not i:
+                        targets = (req.battery,)
+                    elif policy == "full":
+                        targets = (cap,)
+                    elif policy == "fixed80":
+                        targets = (cap * 0.8,)
+                    else:
+                        targets = (
+                            min(cap, needed),
+                            cap * 0.40,
+                            cap * 0.65,
+                            cap * 0.8,
+                            cap,
+                        )
+                    for state in states[i]:
+                        stops = state.stops + int(i != 0)
+                        if req.max_stops is not None and stops > req.max_stops:
+                            continue
+                        for target in targets:
+                            if target + 1e-10 < needed:
+                                continue
+                            pause = fee = purchase = 0.0
+                            if i:
+                                if target <= state.remaining + 1e-8:
+                                    continue
+                                times = self.potential[i]
+                                purchase = max(0.0, target - state.expected)
+                                pause = (
+                                    req.connect
+                                    + req.queue
+                                    + _approximate(
+                                        times, state.expected + purchase, cap
+                                    )
+                                    - _approximate(times, state.expected, cap)
+                                )
+                                fee = (
+                                    req.session_fee
+                                    + purchase * req.public_price / EFFICIENCY
+                                )
+                            entry = (
+                                int(req.departure_hour + (state.minutes + pause) / 60)
+                                % 24
+                            )
+                            minutes = (
+                                state.minutes
+                                + pause
+                                + base
+                                + delay * self.driving.slowdown[entry]
+                            )
+                            remaining = max(0.0, target - energy * self.driving.factor)
+                            home_used = min(state.home, energy)
+                            money = (
+                                state.money
+                                + fee
+                                + tolls * req.toll_per_km
+                                + home_used * req.home_price / AC_EFFICIENCY
+                            )
+                            score = (
+                                minutes
+                                if policy in ("full", "fixed80")
+                                else money + req.vot * minutes
+                            )
+                            if req.mode == "deadline" and req.deadline is not None:
+                                score += max(0, minutes - req.deadline) * 10
+                            key = (
+                                int(remaining * 20 / cap),
+                                stops if req.max_stops is not None else 0,
+                            )
+                            if key not in candidates or candidates[key].score > score:
+                                candidates[key] = Label(
+                                    remaining,
+                                    max(0.0, state.expected + purchase - energy),
+                                    state.home - home_used,
+                                    minutes,
+                                    money,
+                                    stops,
+                                    score,
+                                    state,
+                                    i,
+                                    target,
+                                    mode,
+                                )
+            # Retain nondominated labels, including an option with the fewest
+            # stops when a user cap binds. Dominance is approximate (SOC bins,
+            # static driving weights and limited lookahead).
+            keep = []
+            for item in sorted(candidates.values(), key=lambda x: x.score):
+                if any(
+                    old.remaining >= item.remaining and old.stops <= item.stops
+                    for old in keep
+                ):
+                    continue
+                keep.append(item)
+            if len(keep) > 8:
+                keep = keep[:6] + [
+                    min(keep[6:], key=lambda x: x.stops),
+                    max(keep[6:], key=lambda x: x.remaining),
+                ]
+            states.append(keep)
+        return [self._plan(label) for label in states[-1][:3]]

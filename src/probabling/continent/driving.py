@@ -1,0 +1,189 @@
+"""Travel and energy metrics for the continental EV planner."""
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+from ..charging import CURVES
+from ..model import Request, energy_factor
+from .calibration import consumption, model
+from .graph import ASSUMED, LINK, LOCAL, SIGNAL, TABLE_SHAPE, TOLL, cost
+from .stations import COMPATIBLE
+
+
+@dataclass(frozen=True)
+class Trip(Request):
+    """Distances in km, energy in kWh, prices in EUR and time in minutes."""
+
+    capacity: float | None = None
+    battery: float | None = None
+    departure_hour: float = 12
+    charger_kw: float = 350
+    plug: str | None = None
+    home_price: float = 0.32
+    public_price: float = 0.50
+    session_fee: float = 1.0
+    toll_per_km: float = 0.08
+    queue: float = 2.0
+    connect: float = 3.0
+    traffic_scale: float = 1.0
+    deviation_km: float = 0.0
+    deviation_minutes: float | None = None
+    deviation_euros: float | None = None
+    samples: int = 4096
+    unavailable: tuple[str, ...] = ()
+
+    def __post_init__(self):
+        if self.curve not in CURVES:
+            raise ValueError("Invalid vehicle profile")
+        if self.capacity is None:
+            object.__setattr__(self, "capacity", CURVES[self.curve].usable_kwh)
+        if self.battery is None:
+            object.__setattr__(self, "battery", self.capacity * 0.8)
+        super().__post_init__()
+        if self.plug is not None and self.plug not in COMPATIBLE.values():
+            raise ValueError("Invalid DC connector")
+        if (
+            not 0 <= self.departure_hour < 24
+            or type(self.samples) is not int
+            or not 1 <= self.samples <= 100000
+            or type(self.seed) is not int
+        ):
+            raise ValueError("Use a departure hour in [0,24) and 1 to 100000 scenarios")
+        for value in (
+            self.home_price,
+            self.public_price,
+            self.session_fee,
+            self.toll_per_km,
+            self.queue,
+            self.connect,
+            self.traffic_scale,
+            self.deviation_km,
+            self.deviation_minutes,
+            self.deviation_euros,
+        ):
+            if value is not None and not 0 <= value < math.inf:
+                raise ValueError(
+                    "Prices, times and fallback limits must be finite and nonnegative"
+                )
+        if self.deviation_minutes is None and (
+            self.deviation_km or self.deviation_euros is not None
+        ):
+            raise ValueError(
+                "Flexible fallback requires both a distance and time limit"
+            )
+
+    @property
+    def connector(self):
+        return self.plug or COMPATIBLE[self.curve]
+
+    @property
+    def flexible(self):
+        return self.deviation_minutes is not None
+
+    def charging(self, station):
+        return CURVES[self.curve].at(min(self.charger_kw, station.kw))
+
+
+# Columns in a per-segment additive summary.
+KM, BASE, DELAY, ENERGY, TOLLED, ESTIMATED = range(6)
+MODES = ("normal", "steady", "eco")
+AC_EFFICIENCY = 0.90
+
+
+def hourly_slowdown():
+    spec = model()["traffic"]
+    return np.array(spec["probabilities"]) @ (np.array(spec["ratios"]) - 1)
+
+
+class Driving:
+    """Profile-specific tables used for both path generation and rescoring."""
+
+    def __init__(self, req, *, diversion=None):
+        self.req = req
+        self.diversion = diversion
+        self.slowdown = hourly_slowdown()
+        self.factor = energy_factor(req)
+        # One conservative flat-road deviation model for all legs. The
+        # reserve is derived from allowed distance, never an extra fixed SOC.
+        self.deviation_rate = float(consumption(req.curve, 125.0, 0.0))
+        road, speed, flags = np.indices(TABLE_SHAPE[:-1])
+        speed = np.maximum(1, speed)
+        ramp = flags & LINK != 0
+        local = flags & LOCAL != 0
+        urban = np.array([0.0, 0.2, 0.6, 0.75, 0.9, 1, 1, 1, 1, 1, 1])[road]
+        # Fixed delays are explicit assumptions (signals, turns, access roads).
+        fixed = 0.28 * ((flags & SIGNAL) != 0) + 0.03 * ramp + 0.08 * local
+        slow = (0.15 + 0.28 * urban) * req.traffic_scale
+        flow = np.where(ramp, 0.80, 1.0 - 0.15 * urban)
+        flow = np.where(local, 0.5, flow)
+        self.speed = {}
+        self.base = {}
+        self.energy = {}
+        self.delay = np.stack([60 / speed * slow, np.zeros_like(slow)], axis=-1)
+        for mode, fraction in zip(MODES, (1.0, 0.91, 0.82), strict=True):
+            target = np.minimum(speed, np.maximum(50, speed * fraction))
+            self.speed[mode] = target
+            v = target * flow
+            self.base[mode] = np.stack([60 / v, fixed], axis=-1)
+            self.energy[mode] = np.stack(
+                [consumption(req.curve, v, urban), 0.7 * fixed / 60], axis=-1
+            )
+        self.tolls = np.stack(
+            [req.toll_per_km * ((flags & TOLL) != 0), np.zeros_like(urban)], axis=-1
+        )
+        self.time = (
+            self.base["normal"] + self.delay * self.slowdown[int(req.departure_hour)]
+        )
+
+    def metrics(self):
+        # Generalized travel weight omits fixed stop costs, which are handled
+        # by the charging search. All weights are nonnegative.
+        generalized = (
+            self.time * self.req.vot
+            + self.energy["normal"] * max(0.001, self.req.home_price / AC_EFFICIENCY)
+            + self.tolls
+        )
+        metrics = {
+            "time": self.time,
+            "energy": self.energy["eco"],
+            "generalized": generalized,
+        }
+        if self.req.mode in ("averse", "deadline"):
+            traffic = model()["traffic"]
+            cdf = np.cumsum(traffic["probabilities"][int(self.req.departure_hour)])
+            tail = traffic["ratios"][np.searchsorted(cdf, 0.95)] - 1
+            metrics["reliable"] = self.base["normal"] + self.delay * tail
+        return metrics
+
+    def summarize(self, arcs, mode):
+        km = arcs["dm"] * 0.0001
+        return np.stack(
+            (
+                km,
+                cost(self.base[mode], arcs),
+                cost(self.delay, arcs),
+                cost(self.energy[mode], arcs),
+                km * ((arcs["flags"] & TOLL) != 0),
+                km * ((arcs["flags"] & ASSUMED) != 0),
+            ),
+            axis=-1,
+        )
+
+    def approach(self, meters):
+        km = meters / 1000
+        return np.array(
+            [km, 60 * km / 15, 0, km * consumption(self.req.curve, 15.0, 1.0), 0, km]
+        )
+
+    def reserve(self, distance, first=False):
+        if not distance:
+            return 0.0
+        km = self.req.deviation_km
+        if first and self.diversion:
+            km -= self.diversion.spent_km + max(0, distance - self.diversion.to_stop_km)
+        return max(0.0, km) * self.deviation_rate
+
+    def required(self, energy, distance, first=False):
+        return (energy + self.reserve(distance, first)) * self.factor
