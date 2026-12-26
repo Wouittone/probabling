@@ -20,6 +20,7 @@ class Trip(Request):
     battery: float | None = None
     departure_hour: float = 12
     charger_kw: float = 350
+    power_factor: float = 1.0
     plug: str | None = None
     home_price: float = 0.32
     public_price: float = 0.50
@@ -42,6 +43,8 @@ class Trip(Request):
         if self.battery is None:
             object.__setattr__(self, "battery", self.capacity * 0.8)
         super().__post_init__()
+        if not 0 < self.power_factor <= 1:
+            raise ValueError("Charging power factor must be in (0, 1]")
         if self.plug is not None and self.plug not in COMPATIBLE.values():
             raise ValueError("Invalid DC connector")
         if (
@@ -83,7 +86,9 @@ class Trip(Request):
         return self.deviation_minutes is not None
 
     def charging(self, station):
-        return CURVES[self.curve].at(min(self.charger_kw, station.kw))
+        return CURVES[self.curve].at(
+            min(self.charger_kw, station.kw), power_factor=self.power_factor
+        )
 
 
 # Columns in a per-segment additive summary.

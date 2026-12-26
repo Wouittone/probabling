@@ -53,3 +53,14 @@ def test_high_soc_reference_window(key, seconds):
     assert 60 * c.at(350).minutes(0.8 * cap, cap, cap) == pytest.approx(
         seconds, rel=0.01
     )
+
+
+def test_pack_derating_precedes_station_clipping():
+    curve = Curve("test", 100, ((0, 100), (100, 100)))
+    slow = curve.at(50, power_factor=0.62)
+    assert slow.minutes(10, 80, 100) == pytest.approx(70 * 60 / (50 * EFFICIENCY))
+    high = curve.at(150, power_factor=0.62)
+    assert high.minutes(10, 80, 100) == pytest.approx(70 * 60 / (62 * EFFICIENCY))
+    for factor in (0, 1.1, float("nan")):
+        with pytest.raises(ValueError):
+            curve.at(100, power_factor=factor)

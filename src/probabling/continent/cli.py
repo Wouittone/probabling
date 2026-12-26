@@ -44,6 +44,12 @@ def parser():
     p.add_argument(
         "--capacity", type=float, help="override usable profile capacity in kWh"
     )
+    p.add_argument(
+        "--power-factor",
+        type=float,
+        default=1.0,
+        help="multiplier on vehicle charge acceptance before station cap, e.g. 0.62 for a sensitivity run",
+    )
     charge = p.add_mutually_exclusive_group()
     charge.add_argument(
         "--battery", type=float, help="initial usable kWh, otherwise 80%% of capacity"

@@ -26,8 +26,14 @@ class Curve:
                 raise ValueError("Expected ordered SOC and finite positive power")
             previous = soc
 
-    def at(self, station_kw: float):
-        return _integrate(self.knots, station_kw)
+    def at(self, station_kw: float, *, power_factor=1.0):
+        """Apply pack derating before clipping to the station's DC limit."""
+        if not 0 < power_factor <= 1:
+            raise ValueError("Charging power factor must be in (0, 1]")
+        knots = self.knots
+        if power_factor != 1:
+            knots = tuple((x, p * power_factor) for x, p in knots)
+        return _integrate(knots, station_kw)
 
 
 @lru_cache(maxsize=256)
