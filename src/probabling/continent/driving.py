@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..charging import CURVES
-from ..model import Request, energy_factor
+from ..model import SIGMA, Request, energy_factor
 from .calibration import consumption, model
 from .clock import instant
 from .graph import ASSUMED, LINK, LOCAL, SIGNAL, TABLE_SHAPE, TOLL, cost
@@ -24,6 +24,8 @@ class Trip(Request):
     use_terrain: bool = True
     charger_kw: float = 350
     power_factor: float = 1.0
+    consumption_factor: float = 1.0
+    energy_sigma: float = SIGMA
     plug: str | None = None
     home_price: float = 0.32
     public_price: float = 0.50
@@ -50,6 +52,10 @@ class Trip(Request):
         super().__post_init__()
         if not 0 < self.power_factor <= 1:
             raise ValueError("Charging power factor must be in (0, 1]")
+        if not 0 < self.consumption_factor < math.inf or not 0 < self.energy_sigma <= 1:
+            raise ValueError(
+                "Expected positive consumption factor and energy log standard deviation in (0, 1]"
+            )
         if self.plug is not None and self.plug not in COMPATIBLE.values():
             raise ValueError("Invalid DC connector")
         if (
@@ -115,10 +121,12 @@ class Driving:
         self.diversion = diversion
         self.home_stock = req.battery if diversion is None else diversion.initial_stock
         self.slowdown = hourly_slowdown()
-        self.factor = energy_factor(req)
+        self.factor = energy_factor(req, req.energy_sigma)
         # One conservative flat-road deviation model for all legs. The
         # reserve is derived from allowed distance, never an extra fixed SOC.
-        self.deviation_rate = float(consumption(req.curve, 125.0, 0.0))
+        self.deviation_rate = (
+            float(consumption(req.curve, 125.0, 0.0)) * req.consumption_factor
+        )
         road, speed, flags = np.indices(TABLE_SHAPE[:-1])
         speed = np.maximum(1, speed)
         ramp = flags & LINK != 0
@@ -150,7 +158,7 @@ class Driving:
                         flat * 0.75,
                     ]
                 )
-            self.energy[mode] = np.stack(coefficients, axis=-1)
+            self.energy[mode] = np.stack(coefficients, axis=-1) * req.consumption_factor
         self.tolls = np.stack(
             [req.toll_per_km * ((flags & TOLL) != 0), np.zeros_like(urban)], axis=-1
         )
@@ -194,7 +202,16 @@ class Driving:
     def approach(self, meters):
         km = meters / 1000
         return np.array(
-            [km, 60 * km / 15, 0, km * consumption(self.req.curve, 15.0, 1.0), 0, km]
+            [
+                km,
+                60 * km / 15,
+                0,
+                km
+                * consumption(self.req.curve, 15.0, 1.0)
+                * self.req.consumption_factor,
+                0,
+                km,
+            ]
         )
 
     def reserve(self, distance, first=False):

@@ -38,6 +38,10 @@ def test_defaults_and_overrides():
     "opts",
     [
         "--max-stops -1",
+        "--energy-sigma 0",
+        "--energy-sigma nan",
+        "--consumption-factor inf",
+        "--consumption-factor -1",
         "--deviation-km 2",
         "--deviation-minutes 5",
         "--soc 1.1",

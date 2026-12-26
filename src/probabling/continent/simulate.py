@@ -9,7 +9,7 @@ import numpy as np
 from scipy.special import ndtr, ndtri
 
 from ..charging import EFFICIENCY
-from ..model import SIGMA, reliability
+from ..model import reliability
 from .aggregates import STALE_DAYS
 from .calibration import model
 from .clock import Clock
@@ -36,7 +36,8 @@ class Simulation:
         n = self.req.samples
         rng = np.random.default_rng(self.req.seed)
         self.quantiles = np.maximum(1e-15, rng.random(n))
-        self.energy = np.exp(SIGMA * ndtri(self.quantiles) - SIGMA**2 / 2)
+        self.sigma = self.req.energy_sigma
+        self.energy = np.exp(self.sigma * ndtri(self.quantiles) - self.sigma**2 / 2)
         self.shared = rng.standard_normal(n)
         self.cache = {}
         traffic = model()["traffic"]
@@ -139,8 +140,10 @@ class Simulation:
             extra = self.driving.reserve(distance, first=i == 0)
             alternatives.append((leg.target, 0.0))
             alternatives = [(kwh, used + energy) for kwh, used in alternatives]
-            chance = max(reliability(a, b + extra) for a, b in alternatives)
-            success = min(success, max(reliability(a, b) for a, b in alternatives))
+            chance = max(reliability(a, b + extra, self.sigma) for a, b in alternatives)
+            success = min(
+                success, max(reliability(a, b, self.sigma) for a, b in alternatives)
+            )
             reserve_success = min(reserve_success, chance)
             chances.append((chance, extra))
         return success, reserve_success, chances
@@ -169,7 +172,9 @@ class Simulation:
         # are diagnostics only. Truncate the shared quantiles to the exact
         # success region, so no failed journey can contribute a cheap score.
         if 0 < success < 1:
-            energy_draw = np.exp(SIGMA * ndtri(self.quantiles * success) - SIGMA**2 / 2)
+            energy_draw = np.exp(
+                self.sigma * ndtri(self.quantiles * success) - self.sigma**2 / 2
+            )
         else:
             energy_draw = self.energy
         inventory = np.full(req.samples, req.battery, dtype=float)

@@ -104,16 +104,16 @@ def segment(edge, profile):
     return free, delay, kwh
 
 
-def reliability(available, mean):
+def reliability(available, mean, sigma=SIGMA):
     if not mean:
         return 1.0
     if not available:
         return 0.0
-    return NORMAL.cdf((math.log(available / mean) + SIGMA**2 / 2) / SIGMA)
+    return NORMAL.cdf((math.log(available / mean) + sigma**2 / 2) / sigma)
 
 
-def energy_factor(req):
-    return math.exp(SIGMA * NORMAL.inv_cdf(req.reach) - SIGMA**2 / 2)
+def energy_factor(req, sigma=SIGMA):
+    return math.exp(sigma * NORMAL.inv_cdf(req.reach) - sigma**2 / 2)
 
 
 class Scenarios:

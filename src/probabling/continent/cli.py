@@ -107,6 +107,8 @@ def parser():
         "queue": "mean wait in minutes",
         "connect": "fixed minutes per plug-in",
         "traffic_scale": "multiplier on modeled congestion delay",
+        "consumption_factor": "scale mean battery use including access and deviation",
+        "energy_sigma": "standard deviation of the log consumption multiplier",
     }.items():
         p.add_argument(
             "--" + option.replace("_", "-"),

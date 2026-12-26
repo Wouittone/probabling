@@ -463,3 +463,27 @@ def test_gradient_energy_is_directional_and_bounded(curve):
     expected = cost(weights["time"], net.arcs) * drive.req.vot
     expected += slope * drive.req.home_price / 0.90
     np.testing.assert_allclose(cost(weights["generalized"], net.arcs), expected)
+
+
+def test_energy_fit_applies_to_every_debit_and_tail(simulate):
+    from probabling.model import reliability
+
+    req = Trip(battery=15, deviation_km=5, deviation_minutes=10)
+    fitted = replace(req, consumption_factor=1.2, energy_sigma=0.25)
+    first, second = [corridor(r, [55], {}) for r in (req, fitted)]
+    drive = second.driving
+    np.testing.assert_allclose(
+        drive.energy["steady"], 1.2 * first.driving.energy["steady"]
+    )
+    assert drive.approach(250)[3] == pytest.approx(1.2 * first.driving.approach(250)[3])
+    assert drive.reserve(50) == pytest.approx(1.2 * first.driving.reserve(50))
+    assert drive.factor > first.driving.factor
+    result = simulate(second.network, drive).run(second.direct("normal"))
+    assert result["reach"] == pytest.approx(
+        reliability(fitted.battery, result["kwh"] + drive.reserve(55), 0.25)
+    )
+    assert result["status"] == "range"
+    bound = drive.required(result["kwh"], 55)
+    assert reliability(bound, result["kwh"] + drive.reserve(55), 0.25) == pytest.approx(
+        req.reach
+    )
