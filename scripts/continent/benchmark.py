@@ -105,12 +105,17 @@ def evaluate(planner, src, dst, req, replay=True):
             return {"status": "snap", "ms": (perf_counter() - tick) * 1000}, None
     else:
         outcome = planner.solve(src, dst, req)
+    # Include the generation of explanations and warnings in latency.
+    # Serialization of road geometry and the offline HTML are separate exports.
+    public = outcome.as_dict(planner.network, paths=False)
     row = {
-        "status": outcome.status,
+        "status": public["status"],
         "ms": (perf_counter() - tick) * 1000,
-        "frontier": len(outcome.alternatives),
+        "frontier": len(public["alternatives"]),
         "evaluations": outcome.diagnostics.get("evaluations", 0),
     }
+    if "snap_m" in outcome.diagnostics:
+        row["origin_snap_m"], row["destination_snap_m"] = outcome.diagnostics["snap_m"]
     if outcome.baselines:
         fast = outcome.baselines["fastest_road"]
         row.update(
@@ -298,6 +303,7 @@ def run(args):
         "python": platform.python_version(),
         "numpy": np.__version__,
         "machine": platform.machine(),
+        "latency_scope": "loaded graph to ranked alternatives and explanations, excluding geometry and file exports",
         "load_seconds": round(loaded, 3),
         "wall_seconds": round(perf_counter() - before, 3),
         "first_request_ms": round(rows[0]["ms"], 3),
