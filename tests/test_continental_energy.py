@@ -677,3 +677,29 @@ def test_recovery_can_leave_the_corridor_immediately(simulate):
     assert plan.alternatives[0]["deviation"]["added_km"] == 4
     short = replace(req, deviation_km=3.99)
     assert recover(planner, 0, 2, short, incident).status == "alert"
+
+
+def test_range_recovery_can_split_a_deep_leaf_charge(simulate):
+    from probabling.continent.feasibility import witness_plans
+    from probabling.continent.graph import RangeResult
+
+    road = Line([110, 85, 90])
+    sites = {i: replace(station(i, 50), plug="chademo") for i in [1, 2]}
+    segments = (np.array([0], dtype="u4"), np.array([1, 2], dtype="u4"))
+    witness = RangeResult("ok", segments, (1,), 4)
+
+    def options(limit):
+        driving = Driving(Trip(curve="leaf", max_stops=limit, samples=512))
+        sim = simulate(road, driving)
+        proposals = witness_plans(road, 0, 3, driving, sites, witness)
+        for plan in proposals:
+            assert np.array_equal(np.concatenate([l.arcs for l in plan]), [0, 1, 2])
+        return [sim.run(plan) for plan in proposals]
+
+    loose = options(None)
+    limited = options(1)
+    assert all(ev["status"] == "ok" for ev in loose + limited)
+    assert all(ev["stops"] == 1 for ev in limited)
+    best = min(loose, key=lambda ev: ev["score"])
+    assert best["stops"] == 2
+    assert best["pause"] + 30 < min(ev["pause"] for ev in limited)

@@ -165,3 +165,29 @@ def test_planner_recovers_charger_outside_corridor_budget(tmp_path):
         {"deviation_minutes": 20, "deviation_km": 8},
     ]:
         assert planner.solve(0, 2, replace(req, **extra)).status == "range_unreachable"
+
+
+def test_weighted_road_fits_between_slowest_and_out_of_range(tmp_path):
+    pytest.importorskip("scipy")
+    from probabling.continent.driving import Driving, Trip
+    from probabling.continent.feasibility import find_witness, witness_plans
+    from probabling.continent.simulate import Simulation
+
+    # Three parallel 100 km roads. At this charge the fastest one is
+    # infeasible even with the most efficient cruise policy.
+    graph(tmp_path, 2, [(0, 1, 100)] * 3)
+    arcs = np.fromfile(tmp_path / "arcs.bin", dtype=ARC)
+    arcs["speed"] = [40, 80, 130]
+    arcs.tofile(tmp_path / "arcs.bin")
+    network = Network(tmp_path)
+    driving = Driving(Trip(curve="leaf", battery=18, max_stops=0, samples=256))
+    sim = Simulation(network, driving)
+    w = find_witness(network, 0, 1, driving, {})
+    assert w.status == "ok" and w.legs[0].tolist() == [0]
+    assert network.route(0, 1, driving.time).arcs.tolist() == [2]
+    choices = witness_plans(network, 0, 1, driving, {}, w)
+    evaluations = [sim.run(legs) for legs in choices]
+    best = min(evaluations, key=lambda ev: ev["score"])
+    assert best["status"] == "ok" and best["stops"] == 0
+    assert best.legs[0].arcs.tolist() == [1]
+    assert best["minutes"] < evaluations[0]["minutes"] - 30
