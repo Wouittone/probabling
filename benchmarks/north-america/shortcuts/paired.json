@@ -1,0 +1,46 @@
+{
+  "grid": {
+    "requests": 10156,
+    "both": 10049,
+    "statuses": {
+      "ok": 10049,
+      "range_unreachable": 87,
+      "disconnected": 20
+    },
+    "differences": {},
+    "reference_differences": {
+      "road_kwh": 8,
+      "normal_score": 8,
+      "full_score": 8,
+      "fixed80_score": 8
+    },
+    "original_draws": {
+      "lower": 0,
+      "tied": 10049,
+      "higher": 0,
+      "best_saving": 0.0,
+      "worst_saving": 0.0
+    },
+    "replay": {
+      "lower": 0,
+      "tied": 10049,
+      "higher": 0,
+      "best_saving": 0.0,
+      "worst_saving": 0.0
+    },
+    "road_checks": {
+      "equal": 2534,
+      "disconnected": 5
+    },
+    "planner_queries": 32553,
+    "road_settled": {
+      "indexed": 19821247,
+      "dijkstra": 26506672
+    },
+    "ms_p50_p95_max_including_failures": [
+      109.926,
+      546.582,
+      16142.191
+    ]
+  }
+}

@@ -199,6 +199,36 @@ After building the index with the DC and Level 2 station snapshots,
 run `python scripts/continent/check_shortcuts.py` from the repository
 root. The output is `artifacts/shortcuts/checks.csv`.
 
+The [indexed geographical workload](shortcuts/reduced/grid.json)
+at `3b8de0f` also used the shortcuts for all 2,539
+[road checks](shortcuts/reduced/grid-roads.csv.gz). It matched Dijkstra on
+every pair. Across 10,156 EV requests there were 32,553 indexed searches.
+The [published rows](shortcuts/reduced/grid.csv.gz) match all the original
+winning plan metrics, repeat simulations and failure statuses. The
+[comparison](shortcuts/paired.json) also tracks reference routes. At
+56° N, 121° W and 64° N, 166° W, equal driving-time optima led to
+different road energy estimates for all four vehicles. These changed
+the costs of the normal, full and fixed-80% references by less than
+€0.001. The final recommendations retained the earlier scores.
+
+The loaded p95 was 0.547 s, compared with the earlier 0.190 s for the
+same local pairs. The run shared the machine with long-distance queries
+and network scans. It resumed from 5,268 completed individual road and
+EV measurements after an interruption. Neither figure estimates
+uncontended acceleration from the index.
+
+To recheck the published paths and scores with the activated environment
+and both indexes built, run
+
+```sh
+index=data/processed/america/shortcuts
+landmarks=data/processed/america/landmarks
+out=artifacts/shortcuts
+python scripts/continent/benchmark.py grid --shortcuts "$index" \
+    --landmarks "$landmarks" --resume --output "$out/reduced"
+python scripts/continent/shortcut_trials.py --runs "$out" --panels grid
+```
+
 ### Independent checks and limitations
 
 * On the [35 named pairs](../trips.csv), the planner beat

@@ -542,3 +542,40 @@ def test_published_shortcut_paths_and_station_sweeps_cover_all_road_workloads():
                 assert float(r["weight"]) == pytest.approx(
                     float(ref["weight"]), abs=1.1e-8
                 )
+
+
+def test_indexed_grid_preserves_ev_choices_including_the_repeat_simulation(monkeypatch):
+    import runpy
+
+    monkeypatch.syspath_prepend("scripts/continent")
+    compare = runpy.run_path("scripts/continent/shortcut_trials.py")
+    root = DATA / "shortcuts"
+    result = compare["panel"](root, DATA, "grid")
+    assert result == load(root / "paired.json")["grid"]
+    assert not result["differences"]
+    assert result["reference_differences"] == {
+        "road_kwh": 8,
+        "normal_score": 8,
+        "fixed80_score": 8,
+        "full_score": 8,
+    }
+    assert result["both"] == result["replay"]["tied"] == 10049
+    rows = read(root / "reduced/grid.csv")
+    metadata = load(root / "reduced/grid.json")
+    check_summary(metadata, rows)
+    first = read(DATA / "grid.csv")
+    changed = set()
+    for a, b in zip(first, rows, strict=True):
+        assert a["id"] == b["id"] and a["curve"] == b["curve"]
+        if a["road_kwh"] != b["road_kwh"]:
+            changed.add(a["id"])
+            assert abs(float(a["normal_score"]) - float(b["normal_score"])) < 0.001
+        for field in a:
+            if field not in {
+                "ms",
+                "range_settled",
+                "evaluations",
+                *result["reference_differences"],
+            }:
+                assert a[field] == b[field]
+    assert changed == {"56/-121", "64/-166"}

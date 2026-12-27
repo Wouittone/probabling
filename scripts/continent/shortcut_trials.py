@@ -22,6 +22,7 @@ def evaluate(base, trial):
     if old.keys() != new.keys():
         raise ValueError("Unpaired EV workloads")
     changes = Counter()
+    references = Counter()
     gains = []
     replay = []
     for key, row in new.items():
@@ -33,6 +34,16 @@ def evaluate(base, trial):
             raise ValueError(f"Different endpoints on {key}")
         if first["status"] != row["status"]:
             changes[first["status"] + "_to_" + row["status"]] += 1
+        for field in (
+            "road_km",
+            "road_kwh",
+            "road_minutes",
+            "normal_score",
+            "full_score",
+            "fixed80_score",
+        ):
+            if first.get(field) != row.get(field):
+                references[field] += 1
         if first["status"] != "ok" or row["status"] != "ok":
             continue
         saving = round(float(first["score"]) - float(row["score"]), 6)
@@ -53,6 +64,7 @@ def evaluate(base, trial):
         "both": len(gains),
         "statuses": dict(Counter(r["status"] for r in trial)),
         "differences": dict(changes),
+        "reference_differences": dict(references),
         "original_draws": compare(gains),
         "replay": compare(replay),
     }
@@ -67,7 +79,7 @@ def panel(runs, published, name):
         or any(
             m.get(k)
             for m in (first, second)
-            for k in ("adaptive_speed", "station_links", "hvac_kw")
+            for k in ("adaptive_speed", "station_links", "charge_step", "hvac_kw")
         )
         or first.get("shortcuts")
         or not second["shortcuts"]["tables"]
