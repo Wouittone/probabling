@@ -116,6 +116,11 @@ def evaluate(planner, src, dst, req, replay=True):
     }
     if "snap_m" in outcome.diagnostics:
         row["origin_snap_m"], row["destination_snap_m"] = outcome.diagnostics["snap_m"]
+    if "range_search" in outcome.diagnostics:
+        check = outcome.diagnostics["range_search"]
+        row["range_status"] = check["status"]
+        row["range_settled"] = check["settled"]
+        row["minimum_stops"] = check["minimum_stops"]
     if outcome.baselines:
         fast = outcome.baselines["fastest_road"]
         row.update(
@@ -163,6 +168,9 @@ def summarize(rows, road_rows):
     report = {
         "requests": len(rows),
         "statuses": dict(Counter(r["status"] for r in rows)),
+        "range_search": dict(
+            Counter(r["range_status"] for r in rows if "range_status" in r)
+        ),
         "ms_p50_p95_max_including_failures": percentiles([r["ms"] for r in rows]),
         "with_charging": sum(r["stops"] > 0 for r in wins),
         "max_stops": max((r["stops"] for r in wins), default=None),
