@@ -32,6 +32,8 @@ To explore the continental tests, run `python3 scripts/preview.py --coverage`
 and open `artifacts/coverage.html`. The map shows one local road test for
 each of the four vehicles in all 2,539 occupied one-degree cells. Select a
 cell to see the route outcome and the local speed-limit calibration.
+Use **Start and chargers** to compare 80% and 20% starting charge.
+At 20%, adding Level 2 made [271 more trips feasible](benchmarks/north-america/depleted/).
 Choose a charging measure to explore how much of the network is within
 reach of a compatible charger at 3%, 20%, 80% or full charge.
 Switch between DC alone and DC plus Level 2, then try a 2.2 kW heating

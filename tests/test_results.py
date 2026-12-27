@@ -1240,3 +1240,46 @@ def test_gradient_trials_reproduce_expanded_plans_and_replay_selection(monkeypat
             assert r[label + "_status"] == "ok"
             if float(r[label + "_score"]) >= float(r["score"]):
                 assert r[label + "_selected_replay"] == r["replay"]
+
+
+def test_depleted_scenarios_cover_whole_grid_and_keep_dc_control(monkeypatch):
+    import runpy
+
+    monkeypatch.syspath_prepend("scripts/continent")
+    report = runpy.run_path("scripts/continent/depleted_trials.py")["report"]
+    root = DATA / "depleted"
+    paired = report(DATA)
+    assert paired == load(root / "paired.json")
+    assert paired["all"]["requests"] == 10156
+    original = load(DATA / "grid.json")
+    for folder in ("dc", "ac"):
+        rows = read(root / folder / "grid.csv")
+        meta = load(root / folder / "grid.json")
+        check_summary(meta, rows)
+        assert meta["initial_soc"] == 0.2 and meta["ac_kw"] == (
+            6.6 if folder == "ac" else None
+        )
+        for key in (
+            "graph",
+            "stations_sha256",
+            "samples",
+            "seed",
+            "risk",
+            "vot",
+            "uses_terrain",
+            "energy_sigma",
+            "stop_limit",
+        ):
+            assert meta[key] == original[key]
+        for name in CURVES:
+            check_summary(
+                meta["profiles"][name], [r for r in rows if r["curve"] == name]
+            )
+        for r in rows:
+            if r["status"] == "ok":
+                assert 0.999 <= float(r["reach"]) <= 1
+                assert int(r.get("ac_stops") or 0) <= int(r["stops"])
+                if r.get("inventory_dc_score"):
+                    assert float(r["score"]) <= float(r["inventory_dc_score"])
+            else:
+                assert not r["score"]

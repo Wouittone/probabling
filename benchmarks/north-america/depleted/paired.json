@@ -1,0 +1,104 @@
+{
+  "all": {
+    "requests": 10156,
+    "standard_ok": 10049,
+    "dc_ok": 8310,
+    "mixed_ok": 8581,
+    "newly_feasible": 271,
+    "trips_using_ac": 465,
+    "ac_visits": 508,
+    "common": 8310,
+    "original": {
+      "lower": 194,
+      "higher": 0,
+      "tied": 8116
+    },
+    "replay": {
+      "lower": 192,
+      "higher": 2,
+      "tied": 8116
+    }
+  },
+  "profiles": {
+    "id4": {
+      "requests": 2539,
+      "standard_ok": 2529,
+      "dc_ok": 2274,
+      "mixed_ok": 2305,
+      "newly_feasible": 31,
+      "trips_using_ac": 82,
+      "ac_visits": 84,
+      "common": 2274,
+      "original": {
+        "lower": 52,
+        "higher": 0,
+        "tied": 2222
+      },
+      "replay": {
+        "lower": 52,
+        "higher": 0,
+        "tied": 2222
+      }
+    },
+    "ioniq5": {
+      "requests": 2539,
+      "standard_ok": 2529,
+      "dc_ok": 2258,
+      "mixed_ok": 2294,
+      "newly_feasible": 36,
+      "trips_using_ac": 90,
+      "ac_visits": 93,
+      "common": 2258,
+      "original": {
+        "lower": 53,
+        "higher": 0,
+        "tied": 2205
+      },
+      "replay": {
+        "lower": 52,
+        "higher": 1,
+        "tied": 2205
+      }
+    },
+    "leaf": {
+      "requests": 2539,
+      "standard_ok": 2463,
+      "dc_ok": 1583,
+      "mixed_ok": 1760,
+      "newly_feasible": 177,
+      "trips_using_ac": 247,
+      "ac_visits": 285,
+      "common": 1583,
+      "original": {
+        "lower": 70,
+        "higher": 0,
+        "tied": 1513
+      },
+      "replay": {
+        "lower": 69,
+        "higher": 1,
+        "tied": 1513
+      }
+    },
+    "model3": {
+      "requests": 2539,
+      "standard_ok": 2528,
+      "dc_ok": 2195,
+      "mixed_ok": 2222,
+      "newly_feasible": 27,
+      "trips_using_ac": 46,
+      "ac_visits": 46,
+      "common": 2195,
+      "original": {
+        "lower": 19,
+        "higher": 0,
+        "tied": 2176
+      },
+      "replay": {
+        "lower": 19,
+        "higher": 0,
+        "tied": 2176
+      }
+    }
+  }
+}

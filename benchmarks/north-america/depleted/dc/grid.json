@@ -1,0 +1,288 @@
+{
+  "suite": "grid",
+  "holdout": false,
+  "pairs": 2539,
+  "curves": [
+    "ioniq5",
+    "model3",
+    "id4",
+    "leaf"
+  ],
+  "samples": 4096,
+  "seed": 42,
+  "departure_hour": 12,
+  "initial_soc": 0.2,
+  "ac_kw": null,
+  "ac_plug": null,
+  "eco_kmh": null,
+  "adaptive_speed": false,
+  "station_links": false,
+  "charge_step": null,
+  "via_minutes": null,
+  "stations_ac_sha256": null,
+  "power_factor": 1.0,
+  "consumption_factor": 1.0,
+  "hvac_kw": 0.0,
+  "energy_sigma": 0.08,
+  "stop_limit": null,
+  "risk": "neutral",
+  "vot": 0.8,
+  "uses_terrain": true,
+  "landmark_nodes": [
+    35222959,
+    15875080,
+    42315077,
+    34030073,
+    46012560,
+    8640682,
+    47401643,
+    14293129,
+    45727066,
+    8792649,
+    48052283,
+    102266,
+    35043546,
+    30076884,
+    2016609,
+    43457253
+  ],
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "stations_sha256": "78b291da43197b7d853de54d0147414ed614f29b459dbc21f8567d6c21cb13d6",
+  "python": "3.14.11",
+  "numpy": "2.5.5",
+  "machine": "x86_64",
+  "latency_scope": "loaded graph to ranked alternatives and explanations, excluding geometry and file exports",
+  "load_seconds": 2.213,
+  "wall_seconds": 1345.628,
+  "reused_measurements": 0,
+  "first_request_ms": 439.471,
+  "requests": 10156,
+  "statuses": {
+    "ok": 8310,
+    "range_unreachable": 1826,
+    "disconnected": 20
+  },
+  "range_search": {
+    "exhausted": 1826,
+    "ok": 227
+  },
+  "ms_p50_p95_max_including_failures": [
+    45.227,
+    401.781,
+    5970.451
+  ],
+  "with_charging": 1908,
+  "max_stops": 6,
+  "recovered_beyond_direct_range": 2486,
+  "stopped_for_range": 1908,
+  "comparisons": {
+    "full": {
+      "jointly_feasible_beyond_direct_range": 1702,
+      "lower_by_over_one_cent": 1702,
+      "median_eur_saved": 84.076
+    },
+    "fixed80": {
+      "jointly_feasible_beyond_direct_range": 1690,
+      "lower_by_over_one_cent": 1690,
+      "median_eur_saved": 44.135
+    },
+    "normal": {
+      "jointly_feasible_beyond_direct_range": 1702,
+      "lower_by_over_one_cent": 1056,
+      "median_eur_saved": 0.478
+    }
+  },
+  "mean_replay_on_time_at_p95": 0.950065,
+  "replay_score_abs_delta_p50_p95_max": [
+    0.034,
+    0.238,
+    1.693
+  ],
+  "profiles": {
+    "ioniq5": {
+      "requests": 2539,
+      "statuses": {
+        "ok": 2258,
+        "range_unreachable": 276,
+        "disconnected": 5
+      },
+      "range_search": {
+        "exhausted": 276,
+        "ok": 62
+      },
+      "ms_p50_p95_max_including_failures": [
+        49.497,
+        422.588,
+        3484.335
+      ],
+      "with_charging": 510,
+      "max_stops": 6,
+      "recovered_beyond_direct_range": 703,
+      "stopped_for_range": 510,
+      "comparisons": {
+        "full": {
+          "jointly_feasible_beyond_direct_range": 472,
+          "lower_by_over_one_cent": 472,
+          "median_eur_saved": 62.114
+        },
+        "fixed80": {
+          "jointly_feasible_beyond_direct_range": 471,
+          "lower_by_over_one_cent": 471,
+          "median_eur_saved": 38.588
+        },
+        "normal": {
+          "jointly_feasible_beyond_direct_range": 472,
+          "lower_by_over_one_cent": 275,
+          "median_eur_saved": 0.33
+        }
+      },
+      "mean_replay_on_time_at_p95": 0.949981,
+      "replay_score_abs_delta_p50_p95_max": [
+        0.036,
+        0.256,
+        1.693
+      ]
+    },
+    "model3": {
+      "requests": 2539,
+      "statuses": {
+        "ok": 2195,
+        "range_unreachable": 339,
+        "disconnected": 5
+      },
+      "range_search": {
+        "exhausted": 339,
+        "ok": 65
+      },
+      "ms_p50_p95_max_including_failures": [
+        33.863,
+        337.42,
+        5970.451
+      ],
+      "with_charging": 362,
+      "max_stops": 5,
+      "recovered_beyond_direct_range": 525,
+      "stopped_for_range": 362,
+      "comparisons": {
+        "full": {
+          "jointly_feasible_beyond_direct_range": 307,
+          "lower_by_over_one_cent": 307,
+          "median_eur_saved": 83.196
+        },
+        "fixed80": {
+          "jointly_feasible_beyond_direct_range": 306,
+          "lower_by_over_one_cent": 306,
+          "median_eur_saved": 48.291
+        },
+        "normal": {
+          "jointly_feasible_beyond_direct_range": 307,
+          "lower_by_over_one_cent": 192,
+          "median_eur_saved": 0.345
+        }
+      },
+      "mean_replay_on_time_at_p95": 0.950106,
+      "replay_score_abs_delta_p50_p95_max": [
+        0.034,
+        0.228,
+        1.445
+      ]
+    },
+    "id4": {
+      "requests": 2539,
+      "statuses": {
+        "ok": 2274,
+        "range_unreachable": 260,
+        "disconnected": 5
+      },
+      "range_search": {
+        "exhausted": 260,
+        "ok": 63
+      },
+      "ms_p50_p95_max_including_failures": [
+        34.919,
+        387.302,
+        2815.691
+      ],
+      "with_charging": 495,
+      "max_stops": 6,
+      "recovered_beyond_direct_range": 662,
+      "stopped_for_range": 495,
+      "comparisons": {
+        "full": {
+          "jointly_feasible_beyond_direct_range": 452,
+          "lower_by_over_one_cent": 452,
+          "median_eur_saved": 80.594
+        },
+        "fixed80": {
+          "jointly_feasible_beyond_direct_range": 451,
+          "lower_by_over_one_cent": 451,
+          "median_eur_saved": 46.852
+        },
+        "normal": {
+          "jointly_feasible_beyond_direct_range": 452,
+          "lower_by_over_one_cent": 246,
+          "median_eur_saved": 0.148
+        }
+      },
+      "mean_replay_on_time_at_p95": 0.950001,
+      "replay_score_abs_delta_p50_p95_max": [
+        0.037,
+        0.256,
+        1.59
+      ]
+    },
+    "leaf": {
+      "requests": 2539,
+      "statuses": {
+        "ok": 1583,
+        "range_unreachable": 951,
+        "disconnected": 5
+      },
+      "range_search": {
+        "exhausted": 951,
+        "ok": 37
+      },
+      "ms_p50_p95_max_including_failures": [
+        77.075,
+        461.759,
+        2443.185
+      ],
+      "with_charging": 541,
+      "max_stops": 5,
+      "recovered_beyond_direct_range": 596,
+      "stopped_for_range": 541,
+      "comparisons": {
+        "full": {
+          "jointly_feasible_beyond_direct_range": 471,
+          "lower_by_over_one_cent": 471,
+          "median_eur_saved": 199.569
+        },
+        "fixed80": {
+          "jointly_feasible_beyond_direct_range": 462,
+          "lower_by_over_one_cent": 462,
+          "median_eur_saved": 42.368
+        },
+        "normal": {
+          "jointly_feasible_beyond_direct_range": 471,
+          "lower_by_over_one_cent": 343,
+          "median_eur_saved": 1.131
+        }
+      },
+      "mean_replay_on_time_at_p95": 0.950219,
+      "replay_score_abs_delta_p50_p95_max": [
+        0.025,
+        0.198,
+        1.386
+      ]
+    }
+  }
+}
