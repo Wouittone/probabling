@@ -1,5 +1,6 @@
 {
   "suite": "long",
+  "holdout": false,
   "pairs": 6,
   "curves": [
     "ioniq5",
@@ -10,6 +11,7 @@
   "samples": 4096,
   "seed": 42,
   "departure_hour": 12,
+  "initial_soc": 0.8,
   "power_factor": 1.0,
   "consumption_factor": 1.0,
   "energy_sigma": 0.08,
@@ -50,10 +52,10 @@
   "numpy": "2.5.5",
   "machine": "x86_64",
   "latency_scope": "loaded graph to ranked alternatives and explanations, excluding geometry and file exports",
-  "load_seconds": 1.19,
-  "wall_seconds": 1024.223,
+  "load_seconds": 0.869,
+  "wall_seconds": 2569.105,
   "reused_measurements": 0,
-  "first_request_ms": 37644.03,
+  "first_request_ms": 34370.838,
   "requests": 24,
   "statuses": {
     "ok": 23,
@@ -64,9 +66,9 @@
     "ok": 1
   },
   "ms_p50_p95_max_including_failures": [
-    12428.006,
-    135255.203,
-    206118.633
+    28509.038,
+    376075.828,
+    793277.823
   ],
   "with_charging": 23,
   "max_stops": 75,
@@ -76,7 +78,7 @@
     "full": {
       "jointly_feasible_beyond_direct_range": 20,
       "lower_by_over_one_cent": 20,
-      "median_eur_saved": 84.925
+      "median_eur_saved": 86.112
     },
     "fixed80": {
       "jointly_feasible_beyond_direct_range": 18,
@@ -85,27 +87,27 @@
     },
     "normal": {
       "jointly_feasible_beyond_direct_range": 20,
-      "lower_by_over_one_cent": 16,
-      "median_eur_saved": 1.828
+      "lower_by_over_one_cent": 18,
+      "median_eur_saved": 1.928
     }
   },
   "road_checks": {
     "equal": 6
   },
   "astar_ms_p50_p95_max": [
-    446.188,
-    4743.719,
-    6083.5
+    572.623,
+    15612.947,
+    18882.379
   ],
   "dijkstra_ms_p50_p95_max": [
-    5286.718,
-    43098.166,
-    49434.417
+    27161.213,
+    85594.282,
+    91152.093
   ],
-  "mean_replay_on_time_at_p95": 0.946997,
+  "mean_replay_on_time_at_p95": 0.94669,
   "replay_score_abs_delta_p50_p95_max": [
-    0.633,
-    2.378,
+    0.638,
+    2.341,
     6.129
   ],
   "profiles": {
@@ -116,9 +118,9 @@
       },
       "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        16527.583,
-        92526.921,
-        110821.219
+        24672.802,
+        608815.643,
+        793277.823
       ],
       "with_charging": 6,
       "max_stops": 26,
@@ -133,7 +135,7 @@
         "fixed80": {
           "jointly_feasible_beyond_direct_range": 5,
           "lower_by_over_one_cent": 5,
-          "median_eur_saved": 29.936
+          "median_eur_saved": 30.177
         },
         "normal": {
           "jointly_feasible_beyond_direct_range": 5,
@@ -141,11 +143,11 @@
           "median_eur_saved": 1.556
         }
       },
-      "mean_replay_on_time_at_p95": 0.947863,
+      "mean_replay_on_time_at_p95": 0.947904,
       "replay_score_abs_delta_p50_p95_max": [
         0.725,
-        1.713,
-        1.9
+        1.799,
+        2.015
       ]
     },
     "model3": {
@@ -155,9 +157,9 @@
       },
       "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        11557.613,
-        101788.135,
-        121013.1
+        25414.155,
+        301951.284,
+        378575.905
       ],
       "with_charging": 6,
       "max_stops": 30,
@@ -167,24 +169,24 @@
         "full": {
           "jointly_feasible_beyond_direct_range": 6,
           "lower_by_over_one_cent": 6,
-          "median_eur_saved": 100.229
+          "median_eur_saved": 101.176
         },
         "fixed80": {
           "jointly_feasible_beyond_direct_range": 6,
           "lower_by_over_one_cent": 6,
-          "median_eur_saved": 73.12
+          "median_eur_saved": 74.066
         },
         "normal": {
           "jointly_feasible_beyond_direct_range": 6,
-          "lower_by_over_one_cent": 2,
-          "median_eur_saved": 0.006
+          "lower_by_over_one_cent": 4,
+          "median_eur_saved": 1.511
         }
       },
-      "mean_replay_on_time_at_p95": 0.948595,
+      "mean_replay_on_time_at_p95": 0.948066,
       "replay_score_abs_delta_p50_p95_max": [
-        0.497,
-        1.986,
-        2.283
+        0.484,
+        1.942,
+        2.224
       ]
     },
     "id4": {
@@ -194,9 +196,9 @@
       },
       "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        13005.605,
-        118870.211,
-        137768.515
+        32644.984,
+        142320.672,
+        165213.079
       ],
       "with_charging": 6,
       "max_stops": 27,
@@ -206,24 +208,24 @@
         "full": {
           "jointly_feasible_beyond_direct_range": 6,
           "lower_by_over_one_cent": 6,
-          "median_eur_saved": 76.407
+          "median_eur_saved": 76.529
         },
         "fixed80": {
           "jointly_feasible_beyond_direct_range": 5,
           "lower_by_over_one_cent": 5,
-          "median_eur_saved": 32.524
+          "median_eur_saved": 32.768
         },
         "normal": {
           "jointly_feasible_beyond_direct_range": 6,
           "lower_by_over_one_cent": 6,
-          "median_eur_saved": 1.983
+          "median_eur_saved": 2.105
         }
       },
-      "mean_replay_on_time_at_p95": 0.946562,
+      "mean_replay_on_time_at_p95": 0.946644,
       "replay_score_abs_delta_p50_p95_max": [
         0.741,
-        2.023,
-        2.388
+        1.997,
+        2.354
       ]
     },
     "leaf": {
@@ -237,9 +239,9 @@
         "ok": 1
       },
       "ms_p50_p95_max_including_failures": [
-        12428.006,
-        171567.264,
-        206118.633
+        39414.642,
+        301055.798,
+        361908.724
       ],
       "with_charging": 5,
       "max_stops": 75,
@@ -249,23 +251,23 @@
         "full": {
           "jointly_feasible_beyond_direct_range": 3,
           "lower_by_over_one_cent": 3,
-          "median_eur_saved": 1661.618
+          "median_eur_saved": 1667.854
         },
         "fixed80": {
           "jointly_feasible_beyond_direct_range": 2,
           "lower_by_over_one_cent": 2,
-          "median_eur_saved": 123.394
+          "median_eur_saved": 126.512
         },
         "normal": {
           "jointly_feasible_beyond_direct_range": 3,
           "lower_by_over_one_cent": 3,
-          "median_eur_saved": 14.8
+          "median_eur_saved": 21.036
         }
       },
-      "mean_replay_on_time_at_p95": 0.944562,
+      "mean_replay_on_time_at_p95": 0.943635,
       "replay_score_abs_delta_p50_p95_max": [
-        1.085,
-        5.265,
+        1.184,
+        5.269,
         6.129
       ]
     }
