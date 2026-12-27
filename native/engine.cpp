@@ -3,6 +3,7 @@
 #include "index.hpp"
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
+#include <optional>
 #include <queue>
 #include <unordered_map>
 
@@ -81,6 +82,8 @@ struct Side {
     return labels[v].parent;
   }
 };
+
+#include "range.hpp"
 
 class Graph {
   I32 points_;
@@ -252,6 +255,50 @@ public:
     }
     return py::make_tuple(path, best, count);
   }
+  // Reachability for nonnegative additive energy and an arbitrary number
+  // of full charges. The caller supplies energy in mean-demand units.
+  py::tuple energy_path(Id start, Id end, const F64 &table, double budget,
+                        double initial_debt,
+                        const std::vector<std::pair<Id, double>> &stations,
+                        std::optional<size_t> stop_limit) {
+    check(start);
+    check(end);
+    Metric metric(table);
+    if (!std::isfinite(budget) || budget < 0 ||
+        !std::isfinite(initial_debt) || initial_debt < 0)
+      throw std::invalid_argument("Invalid range budget");
+    for (auto [node, access] : stations) {
+      check(node);
+      if (!std::isfinite(access) || access < 0)
+        throw std::invalid_argument("Invalid station access energy");
+    }
+    RangeSide left(front, start, initial_debt, stations.size(), false);
+    RangeSide right(back, end, 0, stations.size(), true);
+    if (start == end)
+      return range_result(left, right, start, "ok");
+    auto expand = [&](Id u, bool backwards, auto relax) {
+      neighbors(u, backwards, [&](Id v, Id arc) {
+        relax(v, arc, metric.weight(edges[arc]));
+      });
+    };
+    for (size_t stops = 0;; ++stops) {
+      auto &active = stops % 2 ? right : left;
+      auto &other = stops % 2 ? left : right;
+      Id meet = active.grow(other, budget, expand);
+      if (meet != invalid)
+        return range_result(left, right, meet, "ok");
+      if (stop_limit && stops >= *stop_limit)
+        return range_result(left, right, invalid, "stop_limit");
+      size_t previous = active.roots.size();
+      if (!active.recharge(stations, budget))
+        return range_result(left, right, invalid, "exhausted");
+      for (size_t i = previous; i < active.roots.size(); ++i) {
+        auto u = active.roots[i].node;
+        if (active.side.labels[u].cost + other.side.labels[u].cost <= budget)
+          return range_result(left, right, u, "ok");
+      }
+    }
+  }
   py::list access(const std::vector<Id> &nodes, const std::vector<Id> &stations,
                   const F64 &table, double budget) {
     Metric metric(table);
@@ -277,6 +324,7 @@ PYBIND11_MODULE(_evroads, m) {
   py::class_<Graph>(m, "Graph")
       .def(py::init<I32, U32, U32, U32, U32, U32, Id>())
       .def("route", &Graph::route)
+      .def("energy_path", &Graph::energy_path)
       .def("access", &Graph::access)
       .def("snap", &Graph::snap);
 }

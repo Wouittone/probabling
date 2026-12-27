@@ -1,0 +1,130 @@
+"""Directed range queries against explicit small charger graphs."""
+
+import json
+import math
+
+import networkx as nx
+import numpy as np
+import pytest
+
+from probabling.continent.graph import ARC, ENGINE, Network, distance_table
+
+pytestmark = pytest.mark.skipif(
+    not ENGINE.exists(), reason="Build the road engine first"
+)
+
+
+def graph(folder, n, edges):
+    """Build CSR for tests, where a distance of 1 km costs exactly 1 kWh."""
+    edges = sorted(edges)
+    stats = {"version": 1, "junctions": n, "turn_states": 0, "arcs": len(edges)}
+    (folder / "graph.json").write_text(json.dumps(stats))
+    np.zeros((n, 2), dtype="i4").tofile(folder / "points.bin")
+    np.full(n, n, dtype="u4").tofile(folder / "components.bin")
+    np.array(
+        [(v, w * 10000, i + 1, 0, 50, 0, 0) for i, (_, v, w) in enumerate(edges)],
+        dtype=ARC,
+    ).tofile(folder / "arcs.bin")
+    rev = sorted((v, u, i) for i, (u, v, w) in enumerate(edges))
+    np.array([(u, i) for _, u, i in rev], dtype="u4").tofile(folder / "reverse.bin")
+    for rows, name in [(edges, "offsets"), (rev, "reverse_offsets")]:
+        counts = np.bincount([r[0] for r in rows], minlength=n)
+        np.r_[0, counts.cumsum()].astype("u4").tofile(folder / (name + ".bin"))
+    return Network(folder)
+
+
+def oracle(dist, origin, destination, budget, debt, access):
+    # Every edge in this auxiliary graph is an independently feasible leg.
+    # Source/destination copies distinguish a charge at the origin from a
+    # zero-stop journey and never force a charge at the destination.
+    if origin == destination:
+        return 0
+    aux = nx.DiGraph()
+    aux.add_nodes_from(["start", "finish", *access])
+    for u in ["start", *access]:
+        current = origin if u == "start" else u
+        used = debt if u == "start" else access[u]
+        for v in [*access, "finish"]:
+            target = destination if v == "finish" else v
+            km = dist[current].get(target, math.inf)
+            entry = access.get(v, 0)
+            if u != v and (
+                km + entry + used <= budget or (not km and not entry and u == "start")
+            ):
+                aux.add_edge(u, v)
+    if nx.has_path(aux, "start", "finish"):
+        return nx.shortest_path_length(aux, "start", "finish") - 1
+    return None
+
+
+def verify(net, result, u, v, access, budget, debt):
+    points = [u, *result.stations, v]
+    assert len(result.legs) == len(points) - 1
+    assert len(result.stations) == len(set(result.stations))
+    for j, path in enumerate(result.legs):
+        start, end = points[j : j + 2]
+        net.check_path(start, end, path)
+        cost = float(net.arcs[path]["dm"].sum()) / 10000
+        cost += access[start] if j else debt
+        cost += access[end] if j + 1 < len(result.legs) else 0
+        if not len(path) and not j and (not result.stations or not access[end]):
+            continue
+        assert cost <= budget + 1e-10
+
+
+def test_repeated_recharge_and_access(tmp_path):
+    net = graph(tmp_path, 15, [(i, i + 1, 4) for i in range(14)])
+    table = distance_table()
+    access = {i: 0.5 for i in range(1, 14)}
+    result = net.energy_path(0, 14, table, 5, 0.5, access)
+    assert result.stations == tuple(range(1, 14))
+    verify(net, result, 0, 14, access, 5, 0.5)
+    assert net.energy_path(0, 14, table, 5, 0.5, access, 12).status == "stop_limit"
+    assert net.energy_path(0, 14, table, 5, 0.5, access, 13).status == "ok"
+    assert net.energy_path(14, 0, table, 5, 0, access).status == "exhausted"
+    assert net.energy_path(0, 14, table, 4.99, 0.5, access).status == "exhausted"
+    at_start = net.energy_path(0, 1, table, 4, 5, {0: 0})
+    assert at_start.stations == (0,)
+    verify(net, at_start, 0, 1, {0: 0}, 4, 5)
+    assert net.energy_path(0, 1, table, 4, 5, {0: 0.01}).status == "exhausted"
+    assert net.energy_path(4, 4, table, 0, 10, {}, 0).status == "ok"
+    for access in [{0: -1}, {0: math.nan}]:
+        with pytest.raises(ValueError):
+            net.energy_path(0, 1, table, 5, 0, access)
+
+
+def test_random_directed_networks_against_explicit_charger_graph(tmp_path):
+    rng = np.random.default_rng(7801)
+    table = distance_table()
+    for trial in range(12):
+        n = 20
+        edges = [
+            (u, v, int(rng.integers(1, 8)))
+            for u in range(n)
+            for v in range(n)
+            if u != v and rng.random() < 0.12
+        ]
+        folder = tmp_path / str(trial)
+        folder.mkdir()
+        net = graph(folder, n, edges)
+        G = nx.DiGraph()
+        G.add_nodes_from(range(n))
+        G.add_weighted_edges_from(edges)
+        dist = dict(nx.all_pairs_dijkstra_path_length(G))
+        for _ in range(75):
+            u, v = map(int, rng.integers(0, n, 2))
+            access = {
+                i: float(rng.integers(0, 4)) / 4 for i in range(n) if rng.random() < 0.6
+            }
+            budget = int(rng.integers(4, 13))
+            debt = int(rng.integers(0, budget + 2))
+            best = oracle(dist, u, v, budget, debt, access)
+            limit = rng.choice([None, 0, 1, 2, 4])
+            result = net.energy_path(u, v, table, budget, debt, access, limit)
+            feasible = best is not None and (limit is None or best <= limit)
+            assert (result.status == "ok") == feasible
+            if feasible:
+                assert len(result.stations) == best
+                verify(net, result, u, v, access, budget, debt)
+            else:
+                assert not result.stations and not result.legs

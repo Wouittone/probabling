@@ -76,6 +76,14 @@ class PathResult:
     settled: int
 
 
+@dataclass(frozen=True)
+class RangeResult:
+    status: str
+    legs: tuple[np.ndarray, ...]
+    stations: tuple[int, ...]
+    settled: int
+
+
 class Network:
     """One reusable query workspace per instance. Arc lengths are decimeters."""
 
@@ -145,6 +153,31 @@ class Network:
 
     def vertices(self, origin, arc_ids):
         return np.r_[np.uint32(origin), self.arcs["head"][arc_ids]]
+
+    def energy_path(
+        self, origin, destination, table, budget, initial_debt, access, max_stops=None
+    ):
+        """Find a minimum-stop witness or exhaust the compatible chargers.
+
+        All energy values are in identical units. Budget covers one full
+        leg, initial debt subtracts the starting shortfall, and access maps
+        a charging junction to one direction of driveway energy.
+        """
+        status, legs, stops, settled = self.engine.energy_path(
+            origin,
+            destination,
+            table,
+            budget,
+            initial_debt,
+            sorted(access.items()),
+            max_stops,
+        )
+        return RangeResult(
+            status,
+            tuple(np.asarray(ids, dtype=np.uint32) for ids in legs),
+            tuple(stops),
+            settled,
+        )
 
     def check_path(self, origin, destination, arc_ids):
         vertices = self.vertices(origin, arc_ids)
