@@ -1,5 +1,6 @@
 """Audit the recorded station alternatives and paired Leaf trips offline."""
 
+import gzip
 import json
 import math
 from pathlib import Path
@@ -146,3 +147,38 @@ def test_temperature_and_residual_power_have_distinct_effects(tag):
             > variants["warm"]["speeds"][mph]["pause"]
         )
     assert len(variants["cold"]["speeds"]["60"]["stops"]) == (2 if tag == "az" else 1)
+
+
+def test_whole_percent_reach_curves_match_all_decisions():
+    curves = json.loads(gzip.decompress((ROOT / "sweep.json.gz").read_bytes()))
+    count = 0
+    for tag in ("az", "ok"):
+        case = load(tag)
+        for mph, speed in case["speeds"].items():
+            for d in speed["decisions"]:
+                data = curves[tag][mph][d["from"]]
+                for o in d["options"]:
+                    values = data[o["id"]]
+                    assert len(values) == 101 and sorted(values) == values
+                    assert 0 <= values[0] <= values[100] <= 1
+                    assert values[int(d["target_pct"])] == pytest.approx(
+                        o["reach"], abs=1e-10
+                    )
+                    if d["from"] == "start":
+                        assert values[0] == 0
+                        assert values[-1] == pytest.approx(o["full_reach"], abs=1e-10)
+                        required = next(
+                            (
+                                p
+                                for p, v in enumerate(values)
+                                if v >= case["request"]["reach"]
+                            ),
+                            None,
+                        )
+                        assert required == (
+                            o["required_pct"] if o["required_pct"] <= 100 else None
+                        )
+                    count += 1
+    assert count == 334
+    # Lowering a departure target cannot throw away carried energy.
+    assert curves["az"]["60"]["afdc-228612"]["afdc-127226"][0] > 0.99
