@@ -3,13 +3,14 @@
 import argparse
 import json
 import math
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from probabling.continent.driving import Driving, Trip
 from probabling.continent.graph import Network
 from probabling.continent.planner import Planner
 from probabling.continent.simulate import Simulation
+from probabling.continent.weather import Conditions
 
 START = (37.7749, -122.4194)
 END = (34.0522, -118.2437)
@@ -51,13 +52,14 @@ def replay(network, req, legs):
     } | {"legs": ev["legs"]}
 
 
-def compute(graph):
+def itinerary(graph, conditions=None):
     network = Network(
         graph, landmarks=graph / "landmarks", shortcuts=graph / "shortcuts"
     )
     planner = Planner(network)
     settings = Trip(
         curve="id4",
+        conditions=conditions,
         max_stops=2,
         departure="2026-12-28T08:00:00-08:00",
         adaptive_speed=True,
@@ -66,13 +68,19 @@ def compute(graph):
         via_minutes=60,
     )
     out = planner.plan(START, END, settings)
-    req = out.request
-    best = out.alternatives[0]
-    legs = best.legs
+    legs = out.alternatives[0].legs
     if tuple(leg.station.name for leg in legs[1:]) != VISITS:
         raise ValueError(
             "Charger choices changed. The online waypoint results no longer match."
         )
+    return network, out
+
+
+def compute(graph):
+    network, out = itinerary(graph)
+    req = out.request
+    best = out.alternatives[0]
+    legs = best.legs
     rounded = dashboard(legs, req.capacity)
     check = replace(req, deadline=480, seed=17819, samples=32768)
     road = out.baselines["fastest_road"]
@@ -109,8 +117,51 @@ def compute(graph):
     }
 
 
+def compute_weather(graph):
+    """Repeat the speed and charge search, then freeze targets for sensitivity."""
+    network, out = itinerary(graph, Conditions())
+    req = out.request
+    winner = out.alternatives[0]
+    legs = dashboard(winner.legs, req.capacity)
+    check = replace(req, samples=32768, seed=17819, deadline=480)
+    training = json.loads(
+        Path("benchmarks/north-america/weather/field.json").read_bytes()
+    )
+    profile = training["id4_plug_minutes"]["fitted"]
+    settings = {
+        "dashboard": check,
+        "sd_1": replace(
+            check, conditions=replace(check.conditions, power_relative_sd=0.01)
+        ),
+        "sd_5": replace(
+            check, conditions=replace(check.conditions, power_relative_sd=0.05)
+        ),
+        "field": replace(
+            check,
+            power_factor=profile["scale"],
+            conditions=replace(
+                check.conditions, power_relative_sd=profile["relative_sd"]
+            ),
+        ),
+    }
+    scenarios = {}
+    for name, run in settings.items():
+        evaluation = Simulation(network, Driving(run)).run(legs)
+        if evaluation["status"] != "ok":
+            raise ValueError(f"{name} missed the energy requirement on replay")
+        scenarios[name] = evaluation.data
+    return {
+        "request": asdict(check),
+        "field_fit": profile,
+        "search": {k: winner[k] for k in ("minutes", "minutes_sd", "reach", "score")},
+        "scenarios": scenarios,
+    }
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--graph", type=Path, default=Path("data/processed/america"))
+    parser.add_argument("--weather", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(compute(args.graph), indent=2, allow_nan=False))
+    run = compute_weather if args.weather else compute
+    print(json.dumps(run(args.graph), indent=2, allow_nan=False))

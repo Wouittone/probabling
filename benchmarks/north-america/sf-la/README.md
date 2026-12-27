@@ -1,5 +1,45 @@
 # San Francisco to Los Angeles with two charging stops
 
+## Weather and charging uncertainty
+
+The current CLI uses the [weather model](../../../docs/weather.md).
+For the same Monday morning departure and initial 80% charge, the
+[32,768-scenario replay](weather.json) gives **7 h 23 min ± 19 min**
+with a 95th percentile of **7 h 58 min**. This implies a mean arrival
+of **15:23** and an estimated 95.4% chance of arriving by 16:00.
+These are conditional model results with assumed weather, historical
+traffic, and working compatible stations. They are unsuitable for
+navigation or battery safety decisions.
+
+The new search still selects the same CCS stops and road geometry.
+It uses the steady profile on the first leg. Total demand is
+**126.1 ± 11.4 kWh**. Whole-percent departure targets now reach
+**71% and 68%**. The different cruise policy and charge amounts also
+affect the ETA, so the change from the earlier estimate cannot be
+attributed to charging variability alone.
+
+| Stop | Mean arrival | Mean charge on arrival | Leave at | Break, min | Power at 50% SOC, kW |
+|---|---:|---:|---:|---:|---:|
+| Firebaugh | 10:44 | 20.3% | 71% | 27.0 ± 3.0 | 110.8 ± 3.8 |
+| Bakersfield | 13:05 | 18.4% | 68% | 26.2 ± 2.9 | 110.8 ± 3.8 |
+
+Each ± shows one standard deviation. At 1%, 3% and 5% relative
+charging-power SD the mean times on these fixed roads and targets
+are 443.27, 443.31 and 443.39 minutes. A different sensitivity run
+uses the [first 12 sessions of one ID.4 trip](../weather/field.json)
+to estimate both an effective power scale of 0.741 and a relative
+SD of 14.3%. That yields **460.5 ± 21.1 minutes** and an 86.4%
+modeled chance of arrival by 16:00. This single-car fit includes unknown
+equipment and battery conditions. It cannot establish the variation
+at a given pack temperature and station.
+
+The original online queries used the same two places. Valhalla reported
+380.0 driving minutes and OSRM 432.4. Adding our current 53.2 minutes of
+breaks gives comparison totals of 433.2 and 485.6 minutes. Neither
+service supplied an EV charging forecast.
+
+## Original model for comparison
+
 Depart **Monday 28 December 2026 at 08:00 Pacific time** in a VW ID.4 Pro
 with 77 kWh usable and 80% charge. The [itinerary](journey.json) has a
 mean arrival of **15:10** and a modeled 95th percentile of **15:46**.
@@ -72,6 +112,7 @@ and the December snapshots. These commands do not call a web service.
 
 ```sh
 python scripts/continent/california.py > artifacts/sf-la.json
+python scripts/continent/california.py --weather > artifacts/sf-la-weather.json
 probabling-na --from 37.7749,-122.4194 --to 34.0522,-118.2437 \
   --curve id4 --soc 0.80 --max-stops 2 --depart 2026-12-28T08:00:00-08:00 \
   --adaptive-speed --station-links --charge-step 1 --via-minutes 60 \
@@ -80,7 +121,7 @@ probabling-na --from 37.7749,-122.4194 --to 34.0522,-118.2437 \
 ```
 
 The Python script resimulates rounded targets and sensitivity cases.
-The CLI shows unrounded targets. Omit `--max-stops 2` to see the
+The CLI shows unrounded targets. Add `--legacy-model` for the older calculation. Omit `--max-stops 2` to see the
 unrestricted choices. Run `pytest -q tests/test_california.py` to audit
 the saved results and query coordinates offline.
 

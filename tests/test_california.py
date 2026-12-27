@@ -115,3 +115,33 @@ def test_integer_targets_never_round_down():
     assert result[0] is legs[0]
     assert [l.target for l in result] == pytest.approx([61.6, 52.36, 50.82, 52.36, 77])
     assert all(new.target >= old.target for old, new in zip(legs, result, strict=True))
+
+
+def test_weather_replay_and_effective_field_power_use_the_same_two_stops():
+    newer = load("weather")
+    default = newer["scenarios"]["dashboard"]
+    original = load("journey")["scenarios"]["dashboard"]
+    assert newer["request"]["samples"] == 32768
+    assert [100 * l["target_kwh"] / 77 for l in default["legs"]] == pytest.approx(
+        [80, 71, 68]
+    )
+    assert [l["km"] for l in default["legs"]] == pytest.approx(
+        [l["km"] for l in original["legs"]]
+    )
+    for name, run in newer["scenarios"].items():
+        assert run["status"] == "ok" and run["reach"] >= 0.999
+        assert run["reach"] == default["reach"]
+        assert run["kwh_sd"] == default["kwh_sd"]
+        assert all(l["minutes_sd"] > 0 for l in run["legs"])
+        for leg, base in zip(run["legs"][1:], original["legs"][1:], strict=True):
+            station = leg["station"]
+            assert station["id"] == base["station"]["id"]
+            assert station["power_50_kw_sd"] > 0
+            assert station["session_kw_sd"] > 0
+        if name == "field":
+            assert run["minutes"] > default["minutes"] + 15
+            assert run["on_time"] < 0.9 < default["on_time"]
+    sd = [
+        newer["scenarios"][key]["minutes_sd"] for key in ["sd_1", "dashboard", "sd_5"]
+    ]
+    assert sd[0] < sd[1] < sd[2]
