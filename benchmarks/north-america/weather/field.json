@@ -1,0 +1,145 @@
+{
+  "seed": 17819,
+  "weather_draws": 4096,
+  "conditions": {
+    "temperature_c": 15.0,
+    "temperature_sd_c": 1.0,
+    "pack_warming_c": 0.0,
+    "pressure_kpa": 101.325,
+    "pressure_sd_kpa": 0.6,
+    "wind_east_mps": 0.0,
+    "wind_north_mps": 0.0,
+    "wind_sd_mps": 1.5,
+    "rolling_relative_sd": 0.07,
+    "power_relative_sd": 0.03
+  },
+  "energy_sigma": 0.08,
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "leaf_kwh": {
+    "source": "gsoh/VED@6baa4963782d515a67d32a5490bd5d11f5d9bf0d",
+    "cutoff": "2018-07-01",
+    "fit_cases": 228,
+    "excluded": {
+      "short": 119,
+      "cadence": 64,
+      "same_junction": 1
+    },
+    "fitted": {
+      "scale": 1.1879314240512548,
+      "log_sd": 0.6047458193785564,
+      "relative_sd": 0.6644907497936707
+    },
+    "default": {
+      "count": 92,
+      "mean_observed": 0.8291516435688406,
+      "mean_prediction": 1.0332259753502593,
+      "mean_sd": 0.08907202286559394,
+      "mae": 0.3050041258779559,
+      "standardized_error_mean": 7.875821934960189,
+      "standardized_error_sd": 91.8989863914543,
+      "median_abs_standardized_error": 2.8813271692545284,
+      "within_one_sd": 16,
+      "below_p95": 78,
+      "below_q999": 84
+    },
+    "earlier_fit": {
+      "count": 92,
+      "mean_observed": 0.8291516435688406,
+      "mean_prediction": 1.2274016042645806,
+      "mean_sd": 0.8169383352390769,
+      "mae": 0.45698117391931864,
+      "standardized_error_mean": 0.5978184797003653,
+      "standardized_error_sd": 9.812744127789559,
+      "median_abs_standardized_error": 0.5013629652446527,
+      "within_one_sd": 87,
+      "below_p95": 91,
+      "below_q999": 91
+    },
+    "within_10pct_distance": {
+      "default": {
+        "count": 69,
+        "mean_observed": 0.8154430024154589,
+        "mean_prediction": 1.0410621367186472,
+        "mean_sd": 0.08973204370656106,
+        "mae": 0.2697390939361309,
+        "standardized_error_mean": -2.1164558630488877,
+        "standardized_error_sd": 2.4409190829087213,
+        "median_abs_standardized_error": 2.8775023561694018,
+        "within_one_sd": 12,
+        "below_p95": 62,
+        "below_q999": 66
+      },
+      "earlier_fit": {
+        "count": 69,
+        "mean_observed": 0.8154430024154589,
+        "mean_prediction": 1.2367104265980247,
+        "mean_sd": 0.8231307253777463,
+        "mae": 0.4329287392214588,
+        "standardized_error_mean": -0.47096690785246986,
+        "standardized_error_sd": 0.2689190999960871,
+        "median_abs_standardized_error": 0.5124340053678784,
+        "within_one_sd": 68,
+        "below_p95": 69,
+        "below_q999": 69
+      }
+    }
+  },
+  "id4_plug_minutes": {
+    "doi": "10.5281/zenodo.10373452",
+    "fit_cases": 12,
+    "draws": 32768,
+    "fitted": {
+      "scale": 0.7406559211690892,
+      "log_sd": 0.14254055009765593,
+      "relative_sd": 0.14326765207695016
+    },
+    "default": {
+      "count": 12,
+      "mean_observed": 41.75,
+      "mean_prediction": 29.49224167060593,
+      "mean_sd": 0.9971530857171315,
+      "mae": 12.257758329394067,
+      "standardized_error_mean": 14.287980313893925,
+      "standardized_error_sd": 7.651254405440837,
+      "median_abs_standardized_error": 13.354334631567646,
+      "within_one_sd": 0,
+      "below_p95": 1,
+      "below_q999": 1
+    },
+    "earlier_scale": {
+      "count": 12,
+      "mean_observed": 41.75,
+      "mean_prediction": 39.819085796349086,
+      "mean_sd": 1.3463108269534578,
+      "mae": 6.534897877509348,
+      "standardized_error_mean": 2.912001786239316,
+      "standardized_error_sd": 5.666946879760835,
+      "median_abs_standardized_error": 5.080774074998136,
+      "within_one_sd": 3,
+      "below_p95": 6,
+      "below_q999": 6
+    },
+    "earlier_fit": {
+      "count": 12,
+      "mean_observed": 41.75,
+      "mean_prediction": 40.58970003390138,
+      "mean_sd": 5.84399307363607,
+      "mae": 6.609708015267221,
+      "standardized_error_mean": 0.538988540143787,
+      "standardized_error_sd": 1.3055237820884602,
+      "median_abs_standardized_error": 1.1168804415651012,
+      "within_one_sd": 6,
+      "below_p95": 10,
+      "below_q999": 12
+    }
+  }
+}
