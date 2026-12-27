@@ -50,6 +50,7 @@ class Trip(Request):
     deviation_euros: float | None = None
     samples: int = 4096
     deadline_validation: float | None = None
+    reach_margin_se: float = 0.0
     unavailable: tuple[str, ...] = ()
 
     def __post_init__(self):
@@ -107,6 +108,13 @@ class Trip(Request):
             or type(self.seed) is not int
         ):
             raise ValueError("Use a departure hour in [0,24) and 1 to 100000 scenarios")
+        if not 0 <= self.reach_margin_se < math.inf or (
+            self.reach_margin_se and (not self.conditions or self.samples < 2)
+        ):
+            raise ValueError(
+                "A positive reach margin requires weather and at least two draws. "
+                "Use a finite nonnegative number of Monte Carlo standard errors."
+            )
         for value in (
             self.home_price,
             self.public_price,

@@ -57,6 +57,17 @@ In the JSON, each recommended leg includes `energy_budget` with
 the paired probabilities before and after the leg. One draw alone
 cannot estimate this error.
 
+For an optional numerical margin, set `--reach-margin-se 3` or
+`Trip(reach_margin_se=3)`. The planner subtracts three estimated
+Monte Carlo standard errors from the joint reach estimate before
+checking the threshold. It applies the same rule to sizing adjustable
+departure floors and to the final simulation with surplus. The example
+uses three as a sensitivity setting. The default is zero. A positive
+margin needs at least two weather draws. It can change the charge
+targets, route or feasibility without changing the predicted demand
+on a fixed road. It is a heuristic for simulation error. It provides
+no confidence guarantee for a selected plan or for actual driving.
+
 ## Controls
 
 Use the [built graph and continental environment](north-america.md).

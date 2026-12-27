@@ -40,6 +40,17 @@ def standard_error(values):
     )
 
 
+def screened_reach(values, margin_se):
+    """Apply a numerical margin to the model estimate, without changing its SD."""
+    mean = float(np.mean(values))
+    if not margin_se:
+        return mean
+    error = standard_error(values)
+    if error is None:
+        raise ValueError("A sampling margin requires at least two draws")
+    return max(0.0, mean - margin_se * error)
+
+
 def quantile(demand, sigma, q):
     """Standalone kWh needed to cover a leg with probability q."""
     upper = float(np.max(demand)) * math.exp(sigma * ndtri(q) - 0.5 * sigma**2)
@@ -123,7 +134,7 @@ class Inventory:
         )
 
 
-def joint_floors(exposures, targets, capacity, sigma, q):
+def joint_floors(exposures, targets, capacity, sigma, q, *, margin_se=0.0):
     """Raise proposed station targets by a common margin in SD units.
 
     The first departure is fixed. For this screening step every target
@@ -149,7 +160,7 @@ def joint_floors(exposures, targets, capacity, sigma, q):
         cutoff = initial
         for amount, (demand, *_) in zip(amounts[1:], rows, strict=True):
             cutoff = np.minimum(cutoff, limit(amount, demand))
-        return probability(cutoff, sigma) - q
+        return screened_reach(cdf(cutoff, sigma), margin_se) - q
 
     if residual(targets) >= -1e-12:
         return targets

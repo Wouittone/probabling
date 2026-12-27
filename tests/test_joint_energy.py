@@ -224,6 +224,38 @@ def test_charging_floors_solve_for_a_common_sd_margin_under_shared_weather():
     assert joint_floors(demands, targets, 16, 0.08, 0.999) == targets
 
 
+def test_numerical_reach_margin_raises_targets_without_changing_demand():
+    from dataclasses import replace
+
+    ordinary, (first, second) = journey(battery=29, samples=1024)
+    buffered, _ = journey(battery=29, samples=1024, reach_margin_se=3)
+    proposal = (first, replace(second, target=10))
+    control = ordinary.run(ordinary.adjust_targets(proposal))
+    assert control["reach"] == pytest.approx(0.999)
+    assert buffered.run(control.legs)["status"] == "range"
+    result = buffered.run(buffered.adjust_targets(proposal))
+    assert result["status"] == "ok"
+    assert result.legs[0].target == control.legs[0].target
+    assert result.legs[1].target > control.legs[1].target
+    assert result["reach_after_margin"] == pytest.approx(
+        result["reach"] - 3 * result["reach_mc_se"]
+    )
+    assert result["reach_after_margin"] == pytest.approx(0.999)
+    assert result["kwh_sd"] == control["kwh_sd"]
+    assert result["kwh"] == control["kwh"]
+
+
+def test_sampling_margin_on_constant_weather_does_not_add_a_reserve():
+    from probabling.continent.energy import joint_floors, screened_reach
+
+    draws = np.full(512, 0.97)
+    assert screened_reach(draws, 3) == pytest.approx(0.97)
+    assert screened_reach(draws[:1], 0) == 0.97
+    constant = [np.full(512, 10.0), np.full(512, 20.0)]
+    args = constant, [30, 20], 50, 0.08, 0.999
+    assert joint_floors(*args) == pytest.approx(joint_floors(*args, margin_se=3))
+
+
 def test_planner_increases_targets_and_respects_maximum_stops_with_conditions():
     from dataclasses import replace
 

@@ -177,6 +177,12 @@ def parser():
     p.add_argument(
         "--reach", type=float, default=0.999, help="minimum energy reliability"
     )
+    p.add_argument(
+        "--reach-margin-se",
+        type=float,
+        default=0.0,
+        help="subtract this many Monte Carlo standard errors before checking joint reach",
+    )
     residual = p.add_mutually_exclusive_group()
     residual.add_argument(
         "--energy-sigma",
@@ -424,6 +430,11 @@ def show(result, seconds):
                 print(
                     f"Trip reach {winner['reach']:.4%} • simulation SE "
                     f"{100 * winner['reach_mc_se']:.4f} percentage points"
+                )
+            if req.reach_margin_se:
+                print(
+                    f"After {req.reach_margin_se:g} SE sampling margin "
+                    f"{winner['reach_after_margin']:.4%} • target {req.reach:.4%}"
                 )
         for i, leg in enumerate(winner["legs"], 1):
             s = leg["station"]

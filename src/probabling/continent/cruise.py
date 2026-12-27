@@ -15,6 +15,7 @@ from .energy import (
     moments,
     probability,
     quantile,
+    screened_reach,
 )
 from .search import Leg
 from .simulate import Simulation
@@ -125,7 +126,8 @@ class Comparison:
 
         def enough(pct):
             end = prefix.advance(req.capacity * pct / 100, demand)
-            return probability(end.safe, req.energy_sigma) + 1e-12 >= req.reach
+            values = cdf(end.safe, req.energy_sigma)
+            return screened_reach(values, req.reach_margin_se) + 1e-12 >= req.reach
 
         low = self.floor(key)
         if low > 100 or enough(low):

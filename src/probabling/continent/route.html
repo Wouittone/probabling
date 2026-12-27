@@ -495,6 +495,7 @@ function choose(i){
  if(req.conditions){
   metrics.push(['Trip time ± 1 SD',plusSD(v.minutes,v.minutes_sd,'min')],['Energy ± 1 SD',plusSD(v.kwh,v.kwh_sd,'kWh')]);
   if(v.reach_mc_se!=null)metrics.push(['Reach sampling error (1 SE)',(100*v.reach_mc_se).toFixed(4)+' pp']);
+  if(v.reach_after_margin!=null)metrics.push(['Reach less '+req.reach_margin_se+' SE',(100*v.reach_after_margin).toFixed(4)+'%']);
  }
  const precise=x=>(100*x).toFixed(3)+'%';
  if(v.on_time!==null){

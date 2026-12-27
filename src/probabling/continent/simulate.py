@@ -21,6 +21,7 @@ from .energy import (
     joint_floors,
     leg_budget,
     moments,
+    screened_reach,
     standard_error,
 )
 from .graph import cost
@@ -239,6 +240,7 @@ class Simulation:
             self.req.capacity,
             self.sigma,
             self.req.reach,
+            margin_se=self.req.reach_margin_se,
         )
         return tuple(
             replace(leg, target=target) if target != leg.target else leg
@@ -523,10 +525,15 @@ class Simulation:
             ontime_se = success * math.sqrt(
                 conditional * (1 - conditional) / req.samples
             )
+        threshold_value = (
+            screened_reach(safe, req.reach_margin_se)
+            if req.reach_margin_se
+            else reserve_success
+        )
         status = "ok"
         if req.max_stops is not None and len(legs) - 1 > req.max_stops:
             status = "stops"
-        elif reserve_success + 1e-12 < req.reach:
+        elif threshold_value + 1e-12 < req.reach:
             status = "range"
         elif req.mode == "deadline" and ontime < req.confidence:
             status = "late"
@@ -554,6 +561,8 @@ class Simulation:
                 generalized_sd=stats.sd(total),
                 reach_mc_se=standard_error(safe),
             )
+            if req.reach_margin_se:
+                uncertainty["reach_after_margin"] = threshold_value
         return Evaluation(
             legs,
             {
