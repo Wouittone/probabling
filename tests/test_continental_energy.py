@@ -703,3 +703,22 @@ def test_range_recovery_can_split_a_deep_leaf_charge(simulate):
     best = min(loose, key=lambda ev: ev["score"])
     assert best["stops"] == 2
     assert best["pause"] + 30 < min(ev["pause"] for ev in limited)
+
+
+def test_capped_refinement_preserves_initially_dominated_visit_counts(simulate):
+    from probabling.continent.planner import _refinement_candidates
+
+    options = [
+        {
+            "status": "ok",
+            "stops": count,
+            "minutes": cost,
+            "euros": 0,
+            "penalty": 0,
+            "score": cost,
+        }
+        for count, cost in [(2, 20), (3, 21), (3, 22), (4, 25)]
+    ]
+    choices, leads = _refinement_candidates(options, Trip(max_stops=4))
+    assert leads == choices == [options[i] for i in [0, 1, 3]]
+    assert _refinement_candidates(options, Trip()) == (options[:1], options[:1])

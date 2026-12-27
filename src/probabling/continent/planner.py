@@ -85,6 +85,31 @@ def explain(item, winner):
     return text
 
 
+def _refinement_candidates(evaluations, req):
+    """Keep promising capped sequences even before charge targets improve."""
+    feasible = [ev for ev in evaluations if ev["status"] == "ok"]
+    choices = frontier(feasible)
+    if not choices and req.mode == "deadline":
+        choices = sorted(
+            (ev for ev in evaluations if ev["status"] == "late"),
+            key=lambda ev: (-ev["on_time"], ev["minutes"]),
+        )[:3]
+    leaders = choices[:1]
+    if req.max_stops and feasible:
+        # A two-stop route with good initial targets can dominate a three-
+        # stop route whose provisional targets need refinement. Compare
+        # each represented count before eliminating that station sequence.
+        by_count = {}
+        for option in sorted(feasible, key=lambda ev: ev["score"]):
+            if option["stops"] >= 2:
+                by_count.setdefault(option["stops"], option)
+        leaders = list(by_count.values())
+        for option in leaders:
+            if all(option is not old for old in choices):
+                choices.append(option)
+    return choices, leaders
+
+
 @dataclass
 class Outcome:
     request: Trip
@@ -348,23 +373,19 @@ class Planner:
 
         # Leave the fixed-SOC references unchanged. Refine only a bounded
         # set of finalists and rescore from scratch, including every constraint.
-        candidates = frontier(ev for ev in cache.values() if admissible(ev))
-        if not candidates and req.mode == "deadline":
-            candidates = sorted(
-                (ev for ev in cache.values() if ev["status"] == "late"),
-                key=lambda ev: (-ev["on_time"], ev["minutes"]),
-            )[:3]
+        candidates, leaders = _refinement_candidates(cache.values(), req)
         for ev in candidates:
             if ev["stops"] >= 2:
                 evaluate(refine_targets(ev, driving))
         # Slowing down can avoid charging deep into the taper. Try all cruise
-        # policies between chargers on the leading sequence at constant cost
-        # in the number of proposals, even for long cross-country itineraries.
-        if candidates and candidates[0]["stops"] >= 2:
-            lead = candidates[0]
+        # policies between chargers on the leading station sequences.
+        for lead in leaders:
+            if lead["stops"] < 2:
+                continue
             for mode in MODES:
                 if any(leg.mode != mode for leg in lead.legs[1:-1]):
                     evaluate(refine_targets(lead, driving, network=n, between=mode))
+        if any(lead["stops"] >= 2 for lead in leaders):
             best = min(
                 (ev for ev in cache.values() if admissible(ev)),
                 key=lambda ev: ev["score"],
