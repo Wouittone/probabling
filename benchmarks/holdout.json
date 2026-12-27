@@ -112,7 +112,7 @@
     {
       "case": "random-7",
       "curve": "ioniq5",
-      "status": "search_exhausted",
+      "status": "stop_limit",
       "candidates": 3,
       "feasible_enumerated": 0,
       "reference_eur": null,
@@ -287,7 +287,7 @@
     {
       "case": "random-7",
       "curve": "id4",
-      "status": "search_exhausted",
+      "status": "stop_limit",
       "candidates": 3,
       "feasible_enumerated": 0,
       "reference_eur": null,
@@ -374,7 +374,7 @@
     {
       "case": "random-7",
       "curve": "leaf",
-      "status": "search_exhausted",
+      "status": "stop_limit",
       "candidates": 3,
       "feasible_enumerated": 0,
       "reference_eur": null,
