@@ -43,6 +43,13 @@ class Line:
     def access(self, vertices, sites, table, budget):
         return [(v, i, i, 0, [], []) for i, v in enumerate(vertices) if v in sites]
 
+    def approaches(self, origin, sites, table, budget):
+        return {
+            v: path.arcs.tolist()
+            for v in sites
+            if v >= origin and (path := self.route(origin, v, table)).weight <= budget
+        }
+
 
 def station(node, kw=150, name=None):
     return Station(name or str(node), node, kw, 0, 0, node * 0.2, "ccs", "", "US")
@@ -601,3 +608,44 @@ def test_recovery_keeps_slow_nearby_charger_over_faster_distant_choices(simulate
     assert (
         recover(planner, 0, 4, req, replace(incident, spent_km=2.1)).status == "alert"
     )
+
+
+def test_recovery_can_leave_the_corridor_immediately(simulate):
+    from probabling.continent.planner import Planner
+    from probabling.continent.recovery import Incident, recover
+
+    class Detour(Line):
+        # 0 -> 1 -> 2 is the main road. Entering site 3 from junction 1
+        # takes 7 km in total. A slower street from 0 needs only 4 km.
+        def __init__(self):
+            super().__init__([3, 50, 4, 1, 4])
+            self.arcs["head"] = [1, 2, 3, 1, 3]
+            self.arcs["speed"][4] = 30
+
+        def access(self, vertices, sites, table, budget):
+            return [(3, 1, 1, 3, [2], [3])]
+
+        def approaches(self, origin, sites, table, budget):
+            from probabling.continent.graph import cost
+
+            choices = [[0, 2], [4]]
+            duration, path = min((cost(table, self.arcs[p]).sum(), p) for p in choices)
+            return {3: path} if duration <= budget else {}
+
+        def check_path(self, origin, destination, path):
+            current = origin
+            for arc in path:
+                assert current == [0, 1, 1, 3, 0][arc]
+                current = self.arcs[arc]["head"]
+            assert current == destination
+
+    planner = Planner(Detour(), [station(0, name="missed"), station(3)])
+    req = Trip(battery=15, max_stops=1, deviation_km=4, deviation_minutes=20)
+    incident = Incident("missed", 6, 6, 90, 0, 53, 60, 10)
+    plan = recover(planner, 0, 2, req, incident)
+    assert plan.status == "ok"
+    assert plan.alternatives[0].legs[0].arcs.tolist() == [4]
+    assert plan.alternatives[0].legs[1].arcs.tolist() == [3, 1]
+    assert plan.alternatives[0]["deviation"]["added_km"] == 4
+    short = replace(req, deviation_km=3.99)
+    assert recover(planner, 0, 2, short, incident).status == "alert"

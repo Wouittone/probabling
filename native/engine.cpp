@@ -385,6 +385,26 @@ public:
     }
     return result;
   }
+  // A missed charger constrains the drive from the current position.
+  // There is no requirement to be able to drive back to that position.
+  py::dict approaches(Id origin, const std::vector<Id> &stations,
+                      const F64 &table, double limit) {
+    check(origin);
+    if (!std::isfinite(limit) || limit < 0)
+      throw std::invalid_argument("Invalid approach limit");
+    from_path(Metric(table), {origin}, false, limit);
+    py::dict result;
+    for (auto v : stations) {
+      check(v);
+      if (front.cost(v) > limit)
+        continue;
+      std::vector<Id> path;
+      front.trace(v, path);
+      std::reverse(path.begin(), path.end());
+      result[py::int_(v)] = py::cast(path);
+    }
+    return result;
+  }
 };
 PYBIND11_MODULE(_evroads, m) {
   py::class_<Graph>(m, "Graph")
@@ -395,5 +415,6 @@ PYBIND11_MODULE(_evroads, m) {
       .def("distances", &Graph::distances)
       .def("energy_path", &Graph::energy_path)
       .def("access", &Graph::access)
+      .def("approaches", &Graph::approaches)
       .def("snap", &Graph::snap);
 }

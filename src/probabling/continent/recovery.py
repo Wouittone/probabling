@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from datetime import timedelta
 
 from .clock import instant
+from .graph import cost, distance_table
 from .planner import Outcome
 
 
@@ -55,6 +56,34 @@ class Incident:
 
     def permits_first_leg(self, km, req):
         return self.spent_km + max(0, km - self.to_stop_km) <= req.deviation_km + 1e-10
+
+    def approaches(self, network, origin, sites, driving):
+        """Find short and fast access paths independent of the onward route."""
+        req = driving.req
+        limit = self.to_stop_km + req.deviation_km - self.spent_km
+        if limit < 0:
+            return {}
+        shortest = network.approaches(origin, sites, distance_table(), limit + 1e-10)
+        paths = {}
+        minutes = 0.0
+        for node, ids in shortest.items():
+            arcs = network.arcs[ids]
+            km = float(arcs["dm"].sum()) / 10000 + sites[node].meters / 1000
+            if self.permits_first_leg(km, req):
+                paths[node] = [tuple(ids)]
+                minutes = max(minutes, float(cost(driving.time, arcs).sum()))
+        # The fastest path cannot take longer than the shortest-distance
+        # path to that same junction. One bounded sweep covers all sites.
+        if paths:
+            fastest = network.approaches(origin, paths, driving.time, minutes + 1e-9)
+            for node, ids in fastest.items():
+                km = float(network.arcs[ids]["dm"].sum()) / 10000
+                if (
+                    self.permits_first_leg(km + sites[node].meters / 1000, req)
+                    and tuple(ids) != paths[node][0]
+                ):
+                    paths[node].append(tuple(ids))
+        return paths
 
     def accepts(self, ev, req):
         if not req.flexible or ev["stops"] == 0:

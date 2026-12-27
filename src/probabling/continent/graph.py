@@ -201,3 +201,7 @@ class Network:
 
     def access(self, vertices, station_nodes, table, budget):
         return self.engine.access(vertices.tolist(), list(station_nodes), table, budget)
+
+    def approaches(self, origin, station_nodes, table, limit):
+        """One directed, bounded search to all candidate replacement sites."""
+        return self.engine.approaches(origin, list(station_nodes), table, limit)

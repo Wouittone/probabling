@@ -181,6 +181,12 @@ class Planner:
         driving = Driving(req, diversion=diversion)
         sim = Simulation(n, driving, self.observations)
         sites = self._sites(req)
+        approaches = None
+        if diversion:
+            approaches = diversion.approaches(n, origin, sites, driving)
+            outcome.diagnostics["nearby_replacements"] = len(approaches)
+            if not approaches:
+                return outcome
         metrics = driving.metrics()
         paths = {}
         settled = {}
@@ -260,7 +266,9 @@ class Planner:
         if req.max_stops != 0 and sites and needs_charge:
             for budget in (12.0, 35.0):
                 for path in needs_charge:
-                    corridor = Corridor(n, origin, path, driving, sites, budget)
+                    corridor = Corridor(
+                        n, origin, path, driving, sites, budget, approaches
+                    )
                     counts.append(
                         [budget, corridor.available, len(corridor.branches) - 2]
                     )

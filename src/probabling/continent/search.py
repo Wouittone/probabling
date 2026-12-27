@@ -32,6 +32,7 @@ class Branch:
     leave: int
     inbound: tuple[int, ...] = ()
     outbound: tuple[int, ...] = ()
+    first_only: bool = False
 
 
 @dataclass(slots=True)
@@ -87,7 +88,9 @@ def _branches(network, vertices, sites, driving, budget):
 
 
 class Corridor:
-    def __init__(self, network, origin, path, driving, sites, budget=12.0):
+    def __init__(
+        self, network, origin, path, driving, sites, budget=12.0, approaches=None
+    ):
         self.network = network
         self.driving = driving
         self.req = driving.req
@@ -112,17 +115,18 @@ class Corridor:
         buckets = {}
         for _, branch in sorted(options, key=lambda x: x[0]):
             cell = int(distance[branch.enter] / spacing)
+            # A replacement may be much nearer by a side street than by
+            # following this corridor and doubling back. Keep the directed
+            # return onto the corridor, even for a multi-stop continuation.
+            if approaches and branch.station.node in approaches:
+                for ids in approaches[branch.station.node]:
+                    self.branches.append(
+                        Branch(
+                            branch.station, 0, branch.leave, ids, branch.outbound, True
+                        )
+                    )
             if buckets.get(cell, 0) >= 2:
-                # A nearby slower site may be the only legal replacement.
-                # Never discard it just because its bucket has faster sites
-                # outside the remaining distance allowance.
-                incident = self.driving.diversion
-                if not incident:
-                    continue
-                detour = network.arcs[list(branch.inbound)]["dm"].sum() / 10000
-                km = distance[branch.enter] + detour + branch.station.meters / 1000
-                if not incident.permits_first_leg(km, self.req):
-                    continue
+                continue
             buckets[cell] = buckets.get(cell, 0) + 1
             self.branches.append(branch)
         self.branches.sort(key=lambda b: (b.leave, b.enter))
@@ -212,7 +216,9 @@ class Corridor:
                 if not states[i]:
                     continue
                 a = self.branches[i]
-                if a.leave > b.enter:
+                if a.leave > b.enter or (i and b.first_only):
+                    continue
+                if i and a.station == b.station:
                     continue
                 for mode in modes:
                     leg = self.leg_cost(i, j, mode)

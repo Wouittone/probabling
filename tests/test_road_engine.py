@@ -111,6 +111,26 @@ def test_access_paths_are_directed(graph):
         assert km == pytest.approx(sum(graph.arcs["dm"][inbound + outbound]) / 1e4)
 
 
+def test_replacement_approaches_use_only_forward_paths(graph):
+    metric = distance_table()
+    nodes = range(len(graph.coords))
+    for s in nodes:
+        paths = graph.approaches(s, nodes, metric, 2.5)
+        for t in nodes:
+            baseline = graph.route(s, t, metric, astar=False)
+            assert (t in paths) == (baseline.weight <= 2.5)
+            if t in paths:
+                arcs = np.asarray(paths[t], dtype=np.uint32)
+                graph.check_path(s, t, arcs)
+                assert cost(metric, graph.arcs[arcs]).sum() == pytest.approx(
+                    baseline.weight
+                )
+    assert graph.approaches(0, nodes, metric, 0) == {0: []}
+    for invalid in (-1, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            graph.approaches(0, nodes, metric, invalid)
+
+
 def test_sparse_congestion_penalty_has_same_cost_in_both_searches(graph):
     a = graph.snap((40, -100), min_component=1)[0]
     b = graph.snap((40.02, -100), min_component=1)[0]
