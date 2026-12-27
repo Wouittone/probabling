@@ -1,0 +1,241 @@
+{
+  "suite": "urban",
+  "pairs": 20,
+  "curves": [
+    "ioniq5",
+    "model3",
+    "id4",
+    "leaf"
+  ],
+  "samples": 4096,
+  "seed": 42,
+  "departure_hour": 12,
+  "power_factor": 1.0,
+  "consumption_factor": 1.0,
+  "energy_sigma": 0.08,
+  "max_stops": 0,
+  "risk": "neutral",
+  "vot": 0.8,
+  "uses_terrain": true,
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "stations_sha256": "78b291da43197b7d853de54d0147414ed614f29b459dbc21f8567d6c21cb13d6",
+  "python": "3.14.11",
+  "numpy": "2.5.5",
+  "machine": "x86_64",
+  "latency_scope": "loaded graph to ranked alternatives and explanations, excluding geometry and file exports",
+  "load_seconds": 5.05,
+  "wall_seconds": 11.228,
+  "first_request_ms": 229.851,
+  "requests": 80,
+  "statuses": {
+    "ok": 80
+  },
+  "ms_p50_p95_max_including_failures": [
+    43.234,
+    104.215,
+    229.851
+  ],
+  "with_charging": 0,
+  "recovered_beyond_direct_range": 0,
+  "stopped_for_range": 0,
+  "comparisons": {
+    "full": {
+      "jointly_feasible_beyond_direct_range": 0,
+      "lower_by_over_one_cent": 0,
+      "median_eur_saved": null
+    },
+    "fixed80": {
+      "jointly_feasible_beyond_direct_range": 0,
+      "lower_by_over_one_cent": 0,
+      "median_eur_saved": null
+    },
+    "normal": {
+      "jointly_feasible_beyond_direct_range": 0,
+      "lower_by_over_one_cent": 0,
+      "median_eur_saved": null
+    }
+  },
+  "road_checks": {
+    "equal": 20
+  },
+  "astar_ms_p50_p95_max": [
+    4.379,
+    11.906,
+    19.755
+  ],
+  "dijkstra_ms_p50_p95_max": [
+    3.098,
+    10.309,
+    15.499
+  ],
+  "mean_replay_on_time_at_p95": 0.951294,
+  "replay_score_abs_delta_p50_p95_max": [
+    0.028,
+    0.075,
+    0.087
+  ],
+  "profiles": {
+    "ioniq5": {
+      "requests": 20,
+      "statuses": {
+        "ok": 20
+      },
+      "ms_p50_p95_max_including_failures": [
+        61.327,
+        171.768,
+        229.851
+      ],
+      "with_charging": 0,
+      "max_stops": 0,
+      "recovered_beyond_direct_range": 0,
+      "stopped_for_range": 0,
+      "comparisons": {
+        "full": {
+          "jointly_feasible_beyond_direct_range": 0,
+          "lower_by_over_one_cent": 0,
+          "median_eur_saved": null
+        },
+        "fixed80": {
+          "jointly_feasible_beyond_direct_range": 0,
+          "lower_by_over_one_cent": 0,
+          "median_eur_saved": null
+        },
+        "normal": {
+          "jointly_feasible_beyond_direct_range": 0,
+          "lower_by_over_one_cent": 0,
+          "median_eur_saved": null
+        }
+      },
+      "mean_replay_on_time_at_p95": 0.951294,
+      "replay_score_abs_delta_p50_p95_max": [
+        0.028,
+        0.074,
+        0.087
+      ]
+    },
+    "model3": {
+      "requests": 20,
+      "statuses": {
+        "ok": 20
+      },
+      "ms_p50_p95_max_including_failures": [
+        37.147,
+        69.109,
+        77.228
+      ],
+      "with_charging": 0,
+      "max_stops": 0,
+      "recovered_beyond_direct_range": 0,
+      "stopped_for_range": 0,
+      "comparisons": {
+        "full": {
+          "jointly_feasible_beyond_direct_range": 0,
+          "lower_by_over_one_cent": 0,
+          "median_eur_saved": null
+        },
+        "fixed80": {
+          "jointly_feasible_beyond_direct_range": 0,
+          "lower_by_over_one_cent": 0,
+          "median_eur_saved": null
+        },
+        "normal": {
+          "jointly_feasible_beyond_direct_range": 0,
+          "lower_by_over_one_cent": 0,
+          "median_eur_saved": null
+        }
+      },
+      "mean_replay_on_time_at_p95": 0.951294,
+      "replay_score_abs_delta_p50_p95_max": [
+        0.028,
+        0.075,
+        0.087
+      ]
+    },
+    "id4": {
+      "requests": 20,
+      "statuses": {
+        "ok": 20
+      },
+      "ms_p50_p95_max_including_failures": [
+        33.117,
+        78.514,
+        82.701
+      ],
+      "with_charging": 0,
+      "max_stops": 0,
+      "recovered_beyond_direct_range": 0,
+      "stopped_for_range": 0,
+      "comparisons": {
+        "full": {
+          "jointly_feasible_beyond_direct_range": 0,
+          "lower_by_over_one_cent": 0,
+          "median_eur_saved": null
+        },
+        "fixed80": {
+          "jointly_feasible_beyond_direct_range": 0,
+          "lower_by_over_one_cent": 0,
+          "median_eur_saved": null
+        },
+        "normal": {
+          "jointly_feasible_beyond_direct_range": 0,
+          "lower_by_over_one_cent": 0,
+          "median_eur_saved": null
+        }
+      },
+      "mean_replay_on_time_at_p95": 0.951294,
+      "replay_score_abs_delta_p50_p95_max": [
+        0.028,
+        0.074,
+        0.087
+      ]
+    },
+    "leaf": {
+      "requests": 20,
+      "statuses": {
+        "ok": 20
+      },
+      "ms_p50_p95_max_including_failures": [
+        55.326,
+        95.855,
+        142.569
+      ],
+      "with_charging": 0,
+      "max_stops": 0,
+      "recovered_beyond_direct_range": 0,
+      "stopped_for_range": 0,
+      "comparisons": {
+        "full": {
+          "jointly_feasible_beyond_direct_range": 0,
+          "lower_by_over_one_cent": 0,
+          "median_eur_saved": null
+        },
+        "fixed80": {
+          "jointly_feasible_beyond_direct_range": 0,
+          "lower_by_over_one_cent": 0,
+          "median_eur_saved": null
+        },
+        "normal": {
+          "jointly_feasible_beyond_direct_range": 0,
+          "lower_by_over_one_cent": 0,
+          "median_eur_saved": null
+        }
+      },
+      "mean_replay_on_time_at_p95": 0.951294,
+      "replay_score_abs_delta_p50_p95_max": [
+        0.028,
+        0.074,
+        0.087
+      ]
+    }
+  },
+  "stop_limit": null
+}
