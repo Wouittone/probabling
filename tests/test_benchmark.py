@@ -290,6 +290,15 @@ def test_intercity_pairs_are_distinct_and_separate_from_prior_workloads():
         known.update(pairs(file))
     new = pairs("intercity.csv")
     assert len(set(new)) == len(new) == 28 and known.isdisjoint(new)
+    extra = pairs("multileg.csv")
+    assert len(set(extra)) == len(extra) == 20
+    assert (known | set(new)).isdisjoint(extra)
+    with Path("benchmarks/multileg.csv").open() as stream:
+        assert Counter(r["region"].split("-")[0] for r in csv.DictReader(stream)) == {
+            "US": 12,
+            "CA": 5,
+            "MX": 3,
+        }
     with Path("benchmarks/intercity.csv").open() as stream:
         assert Counter(r["region"].split("-")[0] for r in csv.DictReader(stream)) == {
             "US": 18,

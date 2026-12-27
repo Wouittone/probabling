@@ -63,3 +63,24 @@ battery records.
   are cross-vehicle comparisons and can use observations later in time
   than the drive being evaluated. The post-June comparison holds out both
   time and vehicle. Keep existing defaults and all failures visible.
+
+## Joint charge targets for several legs
+
+The [multi-leg panel](../multileg.csv) fixes 20 more city pairs before
+adding a dynamic program for all the charging targets of a candidate
+itinerary. There are 12 US pairs including one in Alaska, five Canadian
+and three Mexican pairs. The city coordinates are approximate. These
+distances should encourage multiple charging stops. The panel includes
+sparse areas and keeps failed attempts. It is separate from the named,
+earlier held-out, intercity and long workloads.
+
+Compare the same four vehicles, neutral risk, 80% initial charge,
+€0.80/min, DC sites, 99.9% reach, local noon, seed 42, 4,096 draws and no
+stop cap in both runs. Enable shortcuts, adaptive speed and direct station
+links in both. The new pass should retain all earlier proposals and add
+joint targets on a one-percentage-point grid, including exact minimum
+targets. Freeze it before computing these pairs. Record changes in
+feasibility and stop count, savings or losses over one cent, differences
+on the second seed, and runtime. Compare the same 80 requests separately
+to the existing 100-step battery-state Dijkstra benchmark with its own
+site selection and static charging objective.
