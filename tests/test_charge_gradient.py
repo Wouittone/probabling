@@ -24,7 +24,7 @@ def test_marginal_including_station_cap_and_knots(curve):
 def example():
     from probabling.continent.stations import Station
 
-    req = Trip(curve="model3", battery=20.0)
+    req = Trip(conditions=None, curve="model3", battery=20.0)
     a = Station("a", 1, 150.0, 0, 0, 0, "nacs", "", "")
     b = replace(a, name="b", node=2, kw=60.0)
     legs = tuple(

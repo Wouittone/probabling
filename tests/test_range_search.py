@@ -130,7 +130,8 @@ def test_random_directed_networks_against_explicit_charger_graph(tmp_path):
                 assert not result.stations and not result.legs
 
 
-def test_planner_recovers_charger_outside_corridor_budget(tmp_path):
+@pytest.mark.parametrize("weather", [True, False])
+def test_planner_recovers_charger_outside_corridor_budget(tmp_path, weather):
     pytest.importorskip("scipy")
     pytest.importorskip("tzfpy")
     from dataclasses import replace
@@ -145,6 +146,8 @@ def test_planner_recovers_charger_outside_corridor_budget(tmp_path):
     d = Driving(Trip())
     capacity = d.required(90 * d.range_metric()[0, 50, 0, 0], 90)
     req = Trip(capacity=capacity, battery=capacity, samples=128)
+    if not weather:
+        req = replace(req, conditions=None)
     planner = Planner(net, [site])
     result = planner.solve(0, 2, req)
     assert result.status == "ok"
@@ -164,7 +167,9 @@ def test_planner_recovers_charger_outside_corridor_budget(tmp_path):
         {"unavailable": ("dc",)},
         {"deviation_minutes": 20, "deviation_km": 8},
     ]:
-        assert planner.solve(0, 2, replace(req, **extra)).status == "range_unreachable"
+        assert planner.solve(0, 2, replace(req, **extra)).status == (
+            "search_exhausted" if weather else "range_unreachable"
+        )
 
 
 def test_weighted_road_fits_between_slowest_and_out_of_range(tmp_path):

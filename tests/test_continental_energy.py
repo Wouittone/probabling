@@ -23,6 +23,8 @@ class Line:
             ],
             dtype=ARC,
         )
+        self.offsets = np.arange(len(lengths) + 2, dtype=np.uint32)
+        self.offsets[-1] -= 1
         self.coords = np.zeros((len(lengths) + 1, 2), dtype=np.int32)
         self.coords[:, 1] = np.arange(len(lengths) + 1) * 2_000_000
 
@@ -132,7 +134,7 @@ def test_loose_stop_limit_retains_eligible_uncapped_labels(simulate):
     lengths = [23, 45, 50, 22, 46, 36, 54, 12]
     powers = [150, 50, 30, 150, 50, 150, 200]
     sites = {i: station(i, kw) for i, kw in enumerate(powers, 1)}
-    req = Trip(capacity=23, battery=16, max_stops=5, samples=256)
+    req = Trip(conditions=None, capacity=23, battery=16, max_stops=5, samples=256)
     capped = corridor(req, lengths, sites, 120)
     free = corridor(replace(req, max_stops=None), lengths, sites, 120)
     sim = simulate(capped.network, capped.driving)
@@ -149,7 +151,7 @@ def test_shared_departures_preserve_policy_and_incoming_inventory():
     lengths = [23, 45, 50, 22, 46, 36, 54, 12]
     powers = [150, 50, 30, 150, 50, 150, 200]
     sites = {i: station(i, kw) for i, kw in enumerate(powers, 1)}
-    req = Trip(capacity=23, battery=16, departure_hour=15.3)
+    req = Trip(conditions=None, capacity=23, battery=16, departure_hour=15.3)
     run = corridor(req, lengths, sites, 120)
     for policy, visits, targets in (
         ("fixed80", [1, 2, 3, 4, 5, 6, 7], [18.4] * 7),
@@ -190,7 +192,7 @@ def simulate():
 
 
 def test_common_draws_and_cost_identity(simulate):
-    req = Trip(capacity=19, battery=8, deadline=300, mode="averse")
+    req = Trip(conditions=None, capacity=19, battery=8, deadline=300, mode="averse")
     c = corridor(req, [25, 45, 50], {1: station(1), 2: station(2)})
     legs = c.solve()[0]
     sim = simulate(c.network, c.driving)
@@ -291,7 +293,13 @@ def test_one_stop_matches_enumeration(simulate):
     from probabling.continent.search import Leg
 
     req = Trip(
-        capacity=16, battery=11, max_stops=1, queue=0, traffic_scale=0, samples=1024
+        conditions=None,
+        capacity=16,
+        battery=11,
+        max_stops=1,
+        queue=0,
+        traffic_scale=0,
+        samples=1024,
     )
     c = corridor(req, [25, 20, 35], {1: station(1, 25), 2: station(2, 200)}, speed=120)
     sim = simulate(c.network, c.driving)
@@ -536,7 +544,7 @@ def test_gradient_energy_is_directional_and_bounded(curve):
 def test_energy_fit_applies_to_every_debit_and_tail(simulate):
     from probabling.model import reliability
 
-    req = Trip(battery=15, deviation_km=5, deviation_minutes=10)
+    req = Trip(conditions=None, battery=15, deviation_km=5, deviation_minutes=10)
     fitted = replace(req, consumption_factor=1.2, energy_sigma=0.25)
     first, second = [corridor(r, [55], {}) for r in (req, fitted)]
     drive = second.driving
@@ -561,7 +569,7 @@ def test_shift_charge_to_faster_station_without_losing_reach(simulate):
     from probabling.continent.refine import refine_targets
     from probabling.continent.search import Leg
 
-    req = Trip(curve="ioniq5", queue=0, traffic_scale=0, samples=512)
+    req = Trip(conditions=None, curve="ioniq5", queue=0, traffic_scale=0, samples=512)
     d = Driving(req)
     length = req.capacity / d.required(d.energy["normal"][0, 115, 0, 0], 1)
     net = Line(np.array([0.60, 0.62, 0.80]) * length, 115)
@@ -728,7 +736,9 @@ def test_range_recovery_can_split_a_deep_leaf_charge(simulate):
     witness = RangeResult("ok", segments, (1,), 4)
 
     def options(limit):
-        driving = Driving(Trip(curve="leaf", max_stops=limit, samples=512))
+        driving = Driving(
+            Trip(conditions=None, curve="leaf", max_stops=limit, samples=512)
+        )
         sim = simulate(road, driving)
         proposals = witness_plans(road, 0, 3, driving, sites, witness)
         for plan in proposals:
@@ -827,8 +837,12 @@ def test_conditional_charging_keeps_sites_outside_power_shortlist(simulate):
     network = AlongRoad([90, 40])
     sites = {1: station(1, kw=50)}
     km = 130
-    energy = float(Driving(Trip()).summarize(network.arcs, "normal")[:, ENERGY].sum())
-    req = Trip(battery=1.15 * energy)
+    energy = float(
+        Driving(Trip(conditions=None))
+        .summarize(network.arcs, "normal")[:, ENERGY]
+        .sum()
+    )
+    req = Trip(conditions=None, battery=1.15 * energy)
     d = Driving(req)
     assert req.battery < d.required(energy, km)
     baseline = {"kwh": energy, "drive": 80}
@@ -846,7 +860,7 @@ def test_reconnect_respects_energy_and_does_not_change_visit_count(simulate):
 
     # A slow direct access street is preferable to the motorway when the
     # latter's extra distance requires more than the available charge.
-    req = Trip(battery=2, capacity=10, samples=128)
+    req = Trip(conditions=None, battery=2, capacity=10, samples=128)
     drive = Driving(req)
     net = Line([60, 10, 5, 4, 14])
     net.arcs["head"][3:] = [1, 2]
@@ -1361,7 +1375,7 @@ def test_per_arc_cruise_choices_match_energy_time_and_export(simulate):
     from probabling.continent.planner import Outcome
     from probabling.continent.search import Leg
 
-    req = Trip(traffic_scale=0, samples=64)
+    req = Trip(conditions=None, traffic_scale=0, samples=64)
     driving = Driving(req)
     net = Line([2, 4, 8], speed=120)
     net.arcs["grade"] = [10, -9, 4]
@@ -1439,7 +1453,7 @@ def test_heating_changes_charge_decision_and_respects_user_limit(simulate):
 
     net = Line([50, 50], speed=100)
     planner = Planner(net, [station(1)])
-    base = Trip(traffic_scale=0, samples=512, adaptive_speed=True)
+    base = Trip(conditions=None, traffic_scale=0, samples=512, adaptive_speed=True)
     debit = Driving(base).required(
         Driving(base).range_metric()[0, 100, 0, 0] * 100, 100
     )
@@ -1458,6 +1472,7 @@ def test_level_two_search_keeps_dc_proposals_and_shared_deadline_check(simulate)
     # All three sites fall in one 4 km bucket. The two higher-ranked AC
     # sites lie just beyond the starting range. The DC site has a driveway.
     req = Trip(
+        conditions=None,
         capacity=20,
         queue=0,
         traffic_scale=0,
@@ -1506,6 +1521,7 @@ def test_first_outage_restarts_before_driveway_with_shared_budgets(
     monkeypatch.syspath_prepend("scripts/continent")
     trial = runpy.run_path("scripts/continent/incident_trials.py")
     req = Trip(
+        conditions=None,
         capacity=19,
         battery=10,
         samples=512,

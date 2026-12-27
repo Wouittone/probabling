@@ -52,10 +52,11 @@ def test_adaptation_meets_a_deadline_that_no_uniform_speed_can_meet(planner):
     from test_continental_energy import Line
 
     network = Line([50, 50], speed=120)
-    d = Driving(Trip())
+    d = Driving(Trip(conditions=None))
     # One steady and one eco link exactly fill the risk-adjusted budget.
     battery = 50 * d.factor * sum(d.energy[m][0, 120, 0, 0] for m in ("steady", "eco"))
     request = Trip(
+        conditions=None,
         battery=battery,
         traffic_scale=0,
         mode="deadline",

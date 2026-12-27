@@ -111,7 +111,8 @@ def test_backward_reconstruction_matches_enumerating_three_chargers(grid):
         (l.leg(i).mode, l.target[i]) for l, i in zip(layers, best, strict=True)
     ]
     assert all(leg.arcs is old.arcs for leg, old in zip(plan, legs, strict=True))
-    result = Simulation(network, d).run(plan)
+    sim = Simulation(network, d)
+    result = sim.run(sim.adjust_targets(plan))
     assert result["status"] == "ok" and result["stops"] == 3
     assert result["reach"] >= req.reach - 1e-12
 

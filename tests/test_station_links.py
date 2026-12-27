@@ -8,6 +8,7 @@ from test_continental_energy import Line, station
 
 from probabling.continent.driving import Driving, Trip
 from probabling.continent.graph import ENGINE
+from probabling.continent.weather import Conditions
 
 pytest.importorskip("scipy")
 pytest.importorskip("tzfpy")
@@ -25,7 +26,8 @@ class LinkedLine(Line):
 
 
 @pytest.mark.skipif(not ENGINE.exists(), reason="Build the optional road engine first")
-def test_link_can_change_both_chargers_and_skip_corridor_detours(tmp_path):
+@pytest.mark.parametrize("conditions", [None, Conditions()])
+def test_link_can_change_both_chargers_and_skip_corridor_detours(tmp_path, conditions):
     from test_range_search import graph
 
     # Going from the first fast site through the main road to the other
@@ -52,6 +54,7 @@ def test_link_can_change_both_chargers_and_skip_corridor_detours(tmp_path):
     d = Driving(Trip())
     debit = d.required(d.energy["normal"][0, 50, 0, 0], 1)
     req = Trip(
+        conditions=conditions,
         capacity=33 * debit,
         battery=28 * debit,
         queue=0,
@@ -70,10 +73,9 @@ def test_link_can_change_both_chargers_and_skip_corridor_detours(tmp_path):
     assert b["km"] == pytest.approx(79)
     assert a["score"] == new.diagnostics["station_links"]["original_score"]
     assert b["stops"] == 2
-    assert (
-        planner.solve(0, 3, replace(req, station_links=True, max_stops=1)).status
-        == "stop_limit"
-    )
+    assert planner.solve(
+        0, 3, replace(req, station_links=True, max_stops=1)
+    ).status == ("search_exhausted" if conditions else "stop_limit")
 
 
 @pytest.mark.parametrize("cap", [None, 0, 1, 2, 7])
@@ -211,10 +213,12 @@ def test_curve_shortlist_preserves_prior_paths_and_reduces_high_soc_time(tmp_pat
     assert both.original_sites == 1 and both.eligible == 2
     assert both.searches == narrow.searches == 2
     sim = Simulation(net, driving)
-    before = sim.run(narrow.solve()[0])
-    original = sim.run(both.solve(predecessors=both.original_predecessors)[0])
+    before = sim.run(sim.adjust_targets(narrow.solve()[0]))
+    original = sim.run(
+        sim.adjust_targets(both.solve(predecessors=both.original_predecessors)[0])
+    )
     assert before.data == original.data
-    options = [sim.run(legs) for legs in both.solve()]
+    options = [sim.run(sim.adjust_targets(legs)) for legs in both.solve()]
     winner = min(options, key=lambda x: x["score"])
     assert winner.legs[1].station == second
     assert winner["km"] > original["km"]
@@ -230,6 +234,7 @@ def test_unrestricted_station_links_preserve_different_visit_counts():
     powers = [50, 120, 250, 250, 150, 120, 150]
     planner = Planner(net, [station(i, kw) for i, kw in enumerate(powers, 1)])
     req = Trip(
+        conditions=None,
         capacity=38,
         battery=30,
         samples=200,

@@ -120,11 +120,11 @@ class RoadLine:
 
 
 def test_one_stop_checks_driveway_energy_and_replays_candidates(reference):
-    req = Trip(samples=64)
+    req = Trip(conditions=None, samples=64)
     network = RoadLine()
     d = Driving(req)
     kwh = float(cost(d.range_metric(), network.arcs[:1])[0])
-    req = Trip(battery=kwh * d.factor + 0.001, samples=64)
+    req = Trip(conditions=None, battery=kwh * d.factor + 0.001, samples=64)
     d = Driving(req)
     for meters in [0, 500]:
         ev, stats = reference["urban"](
@@ -139,7 +139,7 @@ def test_one_stop_checks_driveway_energy_and_replays_candidates(reference):
 
 
 def test_battery_search_replays_partial_targets(reference):
-    req = Trip(battery=2.8, capacity=10, samples=64)
+    req = Trip(conditions=None, battery=2.8, capacity=10, samples=64)
     ev, stats = reference["trips"](RoadLine(), 0, 3, Driving(req), {1: site(1)})
     assert stats["sites"] == 1
     assert ev["status"] == "ok"

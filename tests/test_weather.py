@@ -151,3 +151,16 @@ def test_request_caches_do_not_retain_completed_routes():
     del env
     assert handle() is None
     assert field(Conditions()).session(station(1)).power_kw(0.5).std() > 0
+
+
+def test_python_and_cli_enable_identical_uncertainty_by_default():
+    from probabling.continent.cli import parser, request
+
+    for vehicle in CURVES:
+        options = ["--curve", vehicle]
+        current = Trip(curve=vehicle)
+        assert current == request(parser().parse_args(options))
+        assert current.conditions == Conditions()
+        legacy = request(parser().parse_args([*options, "--legacy-model"]))
+        assert legacy == replace(current, conditions=None)
+        assert legacy.conditions is None

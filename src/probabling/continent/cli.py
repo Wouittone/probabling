@@ -278,6 +278,7 @@ def request(args):
     opts["unavailable"] = tuple(opts["unavailable"])
     conditions = {k: opts.pop(k) for k in CONDITION_OPTIONS if k in opts}
     if opts.pop("legacy_model"):
+        opts["conditions"] = None
         if conditions:
             raise ValueError("Weather parameters require the probabilistic model")
     else:

@@ -1,7 +1,7 @@
 """Travel and energy metrics for the continental EV planner."""
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -35,7 +35,8 @@ class Trip(Request):
     consumption_factor: float = 1.0
     hvac_kw: float = 0.0
     energy_sigma: float = SIGMA
-    conditions: Conditions | None = None
+    # Conditions is immutable. None explicitly reproduces the earlier benchmarks.
+    conditions: Conditions | None = field(default_factory=Conditions)
     plug: str | None = None
     home_price: float = 0.32
     public_price: float = 0.50
