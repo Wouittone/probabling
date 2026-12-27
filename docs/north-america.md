@@ -296,6 +296,17 @@ uv run --locked --group continent probabling-na \
    per station, including low-stop and high-inventory options. Filter
    every complete proposal by the requested ceiling. There is no preset
    maximum number of stops.
+   If the fastest road needs charging and takes up to an hour, also
+   [connect sites directly](../src/probabling/continent/connections.py)
+   from the origin and to the destination. Use one forward and one
+   reverse Dijkstra search for each of time and energy. Search up to
+   the fastest road's expected minutes plus 30, or 1.5 times its kWh
+   plus the allowance for 10 km at the modeled deviation rate, subject
+   to available energy. These bounds limit search work only. Try the
+   three cruising policies and the minimum-energy profile on each leg.
+   Screen combinations at 32 consumption quantiles, then fully simulate
+   the 12 lowest estimated scores and the fastest and cheapest choices.
+   This helps when returning to the original road would add a detour.
 5. **Check off-corridor reachability.** If the preceding search has no
    admissible plan, check the whole directed graph for a feasible sequence
    of charging stops. This check is described below. An active diversion

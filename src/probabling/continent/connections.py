@@ -1,0 +1,131 @@
+"""Plan through charging stations without retracing a preselected corridor."""
+
+from heapq import nsmallest
+
+import numpy as np
+from scipy.special import ndtri
+
+from ..charging import EFFICIENCY
+from .driving import AC_EFFICIENCY, BASE, DELAY, ENERGY, KM, MODES, TOLLED
+from .search import Leg
+
+
+def _segments(network, driving, site, paths, *, outbound):
+    """Deduplicate equivalent speeds and discard over-budget legs."""
+    req = driving.req
+    supply = req.capacity if outbound else req.battery
+    access = driving.approach(site.meters)
+    seen = set()
+    for path in paths:
+        if path is None:
+            continue
+        ids = np.asarray(path, dtype=np.uint32)
+        edges = network.arcs[ids]
+        for mode in (*MODES, "range"):
+            row = driving.summarize(edges, mode).sum(axis=0) + access
+            key = row.tobytes()
+            if key in seen:
+                continue
+            seen.add(key)
+            needed = driving.required(row[ENERGY], row[KM])
+            if needed > supply + 1e-10:
+                continue
+            if outbound:
+                leg = Leg(site, float(min(supply, needed)), mode, ids, None)
+            else:
+                leg = Leg(None, supply, mode, ids, site)
+            yield leg, row
+
+
+def _screen(driving, site, inbound, outbound, draws):
+    """Estimate plug probability and charging time for every pair of legs."""
+    if not inbound or not outbound:
+        return
+    req = driving.req
+    first = np.array([s for _, s in inbound])
+    last = np.array([s for _, s in outbound])
+    target = np.array([leg.target for leg, _ in outbound])
+    # Leading axes select a speed and path on each side of the stop.
+    # Integrate across common draws, keeping energy above the target.
+    arrival = np.maximum(0, req.battery - first[:, None, None, ENERGY] * draws)
+    departure = np.maximum(arrival, target[:, None])
+    purchase = departure - arrival
+    visits = (purchase > 1e-8).mean(axis=-1)
+    pause = req.charging(site).minutes(arrival, departure, req.capacity).mean(axis=-1)
+    pause += (req.connect + req.queue) * visits
+    summary = first[:, None, :] + last
+    initial = np.minimum(req.battery, summary[..., ENERGY, None] * draws).mean(axis=-1)
+    money = (
+        initial * req.home_price / AC_EFFICIENCY
+        + purchase.mean(axis=-1) * req.public_price / EFFICIENCY
+        + req.session_fee * visits
+        + summary[..., TOLLED] * req.toll_per_km
+    )
+    times = (
+        summary[..., BASE]
+        + summary[..., DELAY] * driving.slowdown[int(req.departure_hour)]
+        + pause
+    )
+    scores = money + req.vot * times
+    for i, (first_leg, _) in enumerate(inbound):
+        for j, (last_leg, _) in enumerate(outbound):
+            yield scores[i, j], times[i, j], money[i, j], (first_leg, last_leg)
+
+
+def one_stop(network, origin, destination, driving, sites, fastest):
+    """Connect nearby sites by independent directed paths on short journeys.
+
+    A station off the fastest road can be reached from one direction and
+    left in another. Four bounded sweeps avoid per-site shortest paths.
+    Finalists are evaluated by the same simulator as all other candidates.
+    """
+    if not sites or fastest["drive"] > 60:
+        return [], {}
+    req = driving.req
+    metric = driving.range_metric()
+    # Enough room to search around a short road route, without exploring
+    # a full pack's range from the destination in a dense city.
+    time_budget = fastest["drive"] + 30
+    energy_budget = 1.5 * fastest["kwh"] + driving.deviation_rate * 10
+    inbound = network.approaches(
+        origin, sites, metric, min(req.battery / driving.factor, energy_budget) + 1e-10
+    )
+    if not inbound:
+        return [], {"sites": 0, "options": 0}
+    quick_in = network.approaches(origin, inbound, driving.time, time_budget)
+    quick_out = network.departures(destination, inbound, driving.time, time_budget)
+    outbound = network.departures(
+        destination,
+        inbound,
+        metric,
+        min(req.capacity / driving.factor, energy_budget) + 1e-10,
+    )
+    q = (np.arange(32) + 0.5) * (req.reach / 32)
+    draws = np.exp(req.energy_sigma * ndtri(q) - req.energy_sigma**2 / 2)
+    choices = []
+    used = 0
+    for v, path in inbound.items():
+        site = sites[v]
+        first = list(
+            _segments(network, driving, site, (quick_in.get(v), path), outbound=False)
+        )
+        if not first:
+            continue
+        last = list(
+            _segments(
+                network,
+                driving,
+                site,
+                (quick_out.get(v), outbound.get(v)),
+                outbound=True,
+            )
+        )
+        if last:
+            used += 1
+            choices.extend(_screen(driving, site, first, last, draws))
+    best = nsmallest(12, choices, key=lambda x: x[0])
+    if choices:
+        best.extend(
+            [min(choices, key=lambda x: x[1]), min(choices, key=lambda x: x[2])]
+        )
+    return [item[-1] for item in best], {"sites": used, "options": len(choices)}

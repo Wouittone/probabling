@@ -722,3 +722,45 @@ def test_capped_refinement_preserves_initially_dominated_visit_counts(simulate):
     choices, leads = _refinement_candidates(options, Trip(max_stops=4))
     assert leads == choices == [options[i] for i in [0, 1, 3]]
     assert _refinement_candidates(options, Trip()) == (options[:1], options[:1])
+
+
+def test_rejoin_can_skip_a_return_to_the_main_road(simulate):
+    from probabling.continent.planner import Planner
+
+    class SideRoad(Line):
+        # The fastest road is 0 -> 1 -> 2. A charger (3) has short links
+        # to and from 1. Its exit directly toward 2 saves a 3 km loop.
+        def __init__(self):
+            super().__init__([3, 18, 2, 2, 17])
+            self.arcs["head"] = [1, 2, 3, 1, 2]
+
+        def access(self, vertices, sites, table, budget):
+            return [(3, 1, 1, 2.4, [2], [3])]
+
+        def approaches(self, origin, sites, table, limit):
+            return {3: [0, 2]}
+
+        def departures(self, destination, sites, table, limit):
+            return {3: [4]}
+
+        def check_path(self, origin, destination, path):
+            current = origin
+            for arc in path:
+                assert current == [0, 1, 1, 3, 3][arc]
+                current = self.arcs[arc]["head"]
+            assert current == destination
+
+    planner = Planner(SideRoad(), [station(3)])
+    req = Trip(battery=2, max_stops=1, samples=256)
+    result = planner.solve(0, 2, req)
+    assert result.diagnostics["one_stop"]["sites"] == 1
+    best = result.alternatives[0]
+    assert best.legs[1].arcs.tolist() == [4]
+    assert best["km"] == 22
+    assert best["reach"] >= req.reach
+    assert best["score"] < result.baselines["normal"]["score"]
+    no_charge = planner.solve(0, 2, replace(req, max_stops=0))
+    assert no_charge.status == "range_without_charging"
+    assert "one_stop" not in no_charge.diagnostics
+    unavailable = planner.solve(0, 2, replace(req, unavailable=("3",)))
+    assert not unavailable.alternatives

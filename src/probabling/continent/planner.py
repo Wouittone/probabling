@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass, field
 import numpy as np
 
 from .clock import localize
+from .connections import one_stop
 from .driving import MODES, Driving, Trip
 from .feasibility import find_witness, witness_plans
 from .graph import ASSUMED, TOLL
@@ -343,6 +344,19 @@ class Planner:
                                     refs[policy] = ev
                 if any(admissible(ev) for ev in cache.values()):
                     break
+
+            if (
+                diversion is None
+                and refs["fastest_road"]["status"] == "range"
+                and hasattr(n, "departures")
+            ):
+                proposals, stats = one_stop(
+                    n, origin, destination, driving, sites, refs["fastest_road"]
+                )
+                if stats:
+                    outcome.diagnostics["one_stop"] = stats
+                for legs in proposals:
+                    evaluate(legs)
 
         # A corridor may miss a required charging detour. The continental
         # engine can search the whole graph independently of the corridors.
