@@ -232,3 +232,46 @@ Before running a whole-trip incident test, fix these choices.
   and budgets. Report successes, alerts and losses on paired requests.
 * This is a deterministic stress test under the simulator. No charger
   uptime, failure probability or real driver's battery state is inferred.
+
+## US and Canadian ID.4 road trip
+
+[David Carlson's 2023 EV trip data](https://doi.org/10.5281/zenodo.10373452)
+describe one 2022 Volkswagen ID.4 with 77 kWh usable. We checked the
+source notes, schema, examples of field formats, vendor counts and missing
+values. Of 59 rows, 24 have duration, target, peak and energy fields.
+The following choices precede any prediction or error calculation.
+
+* Interpret the two switched unit labels by their definitions. The
+  maximum charging **rate** is in kW and **energy dispensed** is in kWh.
+  Use complete public sessions with positive durations, rates and energy.
+  Treat the vendor target as the ending SOC and subtract 95% of the
+  delivered energy to infer starting kWh. Reject targets outside (0, 100]
+  or inferred starts outside the pack. No inferred start is a measurement.
+* Compare the warm ID.4 curve at 350 kW to constant peak power (140 kW).
+  Use the same energy for both. Repeat with the recorded maximum power as
+  a ceiling on both models. This latter diagnostic uses information from
+  after the stop. Do not include queue or connection time in predictions
+  of vendor duration. Report mean absolute error, signed bias, p95 absolute
+  error, sums and paired outcomes.
+* In file order use the first half of accepted sessions, rounded down, to
+  fit the median predicted-to-reported duration ratio capped at 1. Compare
+  the resulting derating with the warm curve and constant peak on the
+  later half, without observing maximum power at prediction time. Keep
+  presets unchanged. These repeated sessions are from a single vehicle.
+* Consider consecutive rows in the source with named public vendors, the
+  same charge date, a vendor end time followed by a vendor start time
+  and positive elapsed UTC time using the local zones. Route from one
+  public charger to the next by nominal fastest driving time at departure
+  using the same OSM network, terrain, calibrated limits and landmarks.
+  Require both endpoint snaps within 600 m and at least 5 km routed.
+  Compare time and p95 to the full inter-session gap, which can include
+  parking, queues, errands or other stops. No GPS path is available.
+* For pairs where both charging sessions also pass the energy filters,
+  subtract the next inferred starting kWh from the previous ending kWh.
+  Keep positive differences. Compare nominal road demand, a 2.2 kW added
+  cabin load, and 77 kWh per 250 miles of road distance using the nominal
+  range in the notes. Count how often the nominal 99.9% requirement covers
+  that indirect estimate. Do not infer safety from this small sample.
+* Exclude unnamed and private sites before any routing. Publish aggregates
+  only. This study measures performance conditional on the specified
+  decisions and cannot establish the optimality of the driver's route.
