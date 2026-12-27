@@ -318,3 +318,33 @@ and no stop limit. Use the same road pairs and skip repeating the road
 Dijkstra benchmark. Report changes in feasibility, trips using AC, gains
 in generalized cost, ties within one cent and losses. Include failures.
 The comparison is conditional on the station inventories and simulator.
+
+## Continuous versus discrete charging targets
+
+Use the [16 taper pairs](../taper.csv) as a development set. Their
+ordinary planner results are known. Before computing gradients, fix
+the following comparison. The road solver, stations, speed choices and
+visit count remain fixed during refinement. A differentiable relaxation
+cannot substitute for choosing a legal road path.
+
+* Take the highest ranked plan from the expanded 60 minute station
+  search, with adaptive speeds, station links and joint 1% charging
+  steps. Reproduce the saved scores before refinement. Include failures
+  and count trips with fewer than two visits separately.
+* For each eligible plan minimize a fixed-route estimate of expected
+  charging cost and time, including session overhead. Use 64 equally
+  weighted quantiles of the shared energy multiplier up to the requested
+  confidence. Carry surplus energy across all visits. Keep each target
+  between the leg's required energy and usable capacity. The last visit
+  only needs the minimum. Compare projected gradient descent from the
+  planned targets to the original plan and to the same proposal rounded
+  to the nearest 1% of capacity and projected onto the feasible interval.
+  The latter isolates how much a continuous target matters.
+* Re-evaluate the exact target and rounded target separately through
+  the full simulator on seed 42. Record raw scores even when a proposal
+  loses. Compare the better of each proposal and the original with the
+  original on seed 17819, without reranking. A difference within one
+  cent is a tie. Report optimization time separately from planning,
+  changes in generalized cost, charging minutes and any failures. This
+  test measures local refinement of a discrete plan, with no claim of
+  global optimality.
