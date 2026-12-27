@@ -11,6 +11,7 @@ from .calibration import consumption, model
 from .clock import instant
 from .graph import ASSUMED, LINK, LOCAL, SIGNAL, TABLE_SHAPE, TOLL, cost
 from .stations import AFDC_AC, COMPATIBLE
+from .weather import Conditions, acceptance
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,7 @@ class Trip(Request):
     consumption_factor: float = 1.0
     hvac_kw: float = 0.0
     energy_sigma: float = SIGMA
+    conditions: Conditions | None = None
     plug: str | None = None
     home_price: float = 0.32
     public_price: float = 0.50
@@ -50,6 +52,8 @@ class Trip(Request):
     unavailable: tuple[str, ...] = ()
 
     def __post_init__(self):
+        if self.conditions is not None and not isinstance(self.conditions, Conditions):
+            raise ValueError("Expected Conditions for weather scenarios")
         if self.departure is not None:
             instant(self.departure)
         if self.curve not in CURVES:
@@ -156,7 +160,11 @@ class Trip(Request):
             # The curve uses DC input kW. Preserve its pack-side acceptance
             # bound and convert AC input to the equivalent DC connector kW.
             limit *= AC_EFFICIENCY / EFFICIENCY
-        return CURVES[self.curve].at(limit, power_factor=self.power_factor)
+        factor = self.power_factor
+        if self.conditions:
+            temp = self.conditions.temperature_c + self.conditions.pack_warming_c
+            factor *= float(acceptance(temp))
+        return CURVES[self.curve].at(limit, power_factor=factor)
 
 
 # Columns in a per-segment additive summary.
