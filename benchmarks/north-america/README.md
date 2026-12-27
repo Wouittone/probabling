@@ -112,6 +112,9 @@ At the 27,151 DC junction and connector combinations, a
 72.66% of NACS and 67.30% of CHAdeMO origins using DC alone. Including
 compatible Level 2 raised those shares to 90.25%, 79.57% and 85.96%.
 Even some nearby stops exceeded the energy allowance.
+In a separate [first-stop failure replay](outages.md#can-the-driver-still-finish-the-trip)
+on intercity trips, 33 of 65 incidents had permitted replacement plans
+with DC alone and 35 with Level 2 enabled. Strict mode always alerted.
 
 ## Trip workloads
 

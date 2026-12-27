@@ -437,7 +437,11 @@ approaches from the current position. It keeps eligible nearby sites
 through the corridor's usual station pruning. The first leg uses only
 the unspent distance allowance, including any extra distance to the
 replacement. The planner reports the new ETA and cost and checks the
-remainder against the original plan. To replay a simulated failed
+remainder against the original plan. The
+[outage study](../benchmarks/north-america/outages.md) checks replacement
+distances and tests the full policy on 65 simulated outages.
+
+To replay a simulated failed
 charger near Kelso, Washington, run
 
 ```sh

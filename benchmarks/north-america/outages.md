@@ -68,16 +68,73 @@ Leaf exceed this budget even at the lowest-energy speed. Another route
 or site could still work. A pass cannot establish the stop's availability,
 a tolerable delay, or a feasible continuation to the destination.
 
+## Can the driver still finish the trip?
+
+For the [whole-trip experiment](../holdout/README.md#replanning-after-the-first-station-fails)
+we reused 20 intercity pairs with all four profiles. The initial DC search
+used 80% charge at local noon, €0.80/min, neutral risk, 4,096 draws, no stop
+limit and a 10 km diversion allowance. This allowance changes the original
+plan. The outcomes differ from [earlier trips](holdout/trips.json) without
+an allowance. Some are extreme. For example, the Leaf searched out a
+91-visit detour from Las Vegas to Salt Lake City.
+
+Three initial requests failed the energy search, 12 needed no stops,
+and 65 planned at least one visit. For each of the 65, we marked the
+first site unavailable immediately before its driveway. We used the
+expected elapsed drive and subtracted nominal road consumption from the
+starting battery. We advanced the departure instant and resolved the
+local time at the failed site. Replaying only the remaining original
+plan, including both driveway traversals and the session, gave a feasible
+continuation in all 65 cases.
+
+| Preset | No initial plan | Direct | Incidents | DC replacement | DC + AC replacement |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ioniq 5 | 0 | 4 | 16 | 12 | 13 |
+| Model 3 | 0 | 4 | 16 | 5 | 5 |
+| ID.4 | 0 | 4 | 16 | 11 | 11 |
+| Leaf | 3 | 0 | 17 | 5 | 6 |
+| All | 3 | 12 | 65 | 33 | 35 |
+
+Strict fallback alerted on every incident. Flexible fallback permits at
+most 10 km of extra driving on **both** the first leg and the remaining
+trip, plus 20 additional expected minutes and €5 extra cash overall.
+All [78 DC and 82 mixed alternatives](incidents.json) passed independent
+budget, road continuity, connector, site exclusion and 99.9% modeled
+energy checks. The [replay](../../scripts/continent/incident_trials.py)
+uses the same solver as the CLI. An empty list means the solver alerted
+without rerouting.
+
+Allowing 6.6 kW Level 2 at the incident gave two additional solutions,
+St. Louis–Kansas City in the Leaf and Charlotte–Atlanta in the Ioniq 5.
+Of the 33 with plans in both searches, three had lower generalized cost
+by more than €0.01, 30 tied and none lost. The largest saving was €32.24
+for Albuquerque–El Paso in the Leaf. It added €1.20 to cash and saved
+41.79 minutes relative to the DC replacement. Thirty incidents still
+produced alerts in both searches.
+
+A visit is a planned opportunity to charge. At the observed state four
+original first stops required no purchase in any remaining simulation
+draw. In two winning recoveries per inventory the replacement also
+required no purchase in the draws. We kept these visits and counted
+the detours. The results describe feasible **plans** under the specified
+incident. They do not measure actual plug-ins, charger availability or
+success rates on real incidents. A failure to find a permitted reroute
+can reflect the search limits as well as a real network gap.
+
 ## Reproduction
 
 Build the [continental graph](../../docs/north-america.md#build-the-network)
 and [Level 2 overlay](../../docs/north-america.md#optional-level-2-stops).
-The distance study used commit `f36be1f`. Run from the repository root.
+The distance study used commit `f36be1f`. For the incident study, also
+prepare the [shortcut index](../../docs/north-america.md#optional-shortcut-index)
+and landmarks. We restarted the full panel at `633430d` after correcting
+the test's clock comparison across time zones. Run from the repository root.
 
 ```sh
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 . .venv/bin/activate
 python scripts/continent/replacement_access.py --output artifacts/outages --resume
+python scripts/continent/incident_trials.py --output artifacts/outages --resume
 ```
 
 Roads © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)

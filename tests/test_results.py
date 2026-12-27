@@ -1010,3 +1010,90 @@ def test_other_road_search_scores_and_losses_are_reproducible(monkeypatch):
         if score > float(ref["reference_score"]) + 0.01:
             losses.append(case["id"])
     assert losses == ["detroit-louisville"]
+
+
+def test_every_first_outage_respects_both_distances_and_all_three_limits():
+    study = load(DATA / "incidents.json")
+    inventory = load(DATA / "replacements.json")
+    for field in (
+        "graph",
+        "stations_sha256",
+        "stations_ac_sha256",
+        "confidence",
+        "ac_kw",
+    ):
+        assert study[field] == inventory[field]
+    assert (
+        study["deviation_km"],
+        study["deviation_minutes"],
+        study["deviation_euros"],
+    ) == (10, 20, 5)
+    assert study["initial_soc"] == study["vot"] == 0.8
+    rows = study["results"]
+    keys = {r["id"] for r in read(DATA.parent / "holdout/trips.csv")}
+    assert len(rows) == len(keys) * len(CURVES)
+    assert {(r["id"], r["curve"]) for r in rows} == set(product(keys, CURVES))
+    totals = study["summary"]
+    assert totals["initial_statuses"] == Counter(r["status"] for r in rows)
+    assert totals["direct"] == sum(r.get("planned_stops") == 0 for r in rows) == 12
+    cases = [r for r in rows if "incident" in r]
+    assert totals["strict_alerts"] == len(cases) == 65
+    assert totals["continuations"] == {"ok": len(cases)}
+    paired = Counter()
+    checks = Counter()
+    for r in cases:
+        assert r["strict"] == "alert" and r["continuation"] == "ok"
+        assert r["planned_stops"] >= 1 and 0 <= r["original_plug_probability"] <= 1
+        event = r["incident"]
+        assert event["initial_stock"] == event["battery"]
+        assert 0 <= event["battery"] <= 0.8 * CURVES[r["curve"]].usable_kwh
+        assert event["elapsed_minutes"] >= 0 and event["completed_stops"] == 0
+        for key in ("dc", "mixed"):
+            choices = r[key]
+            assert len(choices) <= 3
+            checks[key] += len(choices)
+            for ev in choices:
+                assert ev["score"] >= choices[0]["score"] - 1e-8
+                assert ev["score"] == pytest.approx(
+                    ev["minutes"] * study["vot"] + ev["euros"]
+                )
+                assert ev["replacement"] != event["failed_site"]
+                assert ev["reach"] + 1e-12 >= study["confidence"]
+                assert 0 <= ev["plug_probability"] <= 1
+                assert 0 <= ev["conditional_stops"] <= ev["stops"]
+                assert 0 <= ev["ac_stops"] <= ev["stops"]
+                assert key == "mixed" or ev["ac_stops"] == 0
+                assert ev["total_minutes_from_original_departure"] == pytest.approx(
+                    ev["minutes"] + event["elapsed_minutes"]
+                )
+                for unit in ("km", "minutes", "euros"):
+                    extra = max(0, ev[unit] - event["remaining_" + unit])
+                    if unit == "km":
+                        extra = max(extra, ev["first_km"] - event["to_stop_km"])
+                    assert extra == pytest.approx(ev["added_" + unit])
+                    assert extra <= study["deviation_" + unit] + 1e-10
+        if r["dc"] and r["mixed"]:
+            paired["both"] += 1
+            delta = r["mixed"][0]["score"] - r["dc"][0]["score"]
+            paired[
+                "mixed_lower"
+                if delta < -0.01
+                else "mixed_higher"
+                if delta > 0.01
+                else "within_cent"
+            ] += 1
+        else:
+            paired[
+                "dc_only" if r["dc"] else "mixed_only" if r["mixed"] else "neither"
+            ] += 1
+    assert totals["checked_alternatives"] == checks == {"dc": 78, "mixed": 82}
+    for key in (
+        "both",
+        "dc_only",
+        "mixed_only",
+        "neither",
+        "mixed_lower",
+        "mixed_higher",
+        "within_cent",
+    ):
+        assert totals[key] == paired[key]
