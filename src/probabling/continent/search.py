@@ -6,6 +6,7 @@ tries partial charging at the minimum reachable SOC and several upper levels.
 """
 
 import math
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -141,6 +142,7 @@ class Corridor:
             self.branches.append(branch)
         self.branches.sort(key=lambda b: (b.leave, b.enter))
         self.branches.append(Branch(None, len(path), len(path)))
+        self.predecessors = self._windows()
         self.inbound = {}
         self.outbound = {}
         roads = [
@@ -157,6 +159,35 @@ class Corridor:
         self.potential = [None] + [
             _minutes(self.req.charging(b.station)) for b in self.branches[1:-1]
         ]
+
+    def _windows(self):
+        """Bound each incoming leg by its unavoidable corridor energy.
+
+        Branches are sorted by re-entry position. For a fixed next exit,
+        moving the re-entry forward can only decrease the corridor energy.
+        Discard a predecessor only if even a full pack fails at every speed,
+        ignoring both access paths and any deviation reserve.
+        """
+        leaves = [b.leave for b in self.branches]
+        factor = self.driving.factor
+        threshold = -(self.req.capacity + 1e-10)
+        costs = [self.prefix[mode][:, ENERGY] for mode in MODES]
+        starts = [c[leaves].tolist() for c in costs]
+        windows = []
+        for j, b in enumerate(self.branches):
+            stop = bisect_right(leaves, b.enter, hi=1 if b.first_only else j)
+            first = stop
+            for cost, start in zip(costs, starts, strict=True):
+                end = float(cost[b.enter])
+                # Match the order of subtraction and scaling in leg_cost
+                # and required, including the tolerance for an exact fit.
+                first = bisect_left(
+                    start, threshold, hi=first, key=lambda x, e=end: (x - e) * factor
+                )
+                if first == 0:
+                    break
+            windows.append(range(first, stop))
+        return windows
 
     def leg_cost(self, i, j, mode):
         a, b = self.branches[i], self.branches[j]
@@ -231,14 +262,12 @@ class Corridor:
         for j in range(1, n):
             candidates = {}
             b = self.branches[j]
-            for i in range(j):
+            for i in self.predecessors[j]:
                 if self.driving.diversion and not i and j == n - 1:
                     continue
                 if not states[i]:
                     continue
                 a = self.branches[i]
-                if a.leave > b.enter or (i and b.first_only):
-                    continue
                 if i and a.station == b.station:
                     continue
                 for mode in modes:

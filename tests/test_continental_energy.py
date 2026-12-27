@@ -1175,3 +1175,84 @@ def test_deadline_check_in_cli_and_portable_report(
     assert payload["diagnostics"]["deadline_validation"]["passed"] == 3
     assert payload["alternatives"][0]["deadline_check"]["lower"] >= req.confidence
     assert "On-time lower bound" in content and "Deadline unconfirmed" in content
+
+
+def test_energy_windows_keep_exact_fits_and_discard_distant_sites():
+    from probabling.continent.driving import ENERGY
+
+    base = Trip()
+    data = corridor(base, [10] * 30, {})
+    exact = min(data.prefix[mode][4, ENERGY] for mode in MODES) * data.driving.factor
+    req = Trip(capacity=exact, battery=exact)
+    stations = {i: station(i) for i in range(1, 30)}
+    run = corridor(req, [10] * 30, stations)
+    assert 0 in run.predecessors[4] and 0 not in run.predecessors[5]
+    for j in range(1, 31):
+        assert list(run.predecessors[j]) == list(range(max(0, j - 4), j))
+    assert run.solve()
+
+
+@pytest.mark.parametrize("limit", [None, 15])
+def test_energy_windows_agree_with_unpruned_search_on_graded_corridors(limit):
+    from probabling.continent.driving import ENERGY
+
+    rng = np.random.default_rng(625)
+    net = Line(rng.uniform(6, 12, size=48))
+    net.arcs["grade"] = rng.integers(-80, 81, len(net.arcs))
+    net.arcs["speed"] = rng.integers(30, 141, len(net.arcs))
+    sites = {
+        i: replace(
+            station(i, float(rng.choice([50, 150, 300]))),
+            meters=float(rng.uniform(5, 250)),
+        )
+        for i in range(1, 48)
+    }
+    req = Trip(
+        capacity=24, battery=19, max_stops=limit, deviation_km=4, deviation_minutes=16
+    )
+    run = Corridor(net, 0, np.arange(48, dtype=np.uint32), Driving(req), sites)
+    windows = run.predecessors
+    assert sum(map(len, windows)) < 0.6 * sum(range(len(run.branches)))
+    for j, b in enumerate(run.branches):
+        for i in range(j):
+            if i not in windows[j]:
+                assert all(
+                    run.leg_cost(i, j, mode)[ENERGY] * run.driving.factor > req.capacity
+                    for mode in MODES
+                )
+
+    def signatures():
+        return {
+            policy: [
+                [(leg.station, leg.target, leg.mode, leg.arcs.tolist()) for leg in legs]
+                for legs in run.solve(policy)
+            ]
+            for policy in ("full", "fixed80", "normal", "eco", "mixed")
+        }
+
+    bounded = signatures()
+    assert bounded["mixed"]
+    run.predecessors = [range(i) for i in range(len(run.branches))]
+    assert bounded == signatures()
+
+
+def test_energy_windows_use_reentry_for_overlapping_and_incident_branches():
+    from probabling.continent.search import Branch
+
+    c = corridor(Trip(), [1] * 10, {})
+    c.branches = [
+        Branch(None, 0, 0),
+        Branch(station(1), 2, 3),
+        Branch(station(2), 0, 3, first_only=True),
+        Branch(station(3), 1, 4),
+        Branch(station(4), 3, 5),
+        Branch(None, 10, 10),
+    ]
+    assert [list(options) for options in c._windows()] == [
+        [],
+        [0],
+        [0],
+        [0],
+        [0, 1, 2],
+        [0, 1, 2, 3, 4],
+    ]

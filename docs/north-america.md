@@ -373,6 +373,13 @@ uv run --locked --group continent probabling-na \
    per station, including low-stop and high-inventory options. Filter
    every complete proposal by the requested ceiling. There is no preset
    maximum number of stops.
+   To skip impossible station pairs, sort branches by where they rejoin
+   the road. Cumulative energy along the corridor increases at every
+   modeled speed. For each exit, binary search for the earliest re-entry
+   that a full pack could cover at any speed. Excluding access roads and
+   deviation allowance from this check gives a lower bound. The full
+   check on the remaining pairs includes both, along with actual starting
+   charge and the selected speed.
    If the fastest road needs charging and takes up to an hour, also
    [connect sites directly](../src/probabling/continent/connections.py)
    from the origin and to the destination. Use one forward and one
