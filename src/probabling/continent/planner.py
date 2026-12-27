@@ -11,6 +11,7 @@ from .connections import one_stop, reconnect
 from .driving import MODES, Driving, Trip
 from .feasibility import find_witness, witness_plans
 from .graph import ASSUMED, TOLL
+from .links import StationLinks
 from .pace import refine_speeds
 from .refine import adjacent_targets, refine_targets
 from .search import Corridor, Leg
@@ -340,6 +341,7 @@ class Planner:
             return ev["status"] == "ok"
 
         counts = []
+        fastest_corridor = None
         if req.max_stops != 0 and sites and needs_charge:
             nearby = ()
             for budget in (12.0, 35.0):
@@ -354,6 +356,8 @@ class Planner:
                     policies = ["mixed", "eco"]
                     if fastest:
                         nearby = corridor.nearby
+                        if req.station_links and diversion is None:
+                            fastest_corridor = corridor
                         policies.extend(("normal", "fixed80", "full"))
                     for policy in policies:
                         plans = corridor.solve(policy)
@@ -464,6 +468,33 @@ class Planner:
                 "seeds": len(seeds) + len(visits),
                 "extra_evaluations": len(cache) - previous,
                 "original_score": best_before,
+            }
+        if req.station_links:
+            previous = len(cache)
+            best_before = min(
+                (ev["score"] for ev in cache.values() if admissible(ev)), default=None
+            )
+            links = StationLinks(fastest_corridor) if fastest_corridor else None
+            if links:
+                # Preserve the earlier winners, even when trying extra stop
+                # sequences changes which ones look best before refinement.
+                extra = [evaluate(legs) for legs in links.solve()]
+                for ev in extra.copy():
+                    if ev["stops"] >= 2:
+                        extra.append(evaluate(refine_targets(ev, driving)))
+                if req.adaptive_speed:
+                    seeds, _ = _refinement_candidates(extra, req)
+                    for ev in seeds:
+                        for legs in refine_speeds(n, driving, ev):
+                            proposal = evaluate(legs)
+                            if proposal["stops"] >= 2:
+                                evaluate(refine_targets(proposal, driving))
+            outcome.diagnostics["station_links"] = {
+                "original_score": best_before,
+                "sites": len(links.branches) - 2 if links else 0,
+                "road_searches": links.searches if links else 0,
+                "direct_legs": len(links.paths) if links else 0,
+                "extra_evaluations": len(cache) - previous,
             }
         if req.deadline_validation is not None and any(map(admissible, cache.values())):
             outcome.diagnostics["deadline_validation"] = sim.validate_deadlines(

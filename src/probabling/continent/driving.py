@@ -24,6 +24,7 @@ class Trip(Request):
     use_terrain: bool = True
     eco_kmh: float | None = None
     adaptive_speed: bool = False
+    station_links: bool = False
     charger_kw: float = 350
     ac_kw: float | None = None
     ac_plug: str | None = None

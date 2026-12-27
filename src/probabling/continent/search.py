@@ -54,6 +54,7 @@ class Branch:
     inbound: tuple[int, ...] = ()
     outbound: tuple[int, ...] = ()
     first_only: bool = False
+    access_minutes: float = 0.0
 
 
 @dataclass(slots=True)
@@ -107,12 +108,12 @@ def _branches(network, vertices, sites, driving, budget):
             j = i
             out = path.arcs.tolist()
             minutes += path.weight
-        rank = (
-            minutes
-            + 2 * s.meters / 250
-            + 60 * min(30, driving.req.capacity / 2) / driving.req.power_limit(s)
-        )
-        selected.append((rank, Branch(s, i, j, tuple(into), tuple(out))))
+        access = minutes + 2 * s.meters / 250
+        rank = access + 60 * min(
+            30, driving.req.capacity / 2
+        ) / driving.req.power_limit(s)
+        branch = Branch(s, i, j, tuple(into), tuple(out), access_minutes=access)
+        selected.append((rank, branch))
     return selected
 
 
@@ -123,6 +124,9 @@ class OrderedStops:
     predecessors and the charging-time tables. Only the road geometry and
     its additive summary depend on how the sites are connected.
     """
+
+    # Optional extra finalists ending at different charging sites.
+    distinct_endings = 0
 
     def leg_cost(self, i, j, mode):
         raise NotImplementedError
@@ -277,6 +281,8 @@ class OrderedStops:
                                 int(remaining * 20 / cap),
                                 stops if limit is not None else 0,
                             )
+                            if self.distinct_endings and j == n - 1:
+                                key = i
                             if key not in candidates or candidates[key].score > score:
                                 candidates[key] = Label(
                                     remaining,
@@ -291,6 +297,9 @@ class OrderedStops:
                                     target,
                                     mode,
                                 )
+            if self.distinct_endings and j == n - 1:
+                winners = sorted(candidates.values(), key=lambda x: x.score)
+                return [self._plan(label) for label in winners[: self.distinct_endings]]
             # Retain nondominated labels, including an option with the fewest
             # stops when a user cap binds. Dominance is approximate (SOC bins,
             # static driving weights and limited lookahead).
@@ -336,6 +345,8 @@ class Corridor(OrderedStops):
         # A site eliminated by the power/access ranking can still be a
         # good low-detour visit if plugging in is rarely necessary.
         self.nearby = tuple(b.station.node for _, b in options)
+        self.options = options if self.req.station_links else ()
+        self.budget = budget
         self.available = len(options)
         self.branches = [Branch(None, 0, 0)]
         spacing = min(12, max(0.5, self.req.capacity / 5))
