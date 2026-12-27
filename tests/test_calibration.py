@@ -102,3 +102,37 @@ def test_batch_and_single_local_distributions_match_piecewise_interpolation():
         np.testing.assert_array_equal(adjusted[i, h], cdf)
     with pytest.raises(ValueError):
         calibrated_cdf(prior, 1)
+
+
+def test_cross_validation_keeps_way_copies_together_and_weights_distances(monkeypatch):
+    import runpy
+
+    from probabling.continent.graph import ARC, ASSUMED
+
+    monkeypatch.syspath_prepend("scripts/continent")
+    mod = runpy.run_path("scripts/continent/check_limits.py")
+    roads = np.zeros(5, dtype=ARC)
+    roads["head"] = [0, 0, 1, 1, 1]
+    roads["way"] = [7, 7, 7, 1, 3]
+    roads["speed"] = [30, 30, 50, 80, 111]
+    roads["dm"] = [10, 10, 80, 100, 900]
+    roads["flags"][-1] = ASSUMED
+    coords = np.array([[0, 0], [1, 0]], dtype=np.int32) * 10_000_000
+    cells = [90 * 361 + 180, 91 * 361 + 180]
+    with pytest.raises(ValueError, match="missing road cells"):
+        mod["histogram"](roads, coords, cells[:1])
+    totals, counts, lengths = mod["histogram"](roads, coords, cells)
+    assert totals.tolist() == [2, 3]
+    assert counts.sum(axis=(1, 2)).tolist() == [0, 1, 3, 0, 0]
+    full, folds = mod["evaluate"](counts, lengths)
+    held = mod["summary"](folds[2])
+    assert held["known_arcs"] == 3 and held["known_dm"] == 100
+    # Defaults for motorways are 100, so errors = 70, 70, 50 km/h.
+    assert held["default"]["arc"]["mae_kmh"] == pytest.approx(190 / 3)
+    assert held["default"]["distance"]["mae_kmh"] == pytest.approx(54)
+    assert held["default"]["distance"]["p10_loss_kmh"] == pytest.approx(48.6)
+    assert held["median"]["arc"]["mae_kmh"] == pytest.approx(130 / 3)
+    # No training data exists outside the second cell for its test row.
+    assert held["no_local"]["arc"]["mae_kmh"] == pytest.approx(50)
+    assert mod["summary"](folds[0])["median"]["arc"]["mae_kmh"] is None
+    np.testing.assert_array_equal(full.sum(axis=0), sum(folds))
