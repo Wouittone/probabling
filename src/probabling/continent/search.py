@@ -148,21 +148,25 @@ class OrderedStops:
             last, j = last.previous, i
         return tuple(reversed(legs))
 
-    def solve(self, policy="mixed"):
+    def solve(self, policy="mixed", *, predecessors=None):
         """Return candidate legs, or an empty list when no label can finish."""
         limit = self.req.max_stops
-        plans = self._solve(policy, limit)
+        if predecessors is None:
+            predecessors = self.predecessors
+        plans = self._solve(policy, limit, predecessors)
         if limit:
             # Stratifying the beam by visit count protects short sequences.
             # It can also evict good labels from the ordinary SOC-only beam,
             # even if the corresponding finished route fits the user's cap.
             # Retain both sets and let the simulator deduplicate and rank.
             plans.extend(
-                legs for legs in self._solve(policy, None) if len(legs) - 1 <= limit
+                legs
+                for legs in self._solve(policy, None, predecessors)
+                if len(legs) - 1 <= limit
             )
         return plans
 
-    def _solve(self, policy, limit):
+    def _solve(self, policy, limit, predecessors):
         req = self.req
         # The full-recharge reference follows the same road path at normal
         # speed, optimizing mean time over its station branches.
@@ -241,7 +245,7 @@ class OrderedStops:
         for j in range(1, n):
             candidates = {}
             b = self.branches[j]
-            for i in self.predecessors[j]:
+            for i in predecessors[j]:
                 if self.driving.diversion and not i and j == n - 1:
                     continue
                 if not states[i]:

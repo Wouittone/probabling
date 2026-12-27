@@ -635,17 +635,29 @@ multi-stop plan and never changes the user's outage tolerances.
 Order qualifying stations by (T + a − b) / 2, clipped to [0, T]. This
 splits the detour evenly between the two directions. Interpolate the eco
 energy along the fastest road at this position, group sites by projected
-energy and keep the two rankings used by `--station-links`. The same
-1.5× energy window limits which pairs are considered. For a batch of
+energy and keep the two rankings used by `--station-links`. Add the two
+sites per interval with the lowest detour plus plug time for a reference
+session. Start at 10% and add half the usable pack or 30 kWh, whichever
+is smaller. Integrating the curve under the actual power limits avoids
+giving a 350 kW charger a speed advantage over a 50 kW charger for a
+Leaf that accepts at most 46 kW. Keeping a second location can shorten
+the following leg and avoid slow charging near full.
+
+The same 1.5× energy window limits which pairs are considered. For a batch of
 later sites, search directed paths up to the largest projected time
 difference plus M. Score the actual roads and recompute battery demand
 including the driveways. Optional speed and charge refinements also
-apply to these new sequences. Projection and pruning are heuristics.
+apply to these new sequences. Reuse the road searches to run the original
+selection separately with its original time windows. Retain the finalists
+from both rounds, since the bounded label search can prune a good plan
+as it encounters more sites. Projection and pruning are heuristics.
 The best multi-stop route can still be missed.
 
 `diagnostics.via` reports eligible and retained sites, road searches,
 feasible direct legs, additional simulations and the best score before
-this pass. The [96-request comparison](../benchmarks/north-america/via/README.md)
+this pass. When the curve ranking adds sites, `initial_sites` and
+`initial_score` give the earlier site count and best score before adding
+the extra locations. The [96-request comparison](../benchmarks/north-america/via/README.md)
 reports the added search cost, changes in charging visits and cases where
 a reference algorithm found a better plan.
 

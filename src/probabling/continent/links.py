@@ -47,8 +47,8 @@ def via_options(corridor, sites, times, energy):
     return options
 
 
-def select(driver, options):
-    """Keep both a low-access site and a fast-charging site per energy interval."""
+def select(driver, options, *, compare_curves=False):
+    """Keep the original rankings and optionally add two curve-based choices."""
     req = driver.req
     interval = 0.1 * req.capacity / driver.factor
     groups = {}
@@ -58,11 +58,27 @@ def select(driver, options):
         rank = station_rank(req, b.station, b.access_minutes)
         groups.setdefault(group, []).append((rank, b.access_minutes, option))
     selected = {}
+    original = set()
+    durations = {}
+
+    def plug_and_access(candidate):
+        _, access, position = candidate
+        curve = req.charging(position.branch.station)
+        if curve not in durations:
+            low = 0.1 * req.capacity
+            high = low + min(0.5 * req.capacity, 30)
+            durations[curve] = float(curve.minutes(low, high, req.capacity))
+        return access + durations[curve]
+
     for candidates in groups.values():
         for k in (0, 1):
             option = min(candidates, key=lambda x, k=k: x[k])[2]
             selected[option.branch.station.node] = option
-    return sorted(
+            original.add(option.branch.station.node)
+        if compare_curves and len(candidates) > 1:
+            for _, _, option in sorted(candidates, key=plug_and_access)[:2]:
+                selected[option.branch.station.node] = option
+    ordered = sorted(
         selected.values(),
         key=lambda x: (
             x.minutes,
@@ -71,6 +87,7 @@ def select(driver, options):
             x.branch.station.node,
         ),
     )
+    return ordered, original
 
 
 class StationLinks(OrderedStops):
@@ -102,9 +119,11 @@ class StationLinks(OrderedStops):
             options = via_options(corridor, via_sites, times, demand)
             allowance = req.via_minutes + 1e-8
         self.eligible = len(options)
+        chosen, original = select(driver, options, compare_curves=via_sites is not None)
+        self.original_sites = len(original)
         positions = [
             Position(corridor.branches[0], 0, 0),
-            *select(driver, options),
+            *chosen,
             Position(corridor.branches[-1], times[-1], demand[-1]),
         ]
         self.branches = [p.branch for p in positions]
@@ -112,6 +131,9 @@ class StationLinks(OrderedStops):
             _minutes(req.charging(b.station)) for b in self.branches[1:-1]
         ]
         self.predecessors = [[] for _ in self.branches]
+        self.original_predecessors = (
+            [[] for _ in self.branches] if len(chosen) > len(original) else None
+        )
         self.paths = {}
         self.totals = {}
         self.searches = 0
@@ -134,6 +156,7 @@ class StationLinks(OrderedStops):
         # sweep to all potential last stops keeps every target in the shortcut
         # graph. Check the original per-source time windows after that sweep.
         final = len(nodes) - 1
+        primary = {0, final} | {i for i in range(1, final) if nodes[i] in original}
         last = [
             i
             for i in range(1, final)
@@ -153,6 +176,16 @@ class StationLinks(OrderedStops):
             horizon = energy[i] + 1.5 * supply / driver.factor
             end = int(np.searchsorted(energy, horizon + 1e-10, side="right"))
             targets = range(i + 1, min(final, end))
+            # Share the expanded sweeps. The original search had a smaller
+            # time window if the last station in this batch was added later.
+            previous_limit = None
+            if (
+                self.original_predecessors is not None
+                and targets
+                and targets[-1] not in primary
+            ):
+                previous_end = next((j for j in reversed(targets) if j in primary), i)
+                previous_limit = minutes[previous_end] - minutes[i] + allowance
             reached, roads = [], []
             if targets and (not i or req.max_stops != 1):
                 limit = float(minutes[targets[-1]] - minutes[i] + allowance)
@@ -174,6 +207,18 @@ class StationLinks(OrderedStops):
                 if values[:, ENERGY].min() * driver.factor > supply + 1e-10:
                     continue
                 self.predecessors[j].append(i)
+                if (
+                    self.original_predecessors is not None
+                    and i in primary
+                    and j in primary
+                    and (
+                        j == final
+                        or previous_limit is None
+                        or cost(driver.time, network.arcs[ids]).sum()
+                        <= previous_limit + 1e-10
+                    )
+                ):
+                    self.original_predecessors[j].append(i)
                 self.paths[i, j] = ids
                 for mode, value in zip(MODES, values, strict=True):
                     self.totals[i, j, mode] = value

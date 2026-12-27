@@ -623,32 +623,43 @@ class Planner:
                 "original_score": best_before,
             }
 
+        def score_links(plans, through):
+            extra = [evaluate(legs) for legs in plans]
+            for ev in extra.copy():
+                if ev["stops"] >= 2:
+                    extra.append(evaluate(refine_targets(ev, driving)))
+            if req.adaptive_speed:
+                seeds, _ = _refinement_candidates(extra, req)
+                for ev in seeds:
+                    for legs in refine_speeds(n, driving, ev):
+                        proposal = evaluate(legs)
+                        extra.append(proposal)
+                        if proposal["stops"] >= 2:
+                            extra.append(evaluate(refine_targets(proposal, driving)))
+            if through and req.charge_step is not None:
+                seeds, _ = _refinement_candidates(extra, req)
+                for ev in seeds:
+                    evaluate(joint_targets(n, driving, ev.legs))
+
         def link_stations(links, *, through=False):
             previous = len(cache)
             best_before = _best_score(cache)
+            comparison = {}
             if links:
-                # Preserve the earlier winners, even when trying extra stop
-                # sequences changes which ones look best before refinement.
-                extra = [evaluate(legs) for legs in links.solve()]
-                for ev in extra.copy():
-                    if ev["stops"] >= 2:
-                        extra.append(evaluate(refine_targets(ev, driving)))
-                if req.adaptive_speed:
-                    seeds, _ = _refinement_candidates(extra, req)
-                    for ev in seeds:
-                        for legs in refine_speeds(n, driving, ev):
-                            proposal = evaluate(legs)
-                            extra.append(proposal)
-                            if proposal["stops"] >= 2:
-                                extra.append(
-                                    evaluate(refine_targets(proposal, driving))
-                                )
-                if through and req.charge_step is not None:
-                    seeds, _ = _refinement_candidates(extra, req)
-                    for ev in seeds:
-                        evaluate(joint_targets(n, driving, ev.legs))
+                # A wider graph can evict a promising label. Refine the
+                # original station set independently on the shared roads.
+                if through and links.original_predecessors is not None:
+                    score_links(
+                        links.solve(predecessors=links.original_predecessors), through
+                    )
+                    comparison = {
+                        "initial_sites": links.original_sites,
+                        "initial_score": _best_score(cache),
+                    }
+                score_links(links.solve(), through)
             return {
                 "original_score": best_before,
+                **comparison,
                 "sites": len(links.branches) - 2 if links else 0,
                 "road_searches": links.searches + (2 if through else 0) if links else 0,
                 "direct_legs": len(links.paths) if links else 0,
