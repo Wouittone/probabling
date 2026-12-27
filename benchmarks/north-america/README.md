@@ -217,6 +217,15 @@ and network scans. It resumed from 5,268 completed individual road and
 EV measurements after an interruption. Neither figure estimates
 uncontended acceleration from the index.
 
+For the Leaf from San Francisco to New York, the indexed energy search
+reported [no solution with 41 visits](shortcuts/ceiling41/long.csv) and
+[a 42-visit minimum](shortcuts/ceiling42/long.csv). The accepted trip
+matched the [full search](leaf-cases.json) to six decimals in distance,
+time, money, p95 and score. With the ceiling of 42 the range check
+settled 1,635,386 states, down from 72,427,973. This minimum applies
+to the mapped DC sites and model defaults. A stop ceiling of 42 forces
+a costly 6,754 km detour. The uncapped optimizer prefers 75 visits.
+
 To recheck the published paths and scores with the activated environment
 and both indexes built, run
 
@@ -227,6 +236,12 @@ out=artifacts/shortcuts
 python scripts/continent/benchmark.py grid --shortcuts "$index" \
     --landmarks "$landmarks" --resume --output "$out/reduced"
 python scripts/continent/shortcut_trials.py --runs "$out" --panels grid
+for cap in 41 42
+do
+    python scripts/continent/benchmark.py long --ids sf-new-york --curves leaf \
+        --max-stops "$cap" --shortcuts "$index" --landmarks "$landmarks" \
+        --skip-road-check --resume --output "$out/ceiling$cap"
+done
 ```
 
 ### Independent checks and limitations

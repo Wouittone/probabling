@@ -579,3 +579,40 @@ def test_indexed_grid_preserves_ev_choices_including_the_repeat_simulation(monke
             }:
                 assert a[field] == b[field]
     assert changed == {"56/-121", "64/-166"}
+
+
+@pytest.mark.parametrize("cap", [41, 42])
+def test_indexed_coast_to_coast_stop_limit_matches_full_search(cap):
+    prefix = DATA / f"shortcuts/ceiling{cap}/long"
+    meta = load(prefix.with_suffix(".json"))
+    leaf = load(DATA / "leaf-cases.json")
+    control = leaf["examples"][f"leaf-coast-{cap}"]
+    assert meta["stop_limit"] == cap
+    assert meta["graph"] == leaf["graph"]
+    assert meta["landmark_nodes"] == leaf["landmarks"]
+    assert meta["curves"] == ["leaf"] and meta["initial_soc"] == 0.8
+    assert meta["stations_sha256"] == leaf["stations_sha256"]
+    assert meta["shortcuts"]["planner_queries"] > 0
+    rows = read(prefix.with_suffix(".csv"))
+    check_summary(meta, rows)
+    (row,) = rows
+    assert row["id"] == "sf-new-york" and row["curve"] == "leaf"
+    assert row["status"] == control["status"]
+    assert row["range_status"] == control["range_search"]["status"]
+    assert int(row["range_settled"]) < control["range_search"]["settled"]
+    if cap == 41:
+        assert row["status"] == "stop_limit"
+        assert not row["minimum_stops"] and not row.get("score")
+    else:
+        assert int(row["minimum_stops"]) == int(row["stops"]) == cap
+        for field in (
+            "km",
+            "minutes",
+            "drive",
+            "pause",
+            "euros",
+            "score",
+            "p95",
+            "reach",
+        ):
+            assert float(row[field]) == control[field]

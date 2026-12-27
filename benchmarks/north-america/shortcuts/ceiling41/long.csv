@@ -1,0 +1,2 @@
+id,region,curve,status,ms,frontier,evaluations,shortcut_queries,origin_snap_m,destination_snap_m,range_status,range_settled,minimum_stops,road_km,road_minutes,road_kwh,direct_status
+sf-new-york,US-CA,leaf,stop_limit,34392.24152,0,12,13,20.916139,78.856275,stop_limit,1146500,,4677.3343,2620.576051,1118.895796,range
