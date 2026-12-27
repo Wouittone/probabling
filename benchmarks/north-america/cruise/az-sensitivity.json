@@ -1,0 +1,313 @@
+{
+  "sd_1": {
+    "conditions": {
+      "temperature_c": 15.0,
+      "temperature_sd_c": 1.0,
+      "pack_warming_c": 0.0,
+      "pressure_kpa": 101.325,
+      "pressure_sd_kpa": 0.6,
+      "wind_east_mps": 0.0,
+      "wind_north_mps": 0.0,
+      "wind_sd_mps": 1.5,
+      "rolling_relative_sd": 0.07,
+      "power_relative_sd": 0.01
+    },
+    "speeds": {
+      "70": {
+        "minutes": 198.03477096893977,
+        "drive": 138.9722509455231,
+        "pause": 59.06252002341674,
+        "kwh": 41.27643234120252,
+        "reach": 0.999088298642839,
+        "score": 180.47270271401743,
+        "status": "ok",
+        "minutes_sd": 11.401991883158626,
+        "pause_sd": 5.225529178061267,
+        "stops": [
+          {
+            "id": "afdc-322314",
+            "target_kwh": 29.16,
+            "probability_of_charging": 1.0,
+            "power_50_kw": 34.387105884308234,
+            "power_50_kw_sd": 0.6438811465560502
+          },
+          {
+            "id": "afdc-228612",
+            "target_kwh": 23.04,
+            "probability_of_charging": 1.0,
+            "power_50_kw": 34.37907346534312,
+            "power_50_kw_sd": 0.6406204363065953
+          }
+        ]
+      },
+      "60": {
+        "minutes": 173.62637417601294,
+        "drive": 149.46316017109038,
+        "pause": 24.163214004922562,
+        "kwh": 35.40252541035827,
+        "reach": 0.9990712046139818,
+        "score": 156.16232491502006,
+        "status": "ok",
+        "minutes_sd": 10.909781826835642,
+        "pause_sd": 3.6954086748648156,
+        "stops": [
+          {
+            "id": "afdc-228612",
+            "target_kwh": 19.44,
+            "probability_of_charging": 1.0,
+            "power_50_kw": 34.37907346534312,
+            "power_50_kw_sd": 0.6406204363065953
+          }
+        ]
+      }
+    }
+  },
+  "sd_5": {
+    "conditions": {
+      "temperature_c": 15.0,
+      "temperature_sd_c": 1.0,
+      "pack_warming_c": 0.0,
+      "pressure_kpa": 101.325,
+      "pressure_sd_kpa": 0.6,
+      "wind_east_mps": 0.0,
+      "wind_north_mps": 0.0,
+      "wind_sd_mps": 1.5,
+      "rolling_relative_sd": 0.07,
+      "power_relative_sd": 0.05
+    },
+    "speeds": {
+      "70": {
+        "minutes": 198.15996859264914,
+        "drive": 138.97151873652572,
+        "pause": 59.188449856123576,
+        "kwh": 41.27643234120252,
+        "reach": 0.999088298642839,
+        "score": 180.57286081298486,
+        "status": "ok",
+        "minutes_sd": 11.544137220185192,
+        "pause_sd": 5.514932916167709,
+        "stops": [
+          {
+            "id": "afdc-322314",
+            "target_kwh": 29.16,
+            "probability_of_charging": 1.0,
+            "power_50_kw": 34.395734525321615,
+            "power_50_kw_sd": 1.8013848047273546
+          },
+          {
+            "id": "afdc-228612",
+            "target_kwh": 23.04,
+            "probability_of_charging": 1.0,
+            "power_50_kw": 34.36175242703763,
+            "power_50_kw_sd": 1.7925097094104905
+          }
+        ]
+      },
+      "60": {
+        "minutes": 173.67913538760962,
+        "drive": 149.46105182568417,
+        "pause": 24.218083561925454,
+        "kwh": 35.40252541035827,
+        "reach": 0.9990712046139818,
+        "score": 156.2045338842974,
+        "status": "ok",
+        "minutes_sd": 10.960562025023592,
+        "pause_sd": 3.8248786947192217,
+        "stops": [
+          {
+            "id": "afdc-228612",
+            "target_kwh": 19.44,
+            "probability_of_charging": 1.0,
+            "power_50_kw": 34.36175242703763,
+            "power_50_kw_sd": 1.7925097094104905
+          }
+        ]
+      }
+    }
+  },
+  "cold": {
+    "conditions": {
+      "temperature_c": -7,
+      "temperature_sd_c": 1.0,
+      "pack_warming_c": 0.0,
+      "pressure_kpa": 101.325,
+      "pressure_sd_kpa": 0.6,
+      "wind_east_mps": 0.0,
+      "wind_north_mps": 0.0,
+      "wind_sd_mps": 1.5,
+      "rolling_relative_sd": 0.07,
+      "power_relative_sd": 0.03
+    },
+    "speeds": {
+      "70": {
+        "minutes": 239.00641896957902,
+        "drive": 155.37997409648443,
+        "pause": 83.62644487309457,
+        "kwh": 44.18391248812466,
+        "reach": 0.9990186691734508,
+        "score": 214.93739423992943,
+        "status": "ok",
+        "minutes_sd": 14.209257456365968,
+        "pause_sd": 7.343081969597286,
+        "stops": [
+          {
+            "id": "afdc-461383",
+            "target_kwh": 27.36,
+            "probability_of_charging": 1.0,
+            "power_50_kw": 24.29866205074576,
+            "power_50_kw_sd": 0.8269144417409244
+          },
+          {
+            "id": "afdc-228612",
+            "target_kwh": 24.12,
+            "probability_of_charging": 1.0,
+            "power_50_kw": 24.294961299657746,
+            "power_50_kw_sd": 0.8197485801968382
+          }
+        ]
+      },
+      "60": {
+        "minutes": 191.49413259787903,
+        "drive": 153.4847943774973,
+        "pause": 38.009338220381835,
+        "kwh": 36.888930354384264,
+        "reach": 0.9990893108389626,
+        "score": 171.59904302900534,
+        "status": "ok",
+        "minutes_sd": 12.297805310623595,
+        "pause_sd": 6.283831147396567,
+        "stops": [
+          {
+            "id": "afdc-322314",
+            "target_kwh": 25.92,
+            "probability_of_charging": 0.10839890751780934,
+            "power_50_kw": 24.309787708164713,
+            "power_50_kw_sd": 0.8238835962781681
+          },
+          {
+            "id": "afdc-228612",
+            "target_kwh": 20.52,
+            "probability_of_charging": 1.0,
+            "power_50_kw": 24.294961299657746,
+            "power_50_kw_sd": 0.8197485801968382
+          }
+        ]
+      }
+    }
+  },
+  "warm": {
+    "conditions": {
+      "temperature_c": 23,
+      "temperature_sd_c": 1.0,
+      "pack_warming_c": 0.0,
+      "pressure_kpa": 101.325,
+      "pressure_sd_kpa": 0.6,
+      "wind_east_mps": 0.0,
+      "wind_north_mps": 0.0,
+      "wind_sd_mps": 1.5,
+      "rolling_relative_sd": 0.07,
+      "power_relative_sd": 0.03
+    },
+    "speeds": {
+      "70": {
+        "minutes": 187.9574684245497,
+        "drive": 139.27384479514942,
+        "pause": 48.68362362940023,
+        "kwh": 40.64474077988246,
+        "reach": 0.9990801251777349,
+        "score": 171.83359863503583,
+        "status": "ok",
+        "minutes_sd": 11.381079395682342,
+        "pause_sd": 4.795349832540333,
+        "stops": [
+          {
+            "id": "afdc-322314",
+            "target_kwh": 28.8,
+            "probability_of_charging": 1.0,
+            "power_50_kw": 38.764947638802255,
+            "power_50_kw_sd": 1.2156721072206083
+          },
+          {
+            "id": "afdc-228612",
+            "target_kwh": 22.32,
+            "probability_of_charging": 1.0,
+            "power_50_kw": 38.743611238451464,
+            "power_50_kw_sd": 1.2079927383967886
+          }
+        ]
+      },
+      "60": {
+        "minutes": 171.12250119451434,
+        "drive": 149.5112544878684,
+        "pause": 21.611246706646003,
+        "kwh": 34.91107507305708,
+        "reach": 0.9994615917412839,
+        "score": 154.00415283154646,
+        "status": "ok",
+        "minutes_sd": 10.83434260731496,
+        "pause_sd": 3.3958870449930423,
+        "stops": [
+          {
+            "id": "afdc-228612",
+            "target_kwh": 19.44,
+            "probability_of_charging": 1.0,
+            "power_50_kw": 38.743611238451464,
+            "power_50_kw_sd": 1.2079927383967886
+          }
+        ]
+      }
+    }
+  },
+  "legacy": {
+    "conditions": null,
+    "speeds": {
+      "70": {
+        "minutes": 182.61853242218086,
+        "drive": 139.4755317507842,
+        "pause": 43.14300067139668,
+        "kwh": 41.18563033400065,
+        "reach": 0.9992087962449235,
+        "score": 167.35541971415,
+        "status": "ok",
+        "minutes_sd": null,
+        "pause_sd": null,
+        "stops": [
+          {
+            "id": "afdc-322314",
+            "target_kwh": 28.08,
+            "probability_of_charging": 1.0,
+            "power_50_kw": null,
+            "power_50_kw_sd": null
+          },
+          {
+            "id": "afdc-228612",
+            "target_kwh": 21.6,
+            "probability_of_charging": 1.0,
+            "power_50_kw": null,
+            "power_50_kw_sd": null
+          }
+        ]
+      },
+      "60": {
+        "minutes": 170.07571932378477,
+        "drive": 149.5342609041161,
+        "pause": 20.54145841966865,
+        "kwh": 35.31225699343393,
+        "reach": 0.9993152408395715,
+        "score": 152.92046212889963,
+        "status": "ok",
+        "minutes_sd": null,
+        "pause_sd": null,
+        "stops": [
+          {
+            "id": "afdc-228612",
+            "target_kwh": 18.72,
+            "probability_of_charging": 1.0,
+            "power_50_kw": null,
+            "power_50_kw_sd": null
+          }
+        ]
+      }
+    }
+  }
+}
