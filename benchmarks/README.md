@@ -92,3 +92,38 @@ uv run --locked --group continent python scripts/continent/enumerate_plans.py --
 uv run --locked --group continent python scripts/continent/enumerate_plans.py \
     --dense --holdout --output benchmarks/holdout.json
 ```
+
+## Directed road search
+
+[landmarks.csv](north-america/landmarks.csv) compares three searches on
+the same in-memory graph. For every endpoint pair in the urban, named
+and long suites, run one rotating vehicle preset across six static
+weights. They cover time, energy, generalized cost, a tail-delay proxy,
+a heavy toll penalty and one artificial one-minute origin-arc penalty.
+Each row records the order of the three runs, a common path weight,
+settled vertices and elapsed milliseconds. Order rotates both by weight
+and trip. The script rechecks the arc sequence and cost and aborts on a
+difference from bidirectional Dijkstra. Road cost equality allows different
+paths of the same weight.
+
+All 366 comparisons passed. The index was forced on even for nearby
+points to measure its cost. These medians and totals are for road search
+alone, with concurrent workloads on the same VM.
+
+| Workload | Weights | Indexed median ms | Geographic A* median ms | Dijkstra median ms | Indexed total s | Geographic A* total s | Dijkstra total s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Urban | 120 | 8.79 | 3.65 | 3.19 | 1.93 | 0.63 | 0.57 |
+| Named | 210 | 24.62 | 24.02 | 27.10 | 12.78 | 37.48 | 32.76 |
+| Long | 36 | 634.79 | 2,955.81 | 2,740.46 | 224.41 | 711.07 | 571.27 |
+
+Indexed A* settled 82,560,378 vertices across the three suites, geographic
+A* settled 270,172,247 and Dijkstra settled 410,461,077. Table access has
+a cost. On the 120 urban comparisons, the index was faster than geographic
+A* only 21 times. On the 36 long-distance comparisons it was faster 34
+times. See the [index setup](../docs/north-america.md#optional-landmark-index).
+After building the tables, reproduce the measurements with
+
+```sh
+uv run --locked --group continent python scripts/continent/check_index.py \
+    --out artifacts/landmarks.csv
+```

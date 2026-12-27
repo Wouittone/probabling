@@ -70,3 +70,35 @@ def test_published_requests_and_outage_results():
         assert route["total_minutes_from_original_departure"] == pytest.approx(
             failed["elapsed_minutes"] + route["minutes"]
         )
+
+
+def test_published_road_comparisons_cover_all_weights():
+    import csv
+    from itertools import permutations
+    from pathlib import Path
+
+    root = Path("benchmarks")
+    with (root / "north-america/landmarks.csv").open() as file:
+        trials = list(csv.DictReader(file))
+    methods = ["geographic", "index", "dijkstra"]
+    metrics = {
+        "time",
+        "energy",
+        "generalized",
+        "reliable",
+        "avoid_tolls",
+        "local_delay",
+    }
+    for suite in ["urban", "trips", "long"]:
+        with (root / f"{suite}.csv").open() as file:
+            names = [row["id"] for row in csv.DictReader(file)]
+        for name in names:
+            rows = [r for r in trials if r["suite"] == suite and r["id"] == name]
+            assert len(rows) == len(metrics)
+            assert {r["metric"] for r in rows} == metrics
+            assert {r["order"] for r in rows} == {
+                "/".join(p) for p in permutations(methods)
+            }
+            assert all(float(r["weight"]) > 0 for r in rows)
+            for method in methods:
+                assert all(int(r[method + "_settled"]) > 0 for r in rows)
