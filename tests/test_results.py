@@ -1110,3 +1110,73 @@ def test_every_first_outage_respects_both_distances_and_all_three_limits():
         "within_cent",
     ):
         assert totals[key] == paired[key]
+
+
+def test_urban_station_path_reuse():
+    root = DATA / "options"
+    info = load(root / "inventory.json")
+    rows = read(root / "inventory.csv")
+    assert len(rows) == 320
+    assert info["initial_soc"] == 0.03 and info["ac_kw"] == 6.6
+    assert info["samples"] == 4096 and info["seed"] == 42
+    survey = load(DATA / "ac/charger-access.json")
+    for field in ("graph", "stations_sha256", "stations_ac_sha256"):
+        assert info[field] == survey[field]
+    for panel, filename in [("urban", "urban-ac"), ("holdout", "holdout-urban-ac")]:
+        result = info[panel]
+        trials = [r for r in rows if r["panel"] == panel]
+        assert result["requests"] == len(trials) == 160
+        assert Counter(r["status"] for r in trials) == result["statuses"]
+        for before, a, b in zip(
+            read(root / f"{filename}.csv"), trials[:80], trials[80:], strict=True
+        ):
+            assert (a["repeat"], b["repeat"]) == ("0", "1")
+            assert {a["first"], b["first"]} == {"shared", "separate"}
+            assert len(bytes.fromhex(a["sha256"])) == 32
+            for key in ("id", "curve", "status", "score", "alternatives", "sha256"):
+                assert a[key] == b[key]
+            for key in ("id", "curve", "status"):
+                assert a[key] == before[key]
+            if before["status"] == "ok":
+                assert 1 <= int(a["alternatives"]) <= 3
+                assert float(a["score"]) <= float(before["score"]) + 1e-6
+            else:
+                assert a["alternatives"] == "0" and not a["score"]
+        for method in ("separate", "shared"):
+            ms = [float(r[method + "_ms"]) for r in trials]
+            assert min(ms) > 0
+            assert (
+                np.percentile(ms, [50, 95, 100]).round(3).tolist()
+                == result[method]["ms_p50_p95_max"]
+            )
+            for field in ("sweeps", "returns"):
+                counts = [int(r[method + "_" + field]) for r in trials]
+                assert min(counts) >= 0
+                assert counts[:80] == counts[80:]
+                assert sum(counts) == result[method][field]
+        assert result["shared"]["sweeps"] < result["separate"]["sweeps"]
+        assert result["shared"]["returns"] <= result["separate"]["returns"]
+
+
+@pytest.mark.parametrize(
+    "first,second",
+    [
+        ("urban", "options/standard/urban"),
+        ("multileg/preserved/multileg", "multileg/shared/multileg"),
+    ],
+)
+def test_reruns_preserve_every_recommendation(first, second):
+    before, after = (load(DATA / f"{stem}.json") for stem in (first, second))
+    for k in ("graph", "stations_sha256", "stations_ac_sha256", "initial_soc", "ac_kw"):
+        assert before.get(k) == after.get(k)
+    for suffix in (".csv", "-roads.csv"):
+        prior, current = (read(DATA / (stem + suffix)) for stem in (first, second))
+        if suffix == ".csv":
+            check_summary(after, current)
+        for a, b in zip(prior, current, strict=True):
+            assert a.keys() == b.keys()
+            for field in a:
+                if field == "shortcut_queries":
+                    assert int(a[field]) >= int(b[field])
+                elif field != "ms" and not field.endswith("_ms"):
+                    assert a[field] == b[field]

@@ -1,0 +1,68 @@
+{
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "stations_sha256": "78b291da43197b7d853de54d0147414ed614f29b459dbc21f8567d6c21cb13d6",
+  "stations_ac_sha256": "7a5f190996aada100ccf56348ae62c7a235007028f065a68d952f310666f554b",
+  "initial_soc": 0.03,
+  "ac_kw": 6.6,
+  "samples": 4096,
+  "seed": 42,
+  "urban": {
+    "requests": 160,
+    "statuses": {
+      "ok": 140,
+      "range_unreachable": 20
+    },
+    "separate": {
+      "ms_p50_p95_max": [
+        358.374,
+        905.658,
+        1740.02
+      ],
+      "sweeps": 1772,
+      "returns": 11562
+    },
+    "shared": {
+      "ms_p50_p95_max": [
+        312.087,
+        668.573,
+        1040.194
+      ],
+      "sweeps": 990,
+      "returns": 10674
+    }
+  },
+  "holdout": {
+    "requests": 160,
+    "statuses": {
+      "ok": 156,
+      "range_unreachable": 4
+    },
+    "separate": {
+      "ms_p50_p95_max": [
+        542.526,
+        1628.645,
+        2542.13
+      ],
+      "sweeps": 2488,
+      "returns": 12822
+    },
+    "shared": {
+      "ms_p50_p95_max": [
+        428.044,
+        1257.202,
+        1963.036
+      ],
+      "sweeps": 1298,
+      "returns": 11526
+    }
+  }
+}

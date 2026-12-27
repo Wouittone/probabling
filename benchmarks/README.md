@@ -344,6 +344,44 @@ uv run --locked --group continent python scripts/continent/benchmark.py urban \
     --holdout --soc 0.03 --ac-kw 6.6 --output artifacts/options/holdout-urban-ac
 ```
 
+### Sharing the DC and Level 2 searches
+
+The [paired timing run](north-america/options/inventory.json) at
+`dba99ec` keeps both inventories' proposals in both methods. Only reuse
+of station paths changes. On a loaded graph, run each of the 160 depleted
+urban requests twice per method, alternating the first method and
+reversing the order on repetition. No other routing or browser workload
+ran during timing. Each panel includes 160 measurements per method.
+
+| Urban panel | Separate p95 | Shared p95 | Separate directed sweeps | Shared directed sweeps |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 906 ms | 669 ms | 1,772 | 990 |
+| Held out | 1,629 ms | 1,257 ms | 2,488 | 1,298 |
+
+Every alternative, including the road path, had the same JSON hash for
+both methods and repetitions. The [observations](north-america/options/inventory.csv)
+include failed requests and count bounded return paths separately.
+Scores and outcomes matched the earlier urban AC results. In the
+[standard 80% charge rerun](north-america/options/standard/urban.json)
+immediately afterwards, p95 was 216 ms and all 80 outcomes and 20 road
+comparisons matched the earlier run except for timing. These measurements
+exclude geometry serialization, HTML, and the startup cost of loading
+the graph and station indexes. The original and repeated tests used
+the same virtual machine under different loads.
+
+On the 80 intercity requests from the
+[mixed multileg experiment](north-america/multileg/README.md#keeping-dc-candidates-when-adding-ac),
+[sharing](north-america/multileg/shared/multileg.json) reduced indexed queries from 4,338 to 4,128. All other fields
+except timings matched. Under concurrent workloads, p95 rose from 38.79
+to 39.38 seconds. The urban timings do not generalize to long trips.
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+uv run --locked --group continent python scripts/continent/inventory_trials.py
+uv run --locked --group continent python scripts/continent/benchmark.py urban \
+    --output artifacts/final-urban
+```
+
 ### Long trips in the 36 kWh Leaf
 
 [Ten extended cases](north-america/leaf-cases.json) test the effect of
