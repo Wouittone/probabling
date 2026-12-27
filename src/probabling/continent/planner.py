@@ -12,7 +12,7 @@ from .driving import MODES, Driving, Trip
 from .feasibility import find_witness, witness_plans
 from .graph import ASSUMED, TOLL
 from .links import StationLinks
-from .pace import refine_speeds
+from .pace import refine_speeds, speed_effect
 from .refine import adjacent_targets, refine_targets
 from .search import Corridor, Leg
 from .simulate import Evaluation, Simulation
@@ -195,6 +195,7 @@ class Outcome:
                             "arc_ids": leg.arcs.tolist(),
                             "osm_ways": edges["way"].tolist(),
                             "modeled_kmh": speed.round(2).tolist(),
+                            "speed_effect": speed_effect(leg, driving, edges, speed),
                             "posted_kmh": [
                                 int(v) if ok else None
                                 for v, ok in zip(edges["speed"], known, strict=True)

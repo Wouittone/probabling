@@ -76,6 +76,12 @@ def test_adaptation_meets_a_deadline_that_no_uniform_speed_can_meet(planner):
     assert best["deadline_check"]["lower"] >= request.confidence
     assert mixed.diagnostics["adaptive_speed"]["original_score"] is None
     assert mixed.diagnostics["adaptive_speed"]["extra_evaluations"] == 1
+    summary = mixed.as_dict(network)["alternatives"][0]["legs"][0]["speed_effect"]
+    assert summary["road_km"] == summary["reduced_km"] == 100
+    assert summary["reduced_on_assumed_km"] == 0
+    assert summary["extra_base_minutes"] == pytest.approx(best["drive"] - 50)
+    normal = 100 * d.energy["normal"][0, 120, 0, 0]
+    assert summary["saved_kwh"] == pytest.approx(normal - best["kwh"])
     # Five km held for diversion uses the same energy that would buy speed.
     reserved = replace(
         request, adaptive_speed=True, deviation_minutes=10, deviation_km=5
@@ -123,6 +129,12 @@ def test_adaptation_preserves_the_original_scores_and_rechecks_charging(
             assert leg["deviation_kwh_at_q"] > 0
             assert np.all(np.array(leg["modeled_kmh"]) <= leg["posted_kmh"])
             assert leg["target_kwh"] <= request.capacity
+            effect = leg["speed_effect"]
+            assert 0 <= effect["reduced_km"] <= effect["road_km"] <= leg["km"] + 1e-8
+            assert effect["extra_base_minutes"] >= 0
+            assert effect["road_km"] == pytest.approx(
+                network.arcs[leg["arc_ids"]]["dm"].sum() / 10000
+            )
 
 
 def test_adaptation_handles_stopped_origin_and_station_at_origin(planner):
@@ -136,6 +148,30 @@ def test_adaptation_handles_stopped_origin_and_station_at_origin(planner):
     trip = route.solve(0, 2, req)
     assert trip.alternatives[0]["stops"] == 1
     assert trip.alternatives[0]["legs"][0]["km"] == 0
+    origin = trip.as_dict(route.network)["alternatives"][0]["legs"][0]
+    assert not any(origin["speed_effect"].values())
     assert (
         route.solve(0, 2, replace(req, max_stops=0)).status == "range_without_charging"
     )
+
+
+def test_speed_effect_separates_assumed_and_posted_caps_and_extra_heater_demand():
+    from test_continental_energy import Line
+
+    from probabling.continent.graph import ASSUMED
+    from probabling.continent.pace import speed_effect
+    from probabling.continent.search import Leg
+
+    network = Line([10, 20, 15, 41], speed=60)
+    network.arcs["flags"] = [0, ASSUMED, ASSUMED, 0]
+    driving = Driving(Trip(hvac_kw=6.0))
+    leg = Leg(None, 70, "adaptive", np.arange(4), None, bytes((0, 1, 0, 2)))
+    targets = np.array([60.0, 54.6, 60.0, 50.0])
+    result = speed_effect(leg, driving, network.arcs, targets)
+    assert result["road_km"] == 86
+    assert result["reduced_km"] == 61
+    assert result["reduced_on_assumed_km"] == 20
+    assert result["extra_base_minutes"] > 0
+    assert result["saved_kwh"] < 0
+    with pytest.raises(ValueError, match="exceeds"):
+        speed_effect(leg, driving, network.arcs, targets + 1)

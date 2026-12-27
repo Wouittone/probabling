@@ -5,6 +5,34 @@ from dataclasses import replace
 import numpy as np
 
 from .driving import AC_EFFICIENCY, BASE, ENERGY, MODES
+from .graph import ASSUMED
+
+
+def speed_effect(leg, driving, arcs, targets):
+    """Compare nominal motion on precisely these links with normal cruising.
+
+    Queue draws, battery inventory and shifted arrival times at later links
+    are deliberately excluded. All policies have the same station access.
+    """
+    km = arcs["dm"] * 0.0001
+    reduction = arcs["speed"].astype(float) - targets
+    if np.any(reduction < -1e-10):
+        raise ValueError("A cruise target exceeds a road speed ceiling")
+    reduced = reduction > 1e-10
+    delta = np.zeros(2)
+    if reduced.any():
+        normal = driving.summarize(arcs, "normal")
+        selected = leg.select(lambda mode: driving.summarize(arcs, mode))
+        delta = (selected - normal)[:, [BASE, ENERGY]].sum(axis=0)
+    return {
+        "road_km": float(km.sum()),
+        "reduced_km": float(km[reduced].sum()),
+        "reduced_on_assumed_km": float(
+            km[reduced & ((arcs["flags"] & ASSUMED) != 0)].sum()
+        ),
+        "extra_base_minutes": float(delta[0]),
+        "saved_kwh": float(-delta[1]),
+    }
 
 
 def upgrades(minutes, energy):
