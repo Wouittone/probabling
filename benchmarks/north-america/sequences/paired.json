@@ -1,0 +1,200 @@
+{
+  "intercity": {
+    "requests": 112,
+    "statuses": {
+      "ok": 103,
+      "range_unreachable": 9
+    },
+    "newly_feasible": 0,
+    "adaptive_winners": 36,
+    "change_in_stops": 27,
+    "original_draws": {
+      "lower": 38,
+      "tied": 65,
+      "higher": 0,
+      "best_saving": 4.118488,
+      "worst_saving": 0.0
+    },
+    "replay": {
+      "lower": 37,
+      "tied": 66,
+      "higher": 0,
+      "best_saving": 4.139658,
+      "worst_saving": -0.005679
+    },
+    "median_saving_when_lower": {
+      "minutes": 0.243759,
+      "drive": -1.204142,
+      "pause": 1.044601,
+      "kwh": -0.02583,
+      "euros": 1.486389,
+      "score": 1.465037
+    },
+    "requests_with_direct_legs": 101,
+    "extra_evaluations": 1230,
+    "control_ms_p50_p95_max": [
+      4510.8,
+      14728.798,
+      25775.791
+    ],
+    "links_ms_p50_p95_max": [
+      5995.656,
+      21874.121,
+      30404.744
+    ],
+    "control_vs_battery_dijkstra": {
+      "lower": 92,
+      "tied": 1,
+      "higher": 2,
+      "best_saving": 21.505232,
+      "worst_saving": -25.132886,
+      "planner_only": 8,
+      "reference_only": 0,
+      "neither": 9,
+      "max_gap_pct": 9.0335
+    },
+    "links_vs_battery_dijkstra": {
+      "lower": 94,
+      "tied": 0,
+      "higher": 1,
+      "best_saving": 21.505232,
+      "worst_saving": -25.132886,
+      "planner_only": 8,
+      "reference_only": 0,
+      "neither": 9,
+      "max_gap_pct": 9.0335
+    }
+  },
+  "named": {
+    "requests": 140,
+    "statuses": {
+      "ok": 138,
+      "range_unreachable": 2
+    },
+    "newly_feasible": 0,
+    "adaptive_winners": 19,
+    "change_in_stops": 10,
+    "original_draws": {
+      "lower": 12,
+      "tied": 126,
+      "higher": 0,
+      "best_saving": 3.26826,
+      "worst_saving": 0.0
+    },
+    "replay": {
+      "lower": 12,
+      "tied": 126,
+      "higher": 0,
+      "best_saving": 3.187295,
+      "worst_saving": 0.0
+    },
+    "median_saving_when_lower": {
+      "minutes": -0.050605,
+      "drive": -1.552516,
+      "pause": 1.408994,
+      "kwh": -0.019849,
+      "euros": 1.555527,
+      "score": 1.551572
+    },
+    "requests_with_direct_legs": 40,
+    "extra_evaluations": 466,
+    "control_ms_p50_p95_max": [
+      221.652,
+      3877.067,
+      5685.852
+    ],
+    "links_ms_p50_p95_max": [
+      244.23,
+      6600.01,
+      12521.284
+    ],
+    "control_vs_battery_dijkstra": {
+      "lower": 61,
+      "tied": 76,
+      "higher": 0,
+      "best_saving": 17.288449,
+      "worst_saving": 0.0,
+      "planner_only": 1,
+      "reference_only": 0,
+      "neither": 2,
+      "max_gap_pct": 0.0
+    },
+    "links_vs_battery_dijkstra": {
+      "lower": 61,
+      "tied": 76,
+      "higher": 0,
+      "best_saving": 17.930958,
+      "worst_saving": 0.0,
+      "planner_only": 1,
+      "reference_only": 0,
+      "neither": 2,
+      "max_gap_pct": 0.0
+    }
+  },
+  "prior": {
+    "requests": 80,
+    "statuses": {
+      "ok": 77,
+      "range_unreachable": 3
+    },
+    "newly_feasible": 0,
+    "adaptive_winners": 26,
+    "change_in_stops": 15,
+    "original_draws": {
+      "lower": 23,
+      "tied": 54,
+      "higher": 0,
+      "best_saving": 16.588254,
+      "worst_saving": 0.0
+    },
+    "replay": {
+      "lower": 23,
+      "tied": 54,
+      "higher": 0,
+      "best_saving": 16.664386,
+      "worst_saving": 0.0
+    },
+    "median_saving_when_lower": {
+      "minutes": 1.32925,
+      "drive": -0.316258,
+      "pause": 1.393655,
+      "kwh": -0.030995,
+      "euros": 0.737241,
+      "score": 1.940414
+    },
+    "requests_with_direct_legs": 65,
+    "extra_evaluations": 761,
+    "control_ms_p50_p95_max": [
+      1901.357,
+      4767.059,
+      17819.037
+    ],
+    "links_ms_p50_p95_max": [
+      2164.018,
+      7017.256,
+      19641.28
+    ],
+    "control_vs_battery_dijkstra": {
+      "lower": 62,
+      "tied": 8,
+      "higher": 4,
+      "best_saving": 19.912805,
+      "worst_saving": -12.442545,
+      "planner_only": 3,
+      "reference_only": 0,
+      "neither": 3,
+      "max_gap_pct": 2.7925
+    },
+    "links_vs_battery_dijkstra": {
+      "lower": 65,
+      "tied": 8,
+      "higher": 1,
+      "best_saving": 19.912805,
+      "worst_saving": -1.740642,
+      "planner_only": 3,
+      "reference_only": 0,
+      "neither": 3,
+      "max_gap_pct": 0.5704
+    }
+  }
+}

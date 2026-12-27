@@ -244,6 +244,16 @@ do
 done
 ```
 
+### Direct roads between charging sites
+
+On a [new panel of 112 intercity requests](sequences/README.md),
+`--station-links` improved 38 of 103 feasible plans compared with
+adaptive speeds alone. Against battery-state Dijkstra it won 94 and
+lost one, with eight additional feasible plans and nine failures shared
+by both. The loss was 9.03%. The second search increased p95 from 14.73
+to 21.87 seconds. The paired results include separate replays of the
+named and earlier intercity workloads and the two remaining losses.
+
 ### Independent checks and limitations
 
 * On the [35 named pairs](../trips.csv), the planner beat

@@ -616,3 +616,70 @@ def test_indexed_coast_to_coast_stop_limit_matches_full_search(cap):
             "reach",
         ):
             assert float(row[field]) == control[field]
+
+
+def verify_sequence_panel(root, name, monkeypatch):
+    import runpy
+
+    monkeypatch.syspath_prepend("scripts/continent")
+    mod = runpy.run_path("scripts/continent/sequence_trials.py")
+    suite, first, second = mod["PANELS"][name]
+    assert mod["panel"](root, DATA, name) == load(root / "paired.json")[name]
+    inputs = DATA.parent / ("holdout" if name == "prior" else "") / f"{suite}.csv"
+    keys = {r["id"] for r in read(inputs)}
+    for directory in (first, second):
+        prefix = root / directory / suite
+        rows = read(prefix.with_suffix(".csv"))
+        meta = load(prefix.with_suffix(".json"))
+        assert {(r["id"], r["curve"]) for r in rows} == set(product(keys, CURVES))
+        assert meta["stations_sha256"] == load(DATA / "grid.json")["stations_sha256"]
+        assert meta["graph"] == load(DATA / "grid.json")["graph"]
+        assert meta["samples"] == 4096 and meta["seed"] == 42
+        assert meta["risk"] == "neutral" and meta["vot"] == 0.8
+        assert meta["stop_limit"] is None and meta["initial_soc"] == 0.8
+        assert meta["adaptive_speed"] and meta["uses_terrain"]
+        check_summary(meta, rows)
+        for curve in CURVES:
+            check_summary(
+                meta["profiles"][curve], [r for r in rows if r["curve"] == curve]
+            )
+        roads = read(prefix.with_name(suite + "-roads.csv"))
+        assert {r["id"] for r in roads} == keys
+        assert all(r["used_shortcut"] == "True" for r in roads)
+        assert Counter(r["road_check"] for r in roads) == meta["road_checks"]
+        assert meta["shortcuts"]["road_checks"] == len(keys)
+        assert (
+            sum(int(r["shortcut_queries"]) for r in rows)
+            == meta["shortcuts"]["planner_queries"]
+        )
+        for r in rows:
+            if r["status"] != "ok":
+                assert not r["score"] and not r["reach"] and not r["stops"]
+                continue
+            assert 0.999 <= float(r["reach"]) <= 1
+            assert int(r["minimum_stops"] or 0) <= int(r["stops"])
+            assert 0 <= int(r["adaptive_legs"]) <= 1 + int(r["stops"])
+            assert float(r["drive"]) + float(r["pause"]) == pytest.approx(
+                float(r["minutes"]), abs=2e-6
+            )
+            assert float(r["euros"]) + meta["vot"] * float(
+                r["minutes"]
+            ) == pytest.approx(float(r["score"]), abs=2e-6)
+            assert 0 <= float(r["replay_on_time_at_p95"]) <= 1
+    if name in ("intercity", "multileg"):
+        ref = root / "reference" / f"{suite}-battery-dijkstra"
+        expected = load(ref.with_suffix(".json"))
+        rows = read(ref.with_suffix(".csv"))
+        verify_reference_scores(rows, expected["all"])
+        verify_reference_scores(
+            [r for r in rows if r["direct_status"] == "range"],
+            expected["beyond_direct_range"],
+        )
+        assert expected["road_queries"] == sum(int(r["road_queries"]) for r in rows)
+
+
+@pytest.mark.parametrize("name", ["intercity", "named", "prior"])
+def test_direct_connection_results_match_controls_replay_and_reference(
+    name, monkeypatch
+):
+    verify_sequence_panel(DATA / "sequences", name, monkeypatch)
