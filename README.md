@@ -30,6 +30,10 @@ To explore the continental tests, run `python3 scripts/preview.py --coverage`
 and open `artifacts/coverage.html`. The map shows one local road test for
 each of the four vehicles in all 2,539 occupied one-degree cells. Select a
 cell to see the route outcome and the local speed-limit calibration.
+Choose a charging measure to explore how much of the network is within
+reach of a compatible DC charger at 3%, 20%, 80% or full charge.
+The [continental results](benchmarks/north-america/README.md) include
+the whole-network checks, failed journeys, comparative scores and runtime.
 
 ## North America
 
@@ -52,6 +56,10 @@ breakdowns. Use `--curve ioniq5`, `model3`, `id4` or `leaf` to select the
 vehicle. `--max-stops 0` excludes charging, a positive value sets a ceiling
 and omission permits any number of planned stops. `--soc` is a fraction.
 Distances use km, energy uses kWh and prices use euros.
+Use `--adaptive-speed` to try different speeds on individual links,
+`--ac-kw 6.6` to allow compatible Level 2 stops with that onboard limit,
+or `--risk deadline --deadline 420 --deadline-validation 0.95` to check a
+seven-hour arrival budget with independent simulation draws.
 
 - [Charging, consumption and traffic calibration](docs/calibration.md)
 - [Benchmark data and comparison methods](benchmarks/README.md)

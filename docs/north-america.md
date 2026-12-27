@@ -4,6 +4,8 @@ Use `probabling-na` for the continental planner. Both the command line and
 the HTML report work offline once the data has been prepared. This is a
 research tool. It cannot confirm legal access, current limits, charger
 availability or a safe battery margin for a real trip.
+The [continental benchmark](../benchmarks/north-america/README.md)
+reports coverage, charger access, travel times and independent comparisons.
 
 ## Build the network
 
@@ -172,6 +174,11 @@ make a charging gap traversable at the cost of more driving time. The
 stock landmark index may overestimate this new minimum energy, so these
 energy searches use geographic A*. This is a sensitivity test. The model
 does not check minimum speeds, safe merging or prevailing traffic.
+
+Use [`--adaptive-speed`](#choosing-speeds-on-individual-links) to explore
+the trade-off between driving time and energy at finer resolution.
+It works with the default speeds or with `--eco-kmh`, and keeps all of
+the original proposals eligible for ranking.
 
 Exit code 2 signals an invalid request or that the search returned no
 recommendation. JSON distinguishes `disconnected`, `range_without_charging`,
@@ -424,6 +431,40 @@ uv run --locked --group continent probabling-na \
    expected arrival battery, station information, confidence, elapsed
    minutes and modeled speeds. Predicted minutes include driving, modeled
    station access, queuing, connecting and charging.
+
+### Choosing speeds on individual links
+
+The optional `--adaptive-speed` pass starts with every distinct direct
+road path and the leading charging itineraries. Each leg retains its
+road links, stops and access paths. For each link, compute the time and
+energy of all three cruise choices. Begin at the least-energy choice,
+breaking ties in favor of less driving time. Discard dominated choices.
+The middle speed provides a distinct supported trade-off only if it lies
+below the line connecting the two extreme points.
+
+Sort the remaining speed increases by minutes saved per additional kWh.
+For a fixed price λ in minutes per kWh, taking all increases with a ratio
+above λ minimizes the sum of base minutes plus λ times kWh. Each link
+can contribute up to two increases in decreasing ratio order. The
+[implementation](../src/probabling/continent/pace.py) scans the prefixes
+of this order. Tests compare these weighted sums to exhaustive enumeration
+of all three speeds on five links. This is a fixed-road application of
+the weighted-sum relaxation in [Handler and Zang](https://doi.org/10.1002/net.3230100403).
+It can miss discrete choices that are useful at a particular battery limit.
+
+One proposal maximizes the time saved among prefixes within the planned
+charge. A second compares buying just enough energy for each prefix,
+including taper, the station power cap, fees and mean arrival inventory.
+Both allow for driveway energy and the distance reserved for a diversion.
+For multiple visits, also try shifting the purchases between chargers.
+Simulate each new plan from the beginning with the same draws as the
+originals. The deadline confirmation, if enabled, happens after this pass.
+Including more candidates can make its simultaneous bound stricter.
+
+The JSON retains a modeled target for each link. The HTML marks a leg
+as adaptive when its target sequence differs from all uniform policies.
+The calculation ignores the energy and comfort costs of switching speeds.
+These targets are for comparing plans and should never guide driving.
 
 ### What a failed energy search means
 

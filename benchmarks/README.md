@@ -1,5 +1,10 @@
 # Reference journeys
 
+See the [North America results](north-america/README.md) for all road
+and charger checks, geographical coverage, sample counts, latencies and
+commands to repeat the experiments. This page describes the individual
+comparisons and their limitations.
+
 `trips.csv` fixes the endpoints (WGS84 latitude and longitude) for the car
 and EV comparisons. IDs are join keys. These are selected examples across
 countries, distances, borders and islands. They do not form a random sample

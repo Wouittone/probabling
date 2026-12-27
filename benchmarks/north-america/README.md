@@ -1,0 +1,192 @@
+# North America EV routing results
+
+The two [Geofabrik extracts](../../docs/north-america.md#build-the-network)
+cover North America and Central America, including the Caribbean. The
+import processed the entire files. The [driving profile](../../native/compile.cpp)
+retained 30,869,935 OSM ways. It excludes ferries, private roads and several
+classes of restricted access. The [audit](audit.json) counts 30,849
+unsupported turn rules. This is a fixed research network as of 25 December
+2026. Station status, traffic, weather, local regulations and travel costs
+can differ from the model.
+
+**Try the results offline.** Run the following in the repository root with
+Python 3. No network connection, external Python packages or road database
+is needed for these two commands.
+
+```sh
+python3 scripts/preview.py
+python3 scripts/preview.py --coverage
+```
+
+Open `artifacts/compare.html` to explore how vehicle, charging limits and
+value of time affect San Francisco–Los Angeles. Open `artifacts/coverage.html`
+to switch between trips, access to chargers and roads that fit within one
+charge. Both pages use only the results checked into this directory.
+
+## Whole-network checks
+
+* [Graph integrity](audit.json) covers all 116,947,851 directed links,
+  their reverse adjacency entries, geometry lower bounds, road attributes,
+  energy models and [terrain](terrain.json). There are 24,130,827.7643
+  directed km. Reverse directions and copies for turn restrictions count
+  separately. This distance cannot be interpreted as physical road length.
+* [Speed calibration](limit-folds.json) tests 16,148,079 links with
+  numeric speed labels, holding out each entire OSM way in one of five
+  folds. Conservative caps reduced overestimates from 31.62% to 3.80%
+  compared with class defaults. Mean absolute error rose from 12.32 to
+  15.12 km/h. Only 1,881 of 2,539 occupied cells contain numeric limits.
+  See [errors by cell and fold](limit-folds.csv.gz) and the
+  [speed assessment](../../docs/calibration.md). A modeled speed cannot
+  establish what is legal on an untagged road.
+* [DC access](charger-access.json) covers every directed link and
+  48,330,247 physical junctions with at least one incoming or outgoing
+  road. It includes one-way sources, sinks and small disconnected islands.
+  The compiler allocates 48,402,546 junction slots. Filtering leaves
+  72,299 without incident roads. The audit separates these from 530,692
+  turn states. The [cell results](charger-access.csv.gz) record unused
+  slots by cell and the JSON accounts for the 4,366 unpopulated coordinates
+  outside the road grid. None of the unused slots holds a charger.
+
+### How much of the network has charging access?
+
+Start with a specified percentage of the usable pack. Measure the share of
+junctions from which a compatible DC charger is reachable. Separately, for
+each directed road, ask whether one full charge suffices to leave a charger,
+traverse that exact road and reach a charger. The two visits can use the
+same site. The last three columns weight the result by directed length.
+
+| Vehicle | Junctions at 3% | At 20% | At 80% | Roads at normal speed | Roads at least energy | Least energy with 10 km allowance |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ioniq 5 | 53.51% | 82.64% | 90.59% | 89.09% | 89.41% | 89.15% |
+| Model 3 | 45.95% | 82.88% | 90.69% | 88.93% | 89.28% | 89.06% |
+| ID.4 | 53.90% | 82.76% | 90.65% | 89.20% | 89.50% | 89.28% |
+| Leaf | 22.45% | 65.07% | 82.78% | 74.93% | 75.96% | 73.80% |
+
+Junction columns use the lowest-energy speed available on each link.
+The [survey](../../scripts/continent/charger_access.py) runs multi-source
+Dijkstra forward from all compatible sites and backwards from the same
+sites. Both include station approach energy. For a directed link u → v
+the minimum possible demand equals the forward label at u, plus the
+link demand, plus the reverse label at v. For a junction only the reverse
+label is needed. The script checks the triangle inequalities on every arc
+and requires a tight edge or source for every finite label. It repeats
+these checks for four vehicles under two speed policies.
+
+The modeled 99.9% consumption multiplier is 1.27637. Multiply nominal
+energy, including any diversion allowance, by this factor before testing
+against available kWh. This assumes a compatible, working charger at
+the chosen endpoint. Access can be overstated by an inaccurate driveway,
+outage or missing restriction and understated by absent station records.
+These percentages do not give the probability that a particular trip
+will succeed.
+
+## Trip workloads
+
+Each pair runs with four vehicle presets, 4,096 draws, seed 42, departure
+at local noon, neutral risk, €0.80/min, DC charging, no stop limit and a
+99.9% modeled energy requirement. The initial charge is 80% except where
+shown. The table counts every request, including failures.
+
+| Workload | Feasible / tested | Plans with stops | Most visits | p95 on loaded graph |
+| --- | ---: | ---: | ---: | ---: |
+| [One local trip per grid cell](grid.json) | 10,049 / 10,156 | 166 | 10 | 0.190 s |
+| [Urban](urban.json) | 80 / 80 | 0 | 0 | 0.115 s |
+| [Urban at 3%](low-soc/urban.json) | 68 / 80 | 44 | 1 | 0.789 s |
+| [Held-out urban at 3%](holdout/low-soc/urban.json) | 74 / 80 | 56 | 1 | 0.887 s |
+| [Named trips](trips.json) | 138 / 140 | 39 | 7 | 2.565 s |
+| [Held-out intercity](holdout/trips.json) | 77 / 80 | 64 | 36 | 8.863 s |
+| [Long distance](long.json) | 23 / 24 | 23 | 75 | 376.076 s |
+
+Measured in a Linux x86-64 VM with a virtual Intel Xeon CPU, 23 GiB RAM,
+Python 3.14.11 and NumPy 2.5.5. Times include ranking and explanations and
+exclude graph loading, geometry serialization and HTML generation. File
+cache and concurrent workloads varied. The urban p95 results are under
+two seconds on this machine. A phone requires its own measurements.
+Long-distance calculations can take minutes.
+
+[Grid pairs](pairs.csv) use the spatially ordered quartiles of junctions
+belonging to the largest strongly connected component size represented in
+each occupied degree cell. Equal sizes can represent different components.
+There are 2,493 such pairs and 46 single-link tests where no pair could
+be selected. [A* and Dijkstra](grid-roads.csv.gz) agreed on minimum weight
+for the 2,534 connected pairs. Both reported five disconnects. That accounts
+for 20 failures across four profiles. The other 87 grid failures exhausted
+the reachable chargers. The full [EV results](grid.csv.gz) contain the
+cost, time, energy and independent repeat under a different random seed.
+The mean on-time probability at the first run's p95 was 95.02% in that
+repeat. Both simulations use the same statistical model.
+
+### Independent checks and limitations
+
+* On the [35 named pairs](../trips.csv), the planner beat
+  [battery-state Dijkstra](battery-dijkstra.json) by more than €0.01 in 57
+  cases and tied within one cent in 80. The planner alone found one more
+  solution and both failed twice. On the [separate pairs](../holdout/),
+  it [won 60, tied 10 and lost four](holdout/battery-dijkstra.json), found
+  three extra plans and shared three failures. The largest loss was 3.28%.
+  Both methods use the same simulator. Station filtering, road candidates
+  and charge discretization differ. The result gives no general guarantee
+  of an optimal route.
+* On the two urban tests at 3%, enumeration of every reachable first
+  charging junction tied the planner on [67](one-stop.json) and
+  [71](holdout/one-stop.json) requests. The planner won one and three
+  respectively. The remaining 12 and six requests had no plan in either
+  method. [Reference algorithms and recorded losses](../README.md#road-aware-ev-references)
+  describe the comparison, including the earlier development runs.
+* For [OSRM car routes](../osrm.csv), median absolute difference on the
+  35 named trips was 0.61% in driving distance and 9.22% in driving time.
+  The comparison excludes charging. The original requests were at least
+  16.17 seconds apart. All benchmark replays are offline.
+* [Charging, energy and traffic observations](../../docs/calibration.md)
+  test the simulator against published data. Default 99.9% energy forecasts
+  covered only 90.2% of 92 historical held-out Michigan Leaf fragments.
+  Model year, operating conditions, battery and path differed. Treat all
+  confidence figures as conditional on model assumptions.
+* [Scenarios](scenarios.json) exercise deadlines, stop limits and outages.
+  [Sensitivity results](sensitivity.json) vary terrain, time, demand,
+  charging power and risk. [Extended Leaf runs](../README.md#long-trips-in-the-36-kwh-leaf)
+  include a 41-stop failure and 42-stop success from San Francisco to
+  New York. The default score prefers 75 visits. Station gaps can cause
+  severe detours.
+
+## Reproduce the measurements
+
+Follow the [build instructions](../../docs/north-america.md#build-the-network)
+including speed calibration, terrain, public DC stations, audit and
+landmarks. Use the same input snapshots. In particular, the AFDC feed
+changes. Each workload records the SHA-256 of the station overlay. From
+the repository root, run the following in a POSIX shell.
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+. .venv/bin/activate
+landmarks=data/processed/america/landmarks
+out=artifacts/continental
+python scripts/continent/check_limits.py
+python scripts/continent/charger_access.py --workers 2 --output "$out"
+python scripts/continent/benchmark.py grid --landmarks "$landmarks" --output "$out"
+python scripts/continent/benchmark.py urban --output "$out"
+python scripts/continent/benchmark.py urban --soc 0.03 --output "$out/low-soc"
+python scripts/continent/benchmark.py urban --soc 0.03 --holdout --output "$out/holdout/low-soc"
+python scripts/continent/benchmark.py trips --landmarks "$landmarks" --output "$out"
+python scripts/continent/benchmark.py trips --landmarks "$landmarks" --holdout --output "$out/holdout"
+python scripts/continent/benchmark.py long --landmarks "$landmarks" --output "$out"
+for suite in trips urban
+do
+    python scripts/continent/ev_reference.py "$suite" --results "$out" --landmarks "$landmarks" --output "$out"
+    python scripts/continent/ev_reference.py "$suite" --holdout --results "$out/holdout" --landmarks "$landmarks" --output "$out/holdout"
+done
+pytest -q
+```
+
+Use `--resume` on interrupted benchmark and reference runs. SQLite
+checkpoints verify the inputs before reusing completed measurements.
+The repository stores the largest CSV files compressed with gzip. The
+[result tests](../../tests/test_results.py) also validate the checked-in
+measurements without downloading the road database.
+
+Roads © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+under ODbL. Chargers from [AFDC](https://afdc.energy.gov/stations/),
+[Open Charge Map](https://openchargemap.org/) under CC BY 4.0, and OSM.
+[Data sources and usage limits](../../docs/north-america.md#data-and-attribution)
+apply separately from the code license.
