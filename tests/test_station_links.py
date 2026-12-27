@@ -221,3 +221,29 @@ def test_curve_shortlist_preserves_prior_paths_and_reduces_high_soc_time(tmp_pat
     assert winner["pause"] < original["pause"]
     assert winner["score"] < original["score"]
     assert winner["stops"] == 1 and winner["status"] == "ok"
+
+
+def test_unrestricted_station_links_preserve_different_visit_counts():
+    # A four-stop prefix wins the ordinary SOC bucket before the speed and
+    # charging refinements can make the shorter visit list competitive.
+    net = LinkedLine([44, 25, 54, 33, 45, 53, 73, 39], speed=110)
+    powers = [50, 120, 250, 250, 150, 120, 150]
+    planner = Planner(net, [station(i, kw) for i, kw in enumerate(powers, 1)])
+    req = Trip(
+        capacity=38,
+        battery=30,
+        samples=200,
+        adaptive_speed=True,
+        station_links=True,
+        charge_step=1,
+    )
+    out = planner.solve(0, 8, req)
+    best = out.alternatives[0]
+    control = out.diagnostics["stop_counts"]
+    assert best["score"] < control["original_score"] - 0.5
+    assert [leg.station.node for leg in best.legs[1:]] == [3, 5, 7]
+    assert control["extra_evaluations"] > 0
+    assert best["reach"] >= req.reach - 1e-12
+    capped = planner.solve(0, 8, replace(req, max_stops=2))
+    assert "stop_counts" not in capped.diagnostics
+    assert all(ev["stops"] <= 2 for ev in capped.alternatives)

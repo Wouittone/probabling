@@ -608,6 +608,14 @@ searches, direct legs and additional simulations in
 `diagnostics.station_links`. The search skips active diversions. Its
 forward ordering and distance and time windows can miss a good route.
 
+When there is no stop limit, the direct station search also groups
+partial paths by visit count within each battery bucket. This second
+pass uses the same road paths and keeps the original finalists. It can
+recover a shorter list of visits that looks expensive until speed
+refinement. The extra simulation count and prior best score appear in
+`diagnostics.stop_counts`. This remains a bounded search. Applying a
+specific cap can still change which plans survive.
+
 ### Finding chargers on other roads
 
 A parallel road may have a fast charger but no short connection to the

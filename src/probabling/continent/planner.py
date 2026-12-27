@@ -623,7 +623,7 @@ class Planner:
                 "original_score": best_before,
             }
 
-        def score_links(plans, through):
+        def score_links(plans, *, refine_grid):
             extra = [evaluate(legs) for legs in plans]
             for ev in extra.copy():
                 if ev["stops"] >= 2:
@@ -636,7 +636,7 @@ class Planner:
                         extra.append(proposal)
                         if proposal["stops"] >= 2:
                             extra.append(evaluate(refine_targets(proposal, driving)))
-            if through and req.charge_step is not None:
+            if refine_grid and req.charge_step is not None:
                 seeds, _ = _refinement_candidates(extra, req)
                 for ev in seeds:
                     evaluate(joint_targets(n, driving, ev.legs))
@@ -650,13 +650,14 @@ class Planner:
                 # original station set independently on the shared roads.
                 if through and links.original_predecessors is not None:
                     score_links(
-                        links.solve(predecessors=links.original_predecessors), through
+                        links.solve(predecessors=links.original_predecessors),
+                        refine_grid=through,
                     )
                     comparison = {
                         "initial_sites": links.original_sites,
                         "initial_score": _best_score(cache),
                     }
-                score_links(links.solve(), through)
+                score_links(links.solve(), refine_grid=through)
             return {
                 "original_score": best_before,
                 **comparison,
@@ -666,9 +667,10 @@ class Planner:
                 "extra_evaluations": len(cache) - previous,
             }
 
+        station_links = None
         if req.station_links:
-            links = StationLinks(fastest_corridor) if fastest_corridor else None
-            outcome.diagnostics["station_links"] = link_stations(links)
+            station_links = StationLinks(fastest_corridor) if fastest_corridor else None
+            outcome.diagnostics["station_links"] = link_stations(station_links)
         if req.charge_step is not None:
             previous = len(cache)
             best_before = _best_score(cache)
@@ -691,5 +693,16 @@ class Planner:
             outcome.diagnostics["via"] = {
                 **link_stations(links, through=True),
                 "eligible": links.eligible if links else 0,
+            }
+        # A faster three-stop prefix can evict a slower two-stop prefix
+        # before adaptive speeds are tried. Refine both groups independently
+        # after preserving all earlier results, using the same road paths.
+        if station_links and req.max_stops is None:
+            previous = len(cache)
+            original_score = _best_score(cache)
+            score_links(station_links.grouped_plans(), refine_grid=True)
+            outcome.diagnostics["stop_counts"] = {
+                "original_score": original_score,
+                "extra_evaluations": len(cache) - previous,
             }
         return cache, counts, witness

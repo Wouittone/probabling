@@ -166,7 +166,7 @@ class OrderedStops:
             )
         return plans
 
-    def _solve(self, policy, limit, predecessors):
+    def _solve(self, policy, limit, predecessors, *, group_stops=False):
         req = self.req
         # The full-recharge reference follows the same road path at normal
         # speed, optimizing mean time over its station branches.
@@ -294,7 +294,7 @@ class OrderedStops:
                                 score += max(0, minutes - req.deadline) * 10
                             key = (
                                 int(remaining * 20 / cap),
-                                stops if limit is not None else 0,
+                                stops if limit is not None or group_stops else 0,
                             )
                             if self.distinct_endings and j == n - 1:
                                 key = i

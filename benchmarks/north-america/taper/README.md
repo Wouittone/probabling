@@ -108,4 +108,5 @@ completion probability. Choose the lower feasible score on seed 42
 before replaying on 17819, including sub-cent changes. The cent threshold
 is for reporting only. Given the small gains we kept this outside the
 default planner. Run `python scripts/continent/gradient_trials.py` from
-the root with the indexed network to regenerate both files.
+the root at commit 2638c41 with the indexed network to regenerate both
+files. Later station search changes can alter the frozen baselines.

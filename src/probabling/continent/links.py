@@ -228,3 +228,11 @@ class StationLinks(OrderedStops):
 
     def leg_cost(self, i, j, mode):
         return self.totals[i, j, mode]
+
+    def grouped_plans(self):
+        """Keep distinct visit counts in each SOC bucket on unrestricted trips."""
+        if self.req.max_stops is not None or len(self.branches) < 4:
+            # Capped searches already retain both sets of labels. At least
+            # two stations are needed for a choice between visit counts.
+            return []
+        return self._solve("mixed", None, self.predecessors, group_stops=True)
