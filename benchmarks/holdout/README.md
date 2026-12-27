@@ -204,3 +204,31 @@ at a North American site is unavailable.
   replacements. This first-leg check excludes stop duration, remaining
   route, elapsed time, cost and any further failures. It does not measure
   successful reroutes or justify an automatic detour.
+
+## Replanning after the first station fails
+
+The replacement-distance survey cannot assess the onward trip.
+We have seen the CCS distance counts and the earlier intercity results.
+Before running a whole-trip incident test, fix these choices.
+
+* Use the 20 [earlier intercity pairs](trips.csv) and all four profiles.
+  Plan at 80% charge, local noon, neutral risk, €0.80/min, DC sites and
+  no stop limit. Use the standard search with shortcuts and landmarks.
+  Allow 10 additional km, 20 extra expected minutes and €5 extra cash.
+  These are the example tolerances in the Kelso demonstration. Count
+  unsuccessful requests and direct journeys separately.
+* For each winning itinerary with charging, fail the first planned
+  site at its mapped road junction, before the driveway. Set the observed
+  battery to starting energy less nominal road demand so far. Use expected
+  elapsed driving minutes to that junction. Re-evaluate the original
+  remaining plan from the same state, including the first driveway
+  and planned session, to establish the remaining time and cash budgets.
+  Keep conditional visits and flag any infeasible original continuations.
+* Strict mode must alert. In flexible mode call the same incident solver
+  as the CLI. Check every returned route for road continuity, connector
+  and outage exclusions, energy confidence, time, cost and distance
+  overruns. Compare with a second flexible search allowing 6.6 kW Level 2
+  sites at the time of the incident, using the same initial conditions
+  and budgets. Report successes, alerts and losses on paired requests.
+* This is a deterministic stress test under the simulator. No charger
+  uptime, failure probability or real driver's battery state is inferred.
