@@ -217,6 +217,46 @@ public:
     }
     return {best, d};
   }
+  // Distances to or from the cheapest reachable source, including access
+  // cost at that source. This survey uses full precision, since rounding
+  // down an energy debit could overstate the set of drivable roads.
+  F64 nearest(const std::vector<std::pair<Id, double>> &sources,
+              const F64 &table, bool backwards) const {
+    Metric metric(table);
+    for (auto [node, access] : sources) {
+      check(node);
+      if (!std::isfinite(access) || access < 0)
+        throw std::invalid_argument("Invalid source cost");
+    }
+    F64 result(n);
+    double *d = result.mutable_data();
+    {
+      py::gil_scoped_release release;
+      std::fill_n(d, n, inf);
+      using Element = std::pair<double, Id>;
+      std::priority_queue<Element, std::vector<Element>, std::greater<>> heap;
+      for (auto [node, access] : sources) {
+        if (access < d[node]) {
+          d[node] = access;
+          heap.emplace(access, node);
+        }
+      }
+      while (!heap.empty()) {
+        auto [cost, u] = heap.top();
+        heap.pop();
+        if (d[u] != cost)
+          continue;
+        neighbors(u, backwards, [&](Id v, Id arc) {
+          const double candidate = cost + metric.weight(edges[arc]);
+          if (candidate < d[v]) {
+            d[v] = candidate;
+            heap.emplace(candidate, v);
+          }
+        });
+      }
+    }
+    return result;
+  }
   // Read-only, independent single-source queries for optional ALT lower
   // bounds. Floor each arc before accumulation so the triangle inequality
   // still holds with respect to the original real-valued metric.
@@ -423,6 +463,7 @@ PYBIND11_MODULE(_evroads, m) {
            py::arg("table"), py::arg("astar"), py::arg("limit"),
            py::arg("penalty"), py::arg("landmarks") = LandmarkInput{})
       .def("distances", &Graph::distances)
+      .def("nearest", &Graph::nearest)
       .def("energy_path", &Graph::energy_path)
       .def("access", &Graph::access)
       .def("approaches", &Graph::approaches, py::arg("origin"),

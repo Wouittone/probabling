@@ -211,3 +211,7 @@ class Network:
         return self.engine.approaches(
             destination, list(station_nodes), table, limit, backwards=True
         )
+
+    def nearest(self, access, table, *, backwards=False):
+        """Minimize access plus path cost from a site, or to one in reverse."""
+        return self.engine.nearest(list(access.items()), table, backwards)

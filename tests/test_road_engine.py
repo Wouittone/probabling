@@ -352,3 +352,76 @@ def test_landmark_route_and_guard_against_mismatched_metrics(graph, tmp_path):
     (folder / "index.json").write_text('{"source": {}}')
     with pytest.raises(ValueError, match="different graph"):
         LandmarkIndex(graph, folder)
+
+
+def test_nearest_with_distinct_access_costs_and_directed_paths(graph):
+    metric = distance_table()
+    roots = {0: 0.31, 2: 1.75, 4: 0.0}
+    assert np.isinf(graph.nearest({}, metric)).all()
+    rows = range(len(graph.coords))
+    for backwards in (True, False):
+        distances = graph.nearest(roots, metric, backwards=backwards)
+        expected = []
+        for u in rows:
+            expected.append(
+                min(
+                    access
+                    + graph.route(
+                        *((u, v) if backwards else (v, u)), metric, astar=False
+                    ).weight
+                    for v, access in roots.items()
+                )
+            )
+        np.testing.assert_allclose(distances, expected)
+    for invalid in (-1, float("inf"), float("nan")):
+        with pytest.raises(ValueError):
+            graph.nearest({0: invalid}, metric)
+    with pytest.raises(IndexError):
+        graph.nearest({len(graph.coords): 0}, metric)
+
+
+def test_full_road_access_matches_walks_through_each_arc(graph, monkeypatch):
+    import runpy
+
+    monkeypatch.syspath_prepend("scripts/continent")
+    coverage = runpy.run_path("scripts/continent/charger_access.py")["coverage"]
+    table = distance_table()
+    access = {0: 0.31, 4: 0.25}
+    capacity = 3.0
+    values = coverage(graph, table, access, capacity, 0.07)
+
+    def total(name):
+        return sum(row[name] for row in values.values())
+
+    # Enumerate each origin station, road and destination station. Include
+    # both driveways, even if a walk returns to the same charger.
+    def distance(u, v):
+        return graph.route(u, v, table, astar=False).weight
+
+    demands = []
+    for u in range(len(graph.coords)):
+        for edge in graph.arcs[graph.offsets[u] : graph.offsets[u + 1]]:
+            demands.append(
+                min(
+                    a
+                    + distance(x, u)
+                    + edge["dm"] / 10000
+                    + distance(int(edge["head"]), y)
+                    + b
+                    for x, a in access.items()
+                    for y, b in access.items()
+                )
+            )
+    assert total("arcs") == len(demands)
+    assert total("full_arcs") == sum(d <= capacity for d in demands)
+    assert total("deviation_arcs") == sum(d + 0.70 <= capacity for d in demands)
+    assert total("full_dm") == graph.arcs["dm"][np.array(demands) <= capacity].sum()
+    assert total("junctions") == graph.stats["junctions"]
+    assert total("reach_3") == 0
+    assert total("reach_80") == sum(
+        min(distance(u, v) + energy for v, energy in access.items()) <= capacity * 0.8
+        for u in range(graph.stats["junctions"])
+    )
+    empty = coverage(graph, table, {}, capacity, 0.07)
+    assert sum(row["connected_arcs"] for row in empty.values()) == 0
+    assert sum(row["connected"] for row in empty.values()) == 0
