@@ -151,3 +151,52 @@ def test_recharge_at_origin_and_multiple_legs_on_a_one_way_chain(tmp_path):
     assert fast.energy_path(2, 29, table, 3, 0, sites).stations == tuple(sites)[1:]
     assert fast.energy_path(29, 1, table, 3, 0, sites).status == "exhausted"
     assert fast.shortcuts.queries == 4
+
+
+def test_directed_station_approaches_and_reentry_match_all_pairs(tmp_path):
+    net, network = sample(tmp_path)
+    folder = tmp_path / "shortcuts"
+    build = runpy.run_path("scripts/continent/shortcuts.py")["build"]
+    table = distance_table()
+    sites = [0, 3, 5, 6, 9, 17, 18, 19, 20]
+    build(net, folder, 24, [("energy", table)], 2, pinned=sites)
+    fast = Network(tmp_path, shortcuts=folder)
+    dist = dict(nx.all_pairs_dijkstra_path_length(network))
+
+    def verify(u, v, path):
+        ids = np.asarray(path, dtype=np.uint32)
+        fast.check_path(u, v, ids)
+        assert cost(table, fast.arcs[ids]).sum() == pytest.approx(dist[u][v])
+
+    total = 0
+    for limit in [0, 5, 20, 200]:
+        for u in network:
+            for back in (False, True):
+                search = fast.departures if back else fast.approaches
+                paths = search(u, sites, table, limit)
+                total += 1
+                for s in sites:
+                    a, b = (s, u) if back else (u, s)
+                    assert (s in paths) == (dist[a].get(b, math.inf) <= limit)
+                    if s in paths:
+                        verify(a, b, paths[s])
+        for roots in [[0, 7, 17], [7, 9, 7], [18, 5, 19], [6], [20]]:
+            links = fast.access(np.array(roots), sites, table, limit)
+            total += 1
+            inbound = {s: min(dist[u].get(s, math.inf) for u in roots) for s in sites}
+            outbound = {s: min(dist[s].get(u, math.inf) for u in roots) for s in sites}
+            assert {row[0] for row in links} == {
+                s for s in sites if max(inbound[s], outbound[s]) <= limit
+            }
+            for s, i, j, weight, into, out in links:
+                verify(roots[i], s, into)
+                verify(s, roots[j], out)
+                assert dist[roots[i]][s] == inbound[s]
+                assert dist[s][roots[j]] == outbound[s]
+                assert weight == pytest.approx(inbound[s] + outbound[s])
+    assert fast.shortcuts.queries == total
+    # A new unretained station must still be found on both approaches.
+    assert fast.approaches(1, [1], table, 0) == {1: []}
+    assert fast.departures(1, [1], table, 0) == {1: []}
+    assert fast.access(np.array([1]), [1], table, 0) == [(1, 0, 0, 0, [], [])]
+    assert fast.shortcuts.queries == total

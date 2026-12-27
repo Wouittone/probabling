@@ -128,6 +128,13 @@ private:
                bool expand_source, Id target, Visit boundary) const {
     side.reset();
     side.push(source, invalid, invalid, 0, 0);
+    return scan(side, metric, backward, expand_source ? source : invalid,
+                target, inf, boundary);
+  }
+
+  template <class Visit>
+  size_t scan(Side &side, const Metric &metric, bool backward, Id expand,
+              Id target, double limit, Visit boundary) const {
     size_t count = 0;
     while (!side.pq.empty()) {
       auto [key, u, cost] = side.pq.top();
@@ -137,26 +144,27 @@ private:
       ++count;
       if (u == target)
         break;
-      if (index[u] != invalid && (u != source || !expand_source)) {
+      if (index[u] != invalid && u != expand) {
         boundary(index[u], cost);
         continue;
       }
       graph.neighbors(u, backward, [&](Id v, Id arc) {
         double d = cost + metric.weight(graph.edges[arc]);
-        if (d < side.labels[v].cost)
+        if (d <= limit && d < side.labels[v].cost)
           side.push(v, u, arc, d, d);
       });
     }
     return count;
   }
 
-  size_t unpack(const Metric &metric, Id from, Id to, std::vector<Id> &path) {
+  size_t unpack(Side &scratch, const Metric &metric, Id from, Id to,
+                std::vector<Id> &path) {
     size_t count =
-        local(graph.front, metric, from, false, true, to, [](Id, double) {});
-    if (!std::isfinite(graph.front.cost(to)))
+        local(scratch, metric, from, false, true, to, [](Id, double) {});
+    if (!std::isfinite(scratch.cost(to)))
       throw std::runtime_error("Unreachable shortcut");
     size_t first = path.size();
-    graph.front.trace(to, path);
+    scratch.trace(to, path);
     std::reverse(path.begin() + first, path.end());
     return count;
   }
@@ -257,7 +265,7 @@ public:
     graph.front.trace(chain.front(), path);
     std::reverse(path.begin(), path.end());
     for (size_t i = 1; i < chain.size(); ++i)
-      count += unpack(metric, chain[i - 1], chain[i], path);
+      count += unpack(graph.front, metric, chain[i - 1], chain[i], path);
     graph.back.trace(chain.back(), path);
     double actual = 0;
     for (Id arc : path)
@@ -326,12 +334,104 @@ public:
       std::vector<Id> path;
       for (Id v : leg) {
         Id to = v == sink ? end : vertex[v];
-        count += unpack(metric, from, to, path);
+        count += unpack(graph.front, metric, from, to, path);
         from = to;
       }
       leg = std::move(path);
     }
     answer.settled += count;
     return answer.result();
+  }
+
+private:
+  void from_path(const std::vector<Id> &nodes, const Metric &metric,
+                 const double *costs, double limit, bool back) {
+    auto &local_side = back ? graph.back : graph.front;
+    auto &core = back ? reverse : forward;
+    local_side.reset();
+    core.reset();
+    for (Id i = 0; i < nodes.size(); ++i)
+      if (local_side.cost(nodes[i]) > 0)
+        local_side.push(nodes[i], i, invalid, 0, 0);
+    scan(local_side, metric, back, invalid, invalid, limit,
+         [&](Id v, double d) { core.push(v, v, invalid, d, d); });
+    while (!core.pq.empty()) {
+      auto [key, u, cost] = core.pq.top();
+      core.pq.pop();
+      if (cost != core.cost(u))
+        continue;
+      for (Id i = ptr[u]; i < ptr[u + 1]; ++i) {
+        Id v = head[i], arc = back ? transpose[i] : i;
+        double d = cost + costs[arc];
+        if (d <= limit && d < core.cost(v))
+          core.push(v, u, arc, d, d);
+      }
+    }
+  }
+
+public:
+  // With no direction requested, both an entry and an exit must be
+  // reachable from the road corridor, possibly at different junctions.
+  py::object connections(const std::vector<Id> &nodes,
+                         const std::vector<Id> &stations, const F64 &table,
+                         const F64 &weights, double limit,
+                         std::optional<bool> backward) {
+    if (weights.size() != heads_.size() || !std::isfinite(limit) || limit < 0)
+      throw std::invalid_argument("Invalid shortcut weights or limit");
+    for (Id u : nodes)
+      graph.check(u);
+    for (Id u : stations) {
+      graph.check(u);
+      if (index[u] == invalid)
+        return py::none();
+    }
+    Metric metric(table);
+    for (bool back : {false, true})
+      if (!backward || *backward == back)
+        from_path(nodes, metric, weights.data(), limit, back);
+    Side scratch(graph.n);
+    std::unordered_map<Id, std::vector<Id>> segments;
+    auto trace = [&](Id u, bool back, std::vector<Id> &path) {
+      std::vector<Id> arcs;
+      Id anchor = (back ? reverse : forward).trace(u, arcs);
+      Id root = invalid;
+      if (!back) {
+        root = graph.front.trace(vertex[anchor], path);
+        std::reverse(path.begin(), path.end());
+        std::reverse(arcs.begin(), arcs.end());
+      }
+      for (Id arc : arcs) {
+        auto [it, fresh] = segments.try_emplace(arc);
+        auto &piece = it->second;
+        if (fresh)
+          unpack(scratch, metric, vertex[head[transpose[arc]]],
+                 vertex[head[arc]], piece);
+        path.insert(path.end(), piece.begin(), piece.end());
+      }
+      return back ? graph.back.trace(vertex[anchor], path) : root;
+    };
+    if (backward) {
+      py::dict answer;
+      for (Id u : stations) {
+        Id v = index[u];
+        if ((*backward ? reverse : forward).cost(v) <= limit) {
+          std::vector<Id> path;
+          trace(v, *backward, path);
+          answer[py::int_(u)] = py::cast(path);
+        }
+      }
+      return answer;
+    }
+    py::list answer;
+    for (Id u : stations) {
+      Id v = index[u];
+      double a = forward.cost(v), b = reverse.cost(v);
+      if (a <= limit && b <= limit) {
+        std::vector<Id> into, out;
+        Id i = trace(v, false, into), j = trace(v, true, out);
+        answer.append(py::make_tuple(u, i, j, a + b, into, out));
+      }
+    }
+    return answer;
   }
 };

@@ -67,18 +67,12 @@ class ShortcutIndex:
             self.weights[key] = self.read(key, np.float64)
         return self.weights[key]
 
-    def route(self, origin, destination, table):
+    def query(self, method, source, target, table, *args):
+        """Return None if the road weights or station set require a full search."""
         weights = self.lookup(table)
         if weights is None:
             return None
-        self.queries += 1
-        return self.engine.route(origin, destination, table, weights)
-
-    def energy_path(self, origin, destination, table, *args):
-        weights = self.lookup(table)
-        if weights is None:
-            return None
-        outcome = self.engine.energy_path(origin, destination, table, weights, *args)
+        outcome = getattr(self.engine, method)(source, target, table, weights, *args)
         if outcome is not None:
             self.queries += 1
         return outcome

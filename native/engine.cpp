@@ -532,5 +532,6 @@ PYBIND11_MODULE(_evroads, m) {
       .def(py::init<Graph &, U32, U32, U32>(), py::keep_alive<1, 2>())
       .def("route", &Shortcuts::route)
       .def("energy_path", &Shortcuts::energy_path)
+      .def("connections", &Shortcuts::connections)
       .def("weights", &Shortcuts::weights);
 }

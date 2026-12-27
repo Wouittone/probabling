@@ -160,7 +160,7 @@ class Network:
         bounds=None,
     ):
         if astar and self.shortcuts and not penalties and limit == float("inf"):
-            result = self.shortcuts.route(origin, destination, table)
+            result = self.shortcuts.query("route", origin, destination, table)
             if result is not None:
                 path, weight, visited = result
                 return PathResult(np.asarray(path, dtype=np.uint32), weight, visited)
@@ -206,7 +206,7 @@ class Network:
             sorted(access.items()),
             max_stops,
         )
-        result = self.shortcuts.energy_path(*args) if self.shortcuts else None
+        result = self.shortcuts.query("energy_path", *args) if self.shortcuts else None
         if result is None:
             result = self.engine.energy_path(*args)
         status, legs, stops, settled = result
@@ -227,17 +227,27 @@ class Network:
             raise ValueError("Discontinuous or forbidden road movement")
 
     def access(self, vertices, station_nodes, table, budget):
-        return self.engine.access(vertices.tolist(), list(station_nodes), table, budget)
+        return self._connections(vertices.tolist(), station_nodes, table, budget, None)
 
     def approaches(self, origin, station_nodes, table, limit):
         """One directed, bounded search from the origin to candidate sites."""
-        return self.engine.approaches(origin, list(station_nodes), table, limit)
+        return self._connections([origin], station_nodes, table, limit, False)
 
     def departures(self, destination, station_nodes, table, limit):
         """One reverse search for directed paths from sites to the destination."""
-        return self.engine.approaches(
-            destination, list(station_nodes), table, limit, backwards=True
-        )
+        return self._connections([destination], station_nodes, table, limit, True)
+
+    def _connections(self, nodes, stations, table, limit, backwards):
+        targets = list(stations)
+        if self.shortcuts and np.isfinite(limit):
+            paths = self.shortcuts.query(
+                "connections", nodes, targets, table, limit, backwards
+            )
+            if paths is not None:
+                return paths
+        if backwards is None:
+            return self.engine.access(nodes, targets, table, limit)
+        return self.engine.approaches(nodes[0], targets, table, limit, backwards)
 
     def nearest(self, access, table, *, backwards=False):
         """Minimize access plus path cost from a site, or to one in reverse."""
