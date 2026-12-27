@@ -275,3 +275,46 @@ The following choices precede any prediction or error calculation.
 * Exclude unnamed and private sites before any routing. Publish aggregates
   only. This study measures performance conditional on the specified
   decisions and cannot establish the optimality of the driver's route.
+
+## Shortlisting stations by the vehicle's charging curve
+
+The Leaf's Detroit–Louisville result was used in development. Its first
+charger in Toledo had a shorter detour than a second site in the same
+projected energy interval. The latter site required less energy on the
+following leg, reducing time spent at high charge. Both chargers can
+supply more than the Leaf accepts. An exploratory run kept both sites
+and lowered the simulated cost. We fixed the following protocol before
+running any of the [16 additional pairs](../taper.csv).
+
+* Keep the original short access and high power choices. In each
+  projected energy interval also try the two stations minimizing the
+  detour plus time to add half a pack or 30 kWh, whichever is smaller,
+  from 10% charge. Use the actual model curve and station limit. Retain
+  the original candidates through refinement.
+* Compare the preceding and enlarged searches on all 64 requests using
+  the same four vehicle presets, 80% initial charge, unrestricted DC
+  visits, 99.9% energy confidence, €0.80/min, neutral risk, local noon,
+  terrain, calibrated limits, landmarks, shortcuts, adaptive speed,
+  direct station links, 1% charging steps and 60 extra driving minutes
+  per candidate site. Include both cross-border pairs. No border delay
+  model applies.
+* Compare against the independent 100-step battery-state Dijkstra, using
+  landmarks on the same roads. Score all methods with 4,096 draws and
+  seed 42. A difference within €0.01 is a tie. Count feasibility for
+  both, either or neither. Also compare planner choices on the second
+  seed 17819. Report time percentiles including failures.
+* Revisit the 96 earlier requests and four development losses separately.
+  Preserve the previous candidate scores and report remaining losses.
+  These repeated cases are development evidence.
+
+## Continental trips at 20% initial charge
+
+The 80% geographical trial exercised comparatively few charging stops.
+Repeat all 2,539 pairs and four vehicles at 20% initial charge with DC
+alone and with compatible Level 2 at 6.6 kW. Keep the standard search,
+terrain, calibrated limits, landmarks, local noon, 4,096 draws, both
+simulation seeds, neutral risk, €0.80/min, 99.9% modeled energy confidence
+and no stop limit. Use the same road pairs and skip repeating the road
+Dijkstra benchmark. Report changes in feasibility, trips using AC, gains
+in generalized cost, ties within one cent and losses. Include failures.
+The comparison is conditional on the station inventories and simulator.

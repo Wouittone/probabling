@@ -1,0 +1,17 @@
+id,region,origin_lat,origin_lon,destination_lat,destination_lon
+san-jose-carson-city,US-CA,37.3382,-121.8863,39.1638,-119.7674
+riverside-fresno,US-CA,33.9806,-117.3755,36.7378,-119.7871
+santa-fe-durango,US-NM,35.6870,-105.9378,37.2753,-107.8801
+cheyenne-salt-lake,US-WY,41.1400,-104.8202,40.7608,-111.8910
+tulsa-shreveport,US-OK,36.1540,-95.9928,32.5252,-93.7502
+birmingham-cincinnati,US-AL,33.5186,-86.8104,39.1031,-84.5120
+madison-grand-rapids,US-WI,43.0731,-89.4012,42.9634,-85.6681
+bangor-providence,US-ME,44.8016,-68.7712,41.8240,-71.4128
+vancouver-kelowna,CA-BC,49.2827,-123.1207,49.8880,-119.4960
+medicine-hat-banff,CA-AB,50.0405,-110.6765,51.1784,-115.5708
+prince-albert-regina,CA-SK,53.2033,-105.7531,50.4452,-104.6189
+ottawa-trois-rivieres,CA-ON,45.4215,-75.6972,46.3432,-72.5418
+san-luis-potosi-mexico,MX,22.1565,-100.9855,19.4326,-99.1332
+guadalajara-mazatlan,MX,20.6597,-103.3496,23.2494,-106.4111
+bellingham-kamloops,US-WA,48.7519,-122.4787,50.6745,-120.3273
+el-paso-chihuahua,US-TX,31.7619,-106.4850,28.6320,-106.0691
