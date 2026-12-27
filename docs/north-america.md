@@ -347,6 +347,14 @@ the saved `cases.json`. Anyone with a checkout can rebuild the combined
 page with `python3 scripts/preview.py`. That command needs only the Python
 standard library and writes `artifacts/compare.html`.
 The separate charging calculator only changes its own plug-time estimate.
+Move **Acceptance** to scale the warm power curve before imposing the
+station limit. The dashed curve shows warm power at the same charger.
+For example, set 10–80% at 350 kW and select **ID.4 trip**. The estimate
+changes from 27.7 to 44.3 minutes. The 62.6% setting comes from the
+[first 12 eligible sessions on one US and Canadian trip](calibration.md#id4-road-trip-across-the-us-and-canada).
+To rerun the route at that setting, pass `--curve id4 --power-factor 0.626`
+to `probabling-na`. The unrounded fit is in
+[id4-field.json](../benchmarks/north-america/id4-field.json).
 
 To compare the same 64 requests using per-link speed choices, direct
 roads between charging stations and joint charge targets, use a separate

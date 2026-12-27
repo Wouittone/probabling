@@ -6,27 +6,21 @@ from importlib.resources import files
 
 import numpy as np
 
-from ..charging import CURVES
+from ..charging import CURVES, EFFICIENCY
 from .geography import context, roads
 
 
 def charging_lab():
-    soc = np.arange(101)
-    presets = {}
-    for key, curve in CURVES.items():
-        x, p = np.asarray(curve.knots).T
-        presets[key] = {
+    """Portable inputs for varying both the battery and station power limits."""
+    return {
+        key: {
             "name": curve.name,
             "cap": curve.usable_kwh,
-            "power": np.interp(soc, x, p).round(2).tolist(),
-            "time": {
-                kw: (curve.at(kw).cumulative(soc / 100) * curve.usable_kwh)
-                .round(5)
-                .tolist()
-                for kw in (50, 100, 150, 250, 350)
-            },
+            "knots": curve.knots,
+            "efficiency": EFFICIENCY,
         }
-    return presets
+        for key, curve in CURVES.items()
+    }
 
 
 def _place(point, cities):

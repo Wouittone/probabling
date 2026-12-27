@@ -82,11 +82,17 @@ section+section{margin-top:18px}
 #lab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:30px}
 #lab>div,#lab .row,#lab select{min-width:0}#lab .controls{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:18px 0 0}
 #lab select{max-width:100%;padding:7px;border:1px solid #c3d1ce;border-radius:7px;background:white}
-#lab .row label{min-width:71px;font-size:14px}#lab .row{gap:8px}
+#lab .row label{min-width:80px;font-size:14px}#lab .row{gap:8px}
+#lab .controls .row{justify-content:flex-start}#lab #profile{flex:1}
+#lab .presets{display:flex;gap:8px;flex-wrap:wrap}
+#lab button{border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px;font-weight:600}
+#lab button[aria-pressed=true]{background:var(--mint);border-color:var(--green);color:var(--green)}
+#vsWarm{margin-top:8px;color:var(--green);font-weight:600}
 input[type=range]{width:100%;min-width:0}
-#lab .num{min-width:42px;text-align:right}
+#lab .num{min-width:48px;text-align:right}
 #curve{display:block;width:100%;margin-top:8px}
-#chargeTime{color:var(--green);font-size:27px;font-weight:665;letter-spacing:-.03em}
+#lab>div:last-child .row{flex-wrap:wrap;gap:4px 12px}
+#chargeTime{color:var(--green);font-size:27px;font-weight:665;letter-spacing:-.03em;white-space:nowrap}
 .table{overflow:auto}
 table{width:100%;border-collapse:collapse;white-space:nowrap;margin-top:10px;font-size:14px}
 td,th{padding:11px 12px;text-align:right;border-bottom:1px solid #e6eceb}
@@ -170,16 +176,20 @@ footer p+p{margin-top:8px}
 </section>
 <section class="panel" id="lab">
 <div><h2>Explore charging curves</h2>
-<p class="small">Compare warm packs at their standard capacities. This calculator is independent of the selected route.</p>
+<p class="small">Change how much DC power the pack accepts. The saved routes stay the same.</p>
 <div class="controls">
 <div class="row"><label for="profile">Vehicle</label><select id="profile"></select></div>
-<div class="row"><label for="kw">Station</label><select id="kw"><option>50</option><option>100</option><option>150</option><option>250</option><option selected>350</option></select><span class="num">kW</span></div>
+<div class="row"><label for="kw">Station</label><select id="kw"><option>50</option><option>100</option><option>150</option><option>250</option><option selected>350</option></select><span>kW</span></div>
 <div class="row"><label for="low">Arrival</label><input id="low" type="range" min="0" max="99" value="10"><output class="num" for="low" id="lowVal"></output></div>
 <div class="row"><label for="high">Target</label><input id="high" type="range" min="1" max="100" value="80"><output class="num" for="high" id="highVal"></output></div>
+<div class="row"><label for="acceptance">Acceptance</label><input id="acceptance" type="range" min="10" max="100" step="0.1" value="100"><output class="num" for="acceptance" id="acceptanceVal"></output></div>
+<div class="presets"><button id="warm">Warm pack</button><button id="field">ID.4 trip · 62.6%</button></div>
+<p class="small">The ID.4 example uses the first 12 eligible sessions from <a href="https://doi.org/10.5281/zenodo.10373452">David Carlson’s 2023 trip</a>. It describes one car on one trip.</p>
 </div></div>
 <div><div class="row"><span id="chargeTime" aria-live="polite"></span><span class="small" id="energyAdded"></span></div>
 <svg id="curve" role="img" aria-label="Connector power versus state of charge with the chosen range shaded"></svg>
-<p class="small">Plug time only. The station limits the vehicle’s power curve. The pack retains an assumed 95% of DC energy.</p>
+<p class="small">Plug time only. The calculator scales the warm power curve first, then applies the station limit. The pack retains an assumed 95% of DC energy.</p>
+<p id="vsWarm" aria-live="polite"></p>
 </div></section>
 </main>
 <footer><p>Estimates depend on modeled traffic, usable energy, queues and prices. Availability and access are unverified. Junction paths simplify road geometry. Follow posted limits and verify charging options independently. Explore only while parked.</p>
@@ -195,6 +205,26 @@ const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').rep
 $('title').textContent=payload.places.join(' → ');
 document.title=$('title').textContent+' · Probabling';
 let observer;
+// Match charging.py. Split each linear piece where it crosses the station limit.
+function chargeProfile(vehicle,kw,factor,low,high){
+ const knots=vehicle.knots.map(([s,p])=>[s,p*factor]),curve=[];
+ for(const [i,[s,p]] of knots.entries()){
+  if(i){
+   const [a,u]=knots[i-1];
+   if((u-kw)*(p-kw)<0)curve.push([a+(kw-u)*(s-a)/(p-u),kw]);
+  }
+  curve.push([s,Math.min(p,kw)]);
+ }
+ let minutes=0;
+ for(let i=1;i<curve.length;i++){
+  const [a,u]=curve[i-1],[b,v]=curve[i];
+  const start=Math.max(low,a),end=Math.min(high,b);
+  if(start>=end)continue;
+  const slope=(v-u)/(b-a),p=u+slope*(start-a),width=end-start;
+  minutes+=slope===0?width/p:Math.log1p(width*slope/p)/slope;
+ }
+ return {curve,minutes:minutes*60*vehicle.cap/(100*vehicle.efficiency)};
+}
 function showJourney(data){
 const req=data.request, plans=data.alternatives;
 observer?.disconnect();
@@ -310,7 +340,7 @@ if(plans.length){
  observer=new ResizeObserver(mapDraw);
  observer.observe(canvas);
 }
-function chart(id,points,limit,max,unit,xunit,fill=null){
+function chart(id,points,limit,max,unit,xunit,fill=null,reference=null){
  const el=$(id), width=el.parentElement.clientWidth-48;
  const W=Math.max(285,width),H=186,left=fill?58:42,right=W-18,bottom=H-26;
  const x=a=>left+(right-left)*a/(limit||1), y=a=>bottom-(bottom-14)*a/max;
@@ -321,9 +351,11 @@ function chart(id,points,limit,max,unit,xunit,fill=null){
   s+='<path d="M'+left+' '+h+'H'+right+'" stroke="#e0e8e4"/><text text-anchor="end" x="'+(left-6)+'" y="'+(h+4)+'">'+num(n*max)+(n===1?unit:'')+'</text>';
  }
  for(const n of [0,.5,1])s+='<text x="'+x(n*limit)+'" y="'+(bottom+19)+'" text-anchor="'+(n===0?'start':n===1?'end':'middle')+'">'+num(n*limit)+xunit+'</text>';
- const d=points.map(([a,b])=>x(a)+','+y(b)).join(' ');
+ const path=values=>values.map(([a,b])=>x(a)+','+y(b)).join(' ');
+ const d=path(points);
  if(fill)s+='<rect x="'+x(fill[0])+'" y="14" width="'+(x(fill[1])-x(fill[0]))+'" height="'+(bottom-14)+'" fill="#7fd2b2" opacity=".32"/>';
  else s+='<polygon points="'+left+','+bottom+' '+d+' '+right+','+bottom+'" fill="'+colors[chosen]+'" opacity=".10"/>';
+ if(reference)s+='<polyline points="'+path(reference)+'" stroke="#54696b" stroke-dasharray="6 4" stroke-width="2" fill="none"/>';
  s+='<polyline points="'+d+'" stroke="'+(fill?'#046951':colors[chosen])+'" stroke-width="2.7" fill="none" stroke-linejoin="round"/>';
  const placed=[];
  if(!fill)for(let k=2;k<points.length;k+=2){
@@ -462,19 +494,29 @@ function choose(i){
  reset();battery();
 }
 $('profile').value=req.curve;
+$('acceptance').value=100;
 function calculate(e){
  const vehicle=data.lab[$('profile').value],kw=+$('kw').value;
+ const acceptance=+$('acceptance').value;
  let low=+$('low').value,high=+$('high').value;
  if(low>=high){
   if(e?.target===$('high'))low=high-1;else high=low+1;
  }
  $('low').value=low;$('high').value=high;$('lowVal').textContent=low+'%';$('highVal').textContent=high+'%';
- $('chargeTime').textContent=(vehicle.time[kw][high]-vehicle.time[kw][low]).toFixed(1)+' min';
+ $('acceptanceVal').textContent=acceptance+'%';
+ $('warm').setAttribute('aria-pressed',String(acceptance===100));
+ $('field').setAttribute('aria-pressed',String($('profile').value==='id4'&&acceptance===62.6));
+ const {curve,minutes}=chargeProfile(vehicle,kw,acceptance/100,low,high);
+ const warm=chargeProfile(vehicle,kw,1,low,high),extra=minutes-warm.minutes;
+ $('chargeTime').textContent=minutes.toFixed(1)+' min';
+ $('vsWarm').textContent=acceptance===100?'':(extra<.05?'Within 0.05 min of the warm pack.':extra.toFixed(1)+' min longer than the warm pack.')+' Dashes show warm power at this station.';
  $('energyAdded').textContent='+'+((high-low)*vehicle.cap/100).toFixed(1)+' kWh · '+vehicle.cap+' kWh pack';
- const curve=vehicle.power.map((p,j)=>[j,Math.min(p,kw)]);
- chart('curve',curve,100,Math.ceil(Math.min(kw,Math.max(...vehicle.power))/40)*40,' kW','%',[low,high]);
+ const peak=Math.max(...vehicle.knots.map(k=>k[1]));
+ chart('curve',curve,100,Math.ceil(Math.min(kw,peak)/40)*40,' kW','%',[low,high],acceptance===100?null:warm.curve);
 }
-['kw','profile','low','high'].forEach(id=>$(id).oninput=calculate);
+['kw','profile','low','high','acceptance'].forEach(id=>$(id).oninput=calculate);
+$('warm').onclick=()=>{$('acceptance').value=100;calculate()};
+$('field').onclick=()=>{$('profile').value='id4';$('acceptance').value=62.6;calculate()};
 window.onresize=()=>{if(plans.length)battery();calculate()};
 if(plans.length)choose(0);
 else{

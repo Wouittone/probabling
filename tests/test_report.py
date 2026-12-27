@@ -2,6 +2,9 @@
 
 import itertools
 import json
+import shutil
+import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -42,6 +45,47 @@ def extract(file):
     return json.loads(html.split('id="journey">')[1].split("</script>")[0])
 
 
+def check_lab(data):
+    assert data["lab"] == json.loads(json.dumps(report.charging_lab()))
+    for key, curve in report.CURVES.items():
+        battery = data["lab"][key]
+        assert battery["cap"] == curve.usable_kwh
+        assert battery["efficiency"] == report.EFFICIENCY
+        assert battery["knots"] == [list(pair) for pair in curve.knots]
+
+
+def test_offline_charge_integral_matches_planner(network, tmp_path):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Optional JavaScript check requires Node.js")
+    page = tmp_path / "report.html"
+    report.render_variants(network, [example()], page)
+    lab = extract(page)["lab"]
+    start = "function chargeProfile("
+    body = page.read_text().split(start)[1].split("function showJourney(")[0]
+    samples, expected = [], []
+    rng = np.random.default_rng(42)
+    for key, curve in report.CURVES.items():
+        for limit, scale in itertools.product((25, 50, 100, 150, 350), (1, 0.626, 0.1)):
+            integral = curve.at(limit, power_factor=scale)
+            for a, b in [(0, 100), (10, 80), (99, 100), *rng.uniform(0, 100, (8, 2))]:
+                low, high = sorted((a, b))
+                samples.append([key, limit, scale, low, high])
+                expected.append(
+                    curve.usable_kwh
+                    * (integral.cumulative(high / 100) - integral.cumulative(low / 100))
+                )
+    source = (
+        start
+        + body
+        + f"const lab={json.dumps(lab)},tests={json.dumps(samples)};"
+        + "console.log(JSON.stringify(tests.map(([id,...args])=>"
+        + "chargeProfile(lab[id],...args).minutes)));"
+    )
+    output = subprocess.check_output([node, "-"], text=True, input=source)
+    np.testing.assert_allclose(json.loads(output), expected, atol=1e-9, rtol=0)
+
+
 def test_repeated_roads_share_geometry_without_mutating_sources(network, tmp_path):
     cases = [example(car, n) for car in ["id4", "leaf"] for n in [None, 0]]
     saved = json.dumps(cases)
@@ -65,6 +109,7 @@ def test_single_export_and_infeasible_comparisons(network, tmp_path):
     single = SimpleNamespace(alternatives=[1], as_dict=lambda network: case)
     report.render(network, single, output)
     data = extract(output)
+    check_lab(data)
     assert data["alternatives"][0]["legs"][0]["xy"] == [[-122, 38], [-120, 36]]
     report.render_variants(network, [example(cap=0)], output)
     assert not extract(output)["variants"][0]["alternatives"]
@@ -198,9 +243,7 @@ def test_demo_search_settings_and_checkpoint_identity(tmp_path, monkeypatch):
 
 
 def test_offline_preview_requires_no_site_packages(tmp_path):
-    import subprocess
     import sys
-    from pathlib import Path
 
     out = tmp_path / "offline.html"
     script = Path("scripts/preview.py").resolve()
@@ -208,6 +251,10 @@ def test_offline_preview_requires_no_site_packages(tmp_path):
         [sys.executable, "-I", "-S", script, "--out", out], cwd=tmp_path, check=True
     )
     data = extract(out)
+    check_lab(data)
+    recorded = json.loads(Path("benchmarks/north-america/id4-field.json").read_text())
+    fitted_pct = round(100 * recorded["charging"]["power_factor"], 1)
+    assert f"ID.4 trip · {fitted_pct}%" in out.read_text()
     assert data["places"] == ["San Francisco", "Los Angeles"]
     directory = Path("benchmarks/north-america")
     check_saved_options(data, directory / "demo.csv")
