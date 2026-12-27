@@ -8,12 +8,15 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.special import betaincinv, ndtr, ndtri
 
+from ..charging import EFFICIENCY
 from ..model import reliability
 from .aggregates import STALE_DAYS
 from .calibration import model
 from .clock import Clock
 from .driving import AC_EFFICIENCY, BASE, DELAY, ENERGY, ESTIMATED, KM, TOLLED
+from .energy import Inventory, cdf, moments, probability, standard_error
 from .graph import cost
+from .weather import Weather
 
 
 @dataclass
@@ -34,6 +37,30 @@ def deadline_lower_bound(hits, n, completion, alpha):
     return float(completion * betaincinv(hits, n - hits + 1, alpha))
 
 
+class Distributions:
+    """Summarize draws conditional on completion, retaining correlations."""
+
+    def __init__(self, completion):
+        self.weights = None
+        if np.ndim(completion) and np.any(completion):
+            self.weights = completion / completion.sum()
+
+    def mean(self, values):
+        return float(values.mean() if self.weights is None else self.weights @ values)
+
+    def sd(self, values):
+        if self.weights is None:
+            return float(values.std())
+        return math.sqrt(self.mean((values - self.mean(values)) ** 2))
+
+    def percentiles(self, values):
+        if self.weights is None:
+            return np.percentile(values, [50, 90, 95])
+        return np.percentile(
+            values, [50, 90, 95], weights=self.weights, method="inverted_cdf"
+        )
+
+
 class Simulation:
     def __init__(self, network, driving, observations=None, *, validation=False):
         self.observations = observations
@@ -48,6 +75,10 @@ class Simulation:
         self.sigma = self.req.energy_sigma
         self.energy = np.exp(self.sigma * ndtri(self.quantiles) - self.sigma**2 / 2)
         self.shared = rng.standard_normal(n)
+        self.weather = None
+        if self.req.conditions:
+            self.weather = Weather(network, driving, validation=validation)
+            self.completion_draw = rng.random(n)
         self.cache = {}
         traffic = model()["traffic"]
         cdf = np.array(traffic["probabilities"]).cumsum(axis=1)
@@ -88,7 +119,10 @@ class Simulation:
                 lower = 1.0
             else:
                 lower = deadline_lower_bound(
-                    hits, req.samples, check["arrival_probability"], alpha
+                    hits,
+                    req.samples,
+                    1.0 if self.weather else check["arrival_probability"],
+                    alpha,
                 )
             ev.data["deadline_check"] = {
                 "hits": hits,
@@ -179,7 +213,29 @@ class Simulation:
             access += approach
         return data.sum(axis=0) + access
 
+    def exposure(self, leg):
+        """Conditional mean kWh and unused diversion allowance for a leg."""
+        length = int(self.network.arcs["dm"][leg.arcs].sum()) / 10000
+        length += sum(s.meters for s in (leg.station, leg.destination) if s) / 1000
+        extra = self.driving.reserve(length, first=leg.station is None)
+        return self.weather.demand(leg), extra
+
+    def _weather_reliability(self, legs):
+        state = Inventory()
+        chances = []
+        prefix = 1.0
+        for leg in legs:
+            demand, extra = self.exposure(leg)
+            state = state.advance(leg.target, demand, extra)
+            reach = probability(state.safe, self.sigma)
+            conditional = reach / prefix if prefix else 0.0
+            chances.append((conditional, extra, demand))
+            prefix = reach
+        return cdf(state.arrival, self.sigma), cdf(state.safe, self.sigma), chances
+
     def _reliability(self, legs):
+        if self.weather:
+            return self._weather_reliability(legs)
         # A target is a floor on departure inventory. With one shared
         # multiplicative consumption draw, inventory is the maximum over
         # all earlier targets minus demand since each. Each success event is
@@ -204,7 +260,7 @@ class Simulation:
                 success, max(reliability(a, b, self.sigma) for a, b in alternatives)
             )
             reserve_success = min(reserve_success, chance)
-            chances.append((chance, extra))
+            chances.append((chance, extra, None))
         return success, reserve_success, chances
 
     def run(self, legs):
@@ -228,13 +284,14 @@ class Simulation:
                 or site.name in req.unavailable
             ):
                 raise ValueError("Mismatched or unavailable charging stop")
-        success, reserve_success, chances = self._reliability(legs)
-        # Report time and cost conditional on completion. Unreachable plans
-        # are diagnostics only. Truncate the shared quantiles to the exact
-        # success region, so no failed journey can contribute a cheap score.
-        if 0 < success < 1:
+        completion, safe, chances = self._reliability(legs)
+        success, reserve_success = float(np.mean(completion)), float(np.mean(safe))
+        # Sample the residual conditional on arrival in each weather state.
+        # Weight by that state's probability of completion for time and cost.
+        stats = Distributions(completion)
+        if self.weather or 0 < success < 1:
             energy_draw = np.exp(
-                self.sigma * ndtri(self.quantiles * success) - self.sigma**2 / 2
+                self.sigma * ndtri(self.quantiles * completion) - self.sigma**2 / 2
             )
         else:
             energy_draw = self.energy
@@ -246,14 +303,20 @@ class Simulation:
         km = energy = estimated = toll = 0.0
         steps = []
         evidence = {"km": 0.0, "stale_km": 0.0, "rows": {}}
-        for leg, (chance, extra) in zip(legs, chances, strict=True):
+        visits = {}
+        for leg, (chance, extra, demand) in zip(legs, chances, strict=True):
             s = leg.station
             stop = None
             if s:
                 target = np.maximum(inventory, leg.target)
                 kwh = target - inventory
                 plugs = kwh > 1e-8
-                net_minutes = req.charging(s).minutes(inventory, target, req.capacity)
+                visit = visits.get(s.name, 0)
+                visits[s.name] = visit + 1
+                charger = (
+                    self.weather.session(s, visit) if self.weather else req.charging(s)
+                )
+                net_minutes = charger.minutes(inventory, target, req.capacity)
                 stop_time = net_minutes + plugs * (
                     req.connect + self._draw("queue/" + s.name)
                 )
@@ -265,18 +328,41 @@ class Simulation:
                     "node": s.node,
                     "coordinates": [s.lat, s.lon],
                     "kw": req.power_limit(s),
-                    "input_kwh": float(kwh.mean()) / req.efficiency(s),
+                    "input_kwh": stats.mean(kwh) / req.efficiency(s),
                     "estimated_kw": s.estimated,
                     "verified": s.verified,
                     "access_m": s.meters,
-                    "arrival_min": float(elapsed.mean()),
-                    "arrival_kwh": float(inventory.mean()),
+                    "arrival_min": stats.mean(elapsed),
+                    "arrival_kwh": stats.mean(inventory),
                     "target_kwh": leg.target,
-                    "added_kwh": float(kwh.mean()),
-                    "minutes": float(stop_time.mean()),
-                    "plug_minutes": float(net_minutes.mean()),
-                    "probability_of_charging": float(plugs.mean()),
+                    "added_kwh": stats.mean(kwh),
+                    "minutes": stats.mean(stop_time),
+                    "plug_minutes": stats.mean(net_minutes),
+                    "probability_of_charging": stats.mean(plugs),
                 }
+                if self.weather:
+                    power = charger.power_kw(0.5) * EFFICIENCY / req.efficiency(s)
+                    # Average connector kW is meaningful only during a plug-in.
+                    average = np.divide(
+                        60 * kwh / req.efficiency(s),
+                        net_minutes,
+                        out=np.zeros_like(kwh),
+                        where=plugs,
+                    )
+                    active = completion * plugs
+                    sessions = Distributions(active)
+                    stop.update(
+                        power_50_kw=float(power.mean()),
+                        power_50_kw_sd=float(power.std()),
+                        session_kw=sessions.mean(average) if active.any() else None,
+                        session_kw_sd=sessions.sd(average) if active.any() else None,
+                        arrival_min_sd=stats.sd(elapsed),
+                        arrival_kwh_sd=stats.sd(inventory),
+                        added_kwh_sd=stats.sd(kwh),
+                        minutes_sd=stats.sd(stop_time),
+                        plug_minutes_sd=stats.sd(net_minutes),
+                        wait_minutes_sd=stats.sd(stop_time - net_minutes),
+                    )
                 charged += kwh
                 paid += (
                     plugs * req.session_fee + kwh * req.public_price / req.efficiency(s)
@@ -284,11 +370,13 @@ class Simulation:
                 pause += stop_time
                 elapsed += stop_time
                 inventory = target
-            start = float(elapsed.mean())
+            start = elapsed.copy() if self.weather else stats.mean(elapsed)
             summary = self._travel(leg, elapsed, evidence)
             distance, watt = float(summary[KM]), float(summary[ENERGY])
+            if self.weather:
+                watt = demand
             km += distance
-            energy += watt
+            energy = energy + watt
             toll += float(summary[TOLLED]) * req.toll_per_km
             estimated += float(summary[ESTIMATED])
             inventory -= energy_draw * watt
@@ -302,27 +390,43 @@ class Simulation:
                     "ascent_m": float(np.maximum(0, rise).sum()),
                     "descent_m": float(np.maximum(0, -rise).sum()),
                     "km": distance,
-                    "kwh": watt,
-                    "minutes": float(elapsed.mean()) - start,
+                    "kwh": float(np.mean(watt)),
+                    "minutes": stats.mean(elapsed - start)
+                    if self.weather
+                    else stats.mean(elapsed) - start,
                     "energy_confidence": chance,
                     "deviation_kwh_at_q": extra * self.driving.factor,
                     "target_kwh": leg.target,
-                    "arrival_kwh": float(inventory.mean()),
+                    "arrival_kwh": stats.mean(inventory),
                 }
             )
+            if self.weather:
+                steps[-1].update(
+                    minutes_sd=stats.sd(elapsed - start),
+                    kwh_sd=moments(watt, self.sigma)[1],
+                    arrival_kwh_sd=stats.sd(inventory),
+                )
         # Initial energy is valued on consumption, purchased energy at payment.
         initial_used = np.minimum(self.driving.home_stock, energy_draw * energy)
         initial = initial_used * req.home_price / AC_EFFICIENCY
         cash = initial + toll + paid
         total = cash + req.vot * elapsed
-        mean = float(total.mean())
-        penalty = 0.5 * float(total.std()) if req.mode == "averse" else 0.0
-        ontime = standard_error = hits = None
-        if req.deadline is not None:
+        mean = stats.mean(total)
+        penalty = 0.5 * stats.sd(total) if req.mode == "averse" else 0.0
+        ontime = ontime_se = hits = None
+        if req.deadline is not None and self.weather:
+            # Conditional integration reduces variance. For the independent
+            # binomial bound count joint successes with separate uniforms.
+            timely = elapsed <= req.deadline
+            contributions = completion * timely
+            ontime = float(contributions.mean())
+            ontime_se = standard_error(contributions)
+            hits = int(np.count_nonzero(timely & (self.completion_draw < completion)))
+        elif req.deadline is not None:
             hits = int(np.count_nonzero(elapsed <= req.deadline))
             conditional = hits / req.samples
             ontime = success * conditional
-            standard_error = success * math.sqrt(
+            ontime_se = success * math.sqrt(
                 conditional * (1 - conditional) / req.samples
             )
         status = "ok"
@@ -332,7 +436,7 @@ class Simulation:
             status = "range"
         elif req.mode == "deadline" and ontime < req.confidence:
             status = "late"
-        p50, p90, p95 = map(float, np.percentile(elapsed, [50, 90, 95]))
+        p50, p90, p95 = map(float, stats.percentiles(elapsed))
         samples = evidence.pop("rows").values()
         evidence.update(
             observations=sum(r.samples for r in samples),
@@ -340,39 +444,54 @@ class Simulation:
             oldest_bin_days=max((r.age_days for r in samples), default=None),
             coverage=min(1.0, evidence["km"] / km) if km else 0,
         )
+        uncertainty = {}
+        if self.weather:
+            drive = elapsed - pause
+            uncertainty.update(
+                minutes_sd=stats.sd(elapsed),
+                drive_sd=stats.sd(drive),
+                pause_sd=stats.sd(pause),
+                drive_pause_cov_min2=stats.mean(
+                    (drive - stats.mean(drive)) * (pause - stats.mean(pause))
+                ),
+                charge_sd=stats.sd(charged),
+                kwh_sd=moments(energy, self.sigma)[1],
+                euros_sd=stats.sd(cash),
+                generalized_sd=stats.sd(total),
+                reach_mc_se=standard_error(safe),
+            )
         return Evaluation(
             legs,
             {
                 "status": status,
                 "km": km,
-                "minutes": float(elapsed.mean()),
-                "drive": float((elapsed - pause).mean()),
-                "pause": float(pause.mean()),
+                "minutes": stats.mean(elapsed),
+                "drive": stats.mean(elapsed - pause),
+                "pause": stats.mean(pause),
                 "p50": p50,
                 "p90": p90,
                 "p95": p95,
                 "on_time": ontime,
                 "on_time_hits": hits,
-                "on_time_mc_se": standard_error,
+                "on_time_mc_se": ontime_se,
                 "reach": reserve_success,
                 "arrival_probability": success,
                 "stops": len(legs) - 1,
-                "charge": float(charged.mean()),
-                "kwh": energy,
-                "initial_eur": float(initial.mean()),
-                "purchased_remaining_kwh": float(
-                    np.maximum(
-                        0, inventory - (self.driving.home_stock - initial_used)
-                    ).mean()
+                "charge": stats.mean(charged),
+                "kwh": float(np.mean(energy)),
+                "initial_eur": stats.mean(initial),
+                "purchased_remaining_kwh": stats.mean(
+                    np.maximum(0, inventory - (self.driving.home_stock - initial_used))
                 ),
                 "tolls_eur": toll,
-                "charging_eur": float(paid.mean()),
-                "euros": float(cash.mean()),
+                "charging_eur": stats.mean(paid),
+                "euros": stats.mean(cash),
                 "generalized": mean,
                 "penalty": penalty,
                 "score": mean + penalty,
                 "assumed_limit_km": estimated,
                 "traffic_evidence": evidence,
                 "legs": steps,
+                **uncertainty,
             },
         )

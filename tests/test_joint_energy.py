@@ -70,3 +70,109 @@ def test_energy_envelope_matches_every_simulated_inventory_and_reserve():
         assert np.array_equal(x <= state.arrival, arrived)
         assert np.array_equal(x <= state.safe, safe)
     assert abs(cdf(state.safe, sigma).mean() - safe.mean()) < 0.004
+
+
+def journey(*, site_kw=90, **kwargs):
+    from dataclasses import replace
+
+    from test_continental_energy import station
+    from test_weather import Road
+
+    from probabling.continent.driving import Driving, Trip
+    from probabling.continent.search import Leg
+    from probabling.continent.simulate import Simulation
+    from probabling.continent.weather import Conditions
+
+    opts = {"conditions": Conditions(), "curve": "leaf", "samples": 4096, "battery": 20}
+    req = Trip(**(opts | kwargs))
+    site = replace(station(1, site_kw), plug=req.connector)
+    first = Leg(None, req.battery, "normal", np.array([0]), site)
+    second = Leg(site, 25, "normal", np.array([1]), None)
+    return Simulation(Road([60, 75]), Driving(req)), (first, second)
+
+
+def test_weighted_timing_energy_and_power_with_independent_validation():
+    from probabling.continent.simulate import deadline_lower_bound
+
+    sim, legs = journey(
+        mode="deadline",
+        deadline=10000,
+        reach=0.8,
+        confidence=0.8,
+        deadline_validation=0.95,
+    )
+    result = sim.run(legs)
+    assert result.data == sim.run(legs).data
+    assert result["status"] == "ok"
+    assert 0.8 < result["on_time"] == result["reach"] < 1
+    assert result["reach"] == pytest.approx(
+        math.prod(step["energy_confidence"] for step in result["legs"])
+    )
+    assert result["minutes"] == pytest.approx(result["drive"] + result["pause"])
+    assert result["minutes_sd"] ** 2 == pytest.approx(
+        result["drive_sd"] ** 2
+        + result["pause_sd"] ** 2
+        + 2 * result["drive_pause_cov_min2"]
+    )
+    assert result["kwh_sd"] ** 2 > sum(step["kwh_sd"] ** 2 for step in result["legs"])
+    assert result["reach_mc_se"] > 0
+    stop = result["legs"][1]["station"]
+    assert 34 < stop["power_50_kw"] < 37 and 0.85 < stop["power_50_kw_sd"] < 1.5
+    assert 0 < stop["session_kw"] <= stop["kw"]
+    assert stop["minutes_sd"] > stop["plug_minutes_sd"] > 0
+    assert result["pause_sd"] == stop["minutes_sd"]
+    assert sim.validate_deadlines([result])["passed"] == 1
+    check = result["deadline_check"]
+    assert check["lower"] == pytest.approx(
+        deadline_lower_bound(check["hits"], sim.req.samples, 1, 0.05)
+    )
+
+
+def test_power_uncertainty_changes_eta_and_risk_at_fixed_arrival_inventory():
+    from dataclasses import replace
+
+    from test_weather import CALM
+
+    cases = []
+    for sd in (0, 0.03, 0.05):
+        sim, legs = journey(
+            conditions=replace(CALM, power_relative_sd=sd),
+            mode="averse",
+            queue=0,
+            traffic_scale=0,
+            energy_sigma=1e-8,
+        )
+        result = sim.run(legs)
+        assert result["penalty"] == pytest.approx(result["generalized_sd"] / 2)
+        assert result["kwh_sd"] < 1e-5
+        cases.append(result["minutes_sd"])
+    assert cases[0] < 1e-5 < cases[1] < cases[2]
+
+
+def test_ac_limit_is_enforced_at_connector_even_with_variable_acceptance():
+    from dataclasses import replace
+
+    sim, (a, b) = journey(site_kw=10, ac_kw=6.6)
+    ac = replace(b.station, plug="j1772")
+    result = sim.run((replace(a, destination=ac), replace(b, station=ac)))
+    stop = result["legs"][1]["station"]
+    assert stop["power_50_kw"] == pytest.approx(6.6)
+    assert stop["power_50_kw_sd"] == pytest.approx(0)
+    assert stop["session_kw"] == pytest.approx(6.6)
+    assert stop["input_kwh"] == pytest.approx(stop["added_kwh"] / 0.9)
+
+
+def test_deviation_only_changes_reserve_and_infeasible_diagnostics_remain_finite():
+    import json
+
+    sim, legs = journey()
+    base = sim.run(legs)
+    sim, legs = journey(deviation_km=8, deviation_minutes=15)
+    changed = sim.run(legs)
+    assert changed["reach"] < base["reach"] == changed["arrival_probability"]
+    assert base["minutes"] == changed["minutes"]
+    sim, legs = journey(battery=0, samples=1, deadline=10000)
+    failed = sim.run(legs)
+    assert failed["status"] == "range"
+    assert failed["reach"] == failed["on_time"] == 0
+    json.dumps(failed.data, allow_nan=False)
