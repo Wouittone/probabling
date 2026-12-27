@@ -60,8 +60,10 @@ Use `--adaptive-speed` to try different speeds on individual links,
 `--ac-kw 6.6` to allow compatible Level 2 stops with that onboard limit,
 or `--risk deadline --deadline 420 --deadline-validation 0.95` to check a
 seven-hour arrival budget with independent simulation draws.
-For long trips, `--station-links` also compares direct paths between
-alternative chargers. The [optional shortcut index](docs/north-america.md#optional-shortcut-index)
+For long trips, `--station-links` compares direct paths between
+alternative chargers. [`--charge-step 1`](docs/north-america.md#choosing-charge-targets-together)
+optimizes charging amounts across the trip in one-percentage-point
+steps. The [optional shortcut index](docs/north-america.md#optional-shortcut-index)
 can speed up repeated searches with the same road weights.
 
 - [Charging, consumption and traffic calibration](docs/calibration.md)

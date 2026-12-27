@@ -250,7 +250,9 @@ the trade-off between driving time and energy at finer resolution.
 It works with the default speeds or with `--eco-kmh`, and keeps all of
 the original proposals eligible for ranking.
 Add [`--station-links`](#comparing-charging-sequences) for a wider search
-over charging sequences. Both options add work to each request.
+over charging sequences and [`--charge-step 1`](#choosing-charge-targets-together)
+to reconsider all purchases together on a 1% grid. Each option adds
+work to the request. They can be used separately or together.
 
 Exit code 2 signals an invalid request or that the search returned no
 recommendation. JSON distinguishes `disconnected`, `range_without_charging`,
@@ -578,6 +580,55 @@ journey times, costs and charging sessions instead.
 
 The calculation ignores the energy and comfort costs of switching speeds.
 These targets are for comparing plans and should never guide driving.
+
+### Choosing charge targets together
+
+Buying more at a fast charger can reduce the time spent at several slower
+stations later. Use `--charge-step N` to try joint charging decisions in
+addition to the original proposals. An integer from 1 to 100 sets the
+spacing, in percentage points of usable capacity. Smaller steps give more
+options. A larger purchase may still cost time near the top of a charging
+curve, even at a high-power station.
+
+The [dynamic program](../src/probabling/continent/charge_grid.py) takes
+leading itineraries with stops. For each one it fixes the roads and
+order of visits. One layer per leg holds the possible departure targets
+and speeds. The first leg starts with the actual battery. Subsequent
+layers include full capacity, the specified grid, the original target
+and the exact minimum required for each speed, subject to range. On the
+last leg, buying more than the minimum cannot reduce any future purchase.
+The speed menu includes the original speeds and each uniform policy.
+
+For one transition let `x` be the previous target, `e` the nominal energy
+on the preceding leg including driveways, and `y` the next target. Use
+32 equally weighted consumption factors `z` at the midpoints of equal
+probability intervals below the requested reach quantile. At each visit
+the estimated arrival is `a = max(0, x − e z)`. The cumulative cost
+`F(b)` combines the connector price for putting `b` kWh into the pack
+and the time value of charging from empty to `b` on that curve.
+
+~~~text
+session cost = max(0, F(y) − F(a))
+             + I(y − a > 10⁻⁸ kWh) × (session fee + VOT × (setup + mean queue))
+~~~
+
+The plug-in indicator is one when the purchase exceeds 10⁻⁸ kWh and
+zero otherwise. Prefix sums over sorted arrival inventories give the
+average cost for each pair of targets. For each new state retain the
+cheapest predecessor including this average and the road cost at the
+departure hour. Trace back from the cheapest terminal state. The
+[tests](../tests/test_charge_grid.py) compare the transitions to direct
+integration for each vehicle and the full recurrence to enumeration.
+
+This solves a **finite approximation**. It treats initial energy as
+already paid, holds the traffic hour fixed and can overprice a session
+by ignoring surplus carried from an earlier stop. In the actual
+simulation the pack retains that surplus. The simulator prices initial
+energy consumed, advances the clock, draws queues, applies risk and
+checks the constraints again. It ranks the new plans alongside all
+the original options. When selected, the independent deadline check
+covers the expanded set. The JSON field `diagnostics.charge_grid`
+reports the original score, seed itineraries and extra evaluations.
 
 ### What a failed energy search means
 
