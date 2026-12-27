@@ -5,7 +5,6 @@ from dataclasses import replace
 import numpy as np
 from scipy.special import ndtri
 
-from ..charging import EFFICIENCY
 from .driving import ENERGY
 from .graph import cost
 
@@ -29,13 +28,13 @@ def refine_targets(evaluation, driving, *, network=None, between=None):
     cap = req.capacity
     inventory = np.full(draw.shape, req.battery, dtype=float)
     grid = cap * np.linspace(0, 1, 101)
-    unit = req.public_price / EFFICIENCY
     overhead = req.session_fee + req.vot * (req.queue + req.connect)
 
     def visit(arrival, target, station):
         end = np.maximum(arrival, target)
         bought = end - arrival
         delay = req.charging(station).minutes(arrival, end, cap)
+        unit = req.public_price / req.efficiency(station)
         cost = bought * unit + (bought > 1e-8) * overhead + req.vot * delay
         return end, cost
 

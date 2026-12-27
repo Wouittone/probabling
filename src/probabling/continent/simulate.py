@@ -8,7 +8,6 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.special import ndtr, ndtri
 
-from ..charging import EFFICIENCY
 from ..model import reliability
 from .aggregates import STALE_DAYS
 from .calibration import model
@@ -165,7 +164,7 @@ class Simulation:
             if (
                 not site
                 or site != inbound.destination
-                or site.plug != req.connector
+                or site.plug not in (req.connector, req.ac_connector)
                 or site.name in req.unavailable
             ):
                 raise ValueError("Mismatched or unavailable charging stop")
@@ -205,7 +204,8 @@ class Simulation:
                     "connector": s.plug,
                     "node": s.node,
                     "coordinates": [s.lat, s.lon],
-                    "kw": min(s.kw, req.charger_kw),
+                    "kw": req.power_limit(s),
+                    "input_kwh": float(kwh.mean()) / req.efficiency(s),
                     "estimated_kw": s.estimated,
                     "verified": s.verified,
                     "access_m": s.meters,
@@ -218,7 +218,9 @@ class Simulation:
                     "probability_of_charging": float(plugs.mean()),
                 }
                 charged += kwh
-                paid += plugs * req.session_fee + kwh * req.public_price / EFFICIENCY
+                paid += (
+                    plugs * req.session_fee + kwh * req.public_price / req.efficiency(s)
+                )
                 pause += stop_time
                 elapsed += stop_time
                 inventory = target

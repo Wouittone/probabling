@@ -122,7 +122,9 @@ def recover(planner, current, destination, req, incident):
 
     if not req.flexible:
         return alert("strict_fallback")
-    if not any(site.name == incident.failed_site for site in planner.stations):
+    if not any(
+        site.name == incident.failed_site for site in planner.station_records(req)
+    ):
         return alert("unknown_site")
     stops = req.max_stops
     if stops is not None:

@@ -27,6 +27,10 @@ class Station:
     label: str = ""
     hours: str = ""
 
+    @property
+    def is_ac(self):
+        return self.plug in AFDC_AC.values()
+
 
 def afdc_sites(path, *, level2=False):
     """Keep distinct AC and DC connector records even at a shared AFDC ID."""
@@ -179,14 +183,14 @@ def load(directory, *, level2=False):
     return [Station(**s) for s in json.loads(path.read_bytes())]
 
 
-def compatible(stations, plug, unavailable, *, shortest_access=False):
-    """Prefer known high power, or minimize driveway energy for a range test."""
+def compatible(stations, plug, unavailable, *, shortest_access=False, ac_plug=None):
+    """Prefer DC at a shared junction, or minimize access energy for range."""
     # A site can be present in several feeds. Suppress duplicate records at
     # the failed junction or within 100 m of the unavailable coordinates.
     failed = [s for s in stations if s.name in unavailable] if unavailable else []
     selected = {}
     for station in stations:
-        if station.plug != plug or station.name in unavailable:
+        if station.plug not in (plug, ac_plug) or station.name in unavailable:
             continue
         if failed and any(
             station.node == s.node
@@ -203,8 +207,8 @@ def compatible(stations, plug, unavailable, *, shortest_access=False):
 
         def preference(s):
             if shortest_access:
-                return (-s.meters, not s.estimated, s.kw)
-            return (not s.estimated, s.kw, -s.meters)
+                return (-s.meters, not s.is_ac, not s.estimated, s.kw)
+            return (not s.is_ac, not s.estimated, s.kw, -s.meters)
 
         if old is None or preference(station) > preference(old):
             selected[station.node] = station

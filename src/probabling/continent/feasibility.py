@@ -4,7 +4,6 @@ import math
 
 import numpy as np
 
-from ..charging import EFFICIENCY
 from .driving import AC_EFFICIENCY, BASE, DELAY, ENERGY, KM, MODES, TOLLED
 from .search import Corridor, Leg
 
@@ -87,7 +86,7 @@ def _leg_plans(network, origin, destination, driving, weights, start, original, 
             price = req.home_price / AC_EFFICIENCY
             if start:
                 charge = float(req.charging(start).minutes(0, target, req.capacity))
-                price = req.public_price / EFFICIENCY
+                price = req.public_price / req.efficiency(start)
             money = kwh * price + summary[TOLLED] * req.toll_per_km
             score = money + req.vot * (minutes + charge)
             options.append((minutes, score, Leg(start, target, mode, path, end)))

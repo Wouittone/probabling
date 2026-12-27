@@ -827,3 +827,75 @@ def test_reconnect_respects_energy_and_does_not_change_visit_count(simulate):
         ev = simulate(net, drive).run(route)
         assert ev["status"] == "ok"
         assert ev["stops"] == 2
+
+
+def test_ac_is_optional_and_respects_onboard_power_billing_and_connector(simulate):
+    from probabling.continent.planner import Planner
+
+    net = Line([25, 45])
+    ac = replace(station(1, 11), plug="j1772")
+    req = Trip(capacity=19, battery=8, ac_kw=6.6, queue=0, connect=0, max_stops=1)
+    planner = Planner(net, [ac])
+    assert not planner.solve(0, 2, replace(req, ac_kw=None)).alternatives
+    result = planner.solve(0, 2, req)
+    plan = result.alternatives[0]
+    assert plan["stops"] == 1
+    charge = plan["legs"][1]["station"]
+    assert charge["connector"] == result.as_dict(net)["ac_connector"] == "j1772"
+    assert charge["kw"] == 6.6
+    assert charge["input_kwh"] == pytest.approx(charge["added_kwh"] / 0.9)
+    assert charge["minutes"] == pytest.approx(charge["input_kwh"] * 60 / 6.6)
+    assert plan["charging_eur"] == pytest.approx(
+        charge["input_kwh"] * req.public_price + req.session_fee
+    )
+    assert req.power_limit(replace(ac, kw=3.6)) == 3.6
+    assert not planner.solve(0, 2, replace(req, ac_plug="nacs-ac")).alternatives
+    assert not planner.solve(0, 2, replace(req, unavailable=(ac.name,))).alternatives
+    assert not planner.solve(0, 2, replace(req, max_stops=0)).alternatives
+    assert not planner.solve(0, 2, replace(req, ac_kw=None)).alternatives
+    with pytest.raises(ValueError, match="Mismatched"):
+        simulate(net, Driving(replace(req, ac_kw=None))).run(plan.legs)
+
+
+def test_combined_charging_counts_both_connector_types_and_respects_taper(simulate):
+    from probabling.continent.planner import Planner
+
+    req = Trip(capacity=15, battery=10, ac_kw=11, max_stops=2)
+    dc = station(1, 50)
+    ac = replace(station(2, 7.2), plug="j1772")
+    planner = Planner(Line([28, 55, 55]), [dc, ac])
+    trip = planner.solve(0, 3, req)
+    best = trip.alternatives[0]
+    assert [leg.station for leg in best.legs] == [None, dc, ac]
+    assert not planner.solve(0, 3, replace(req, max_stops=1)).alternatives
+    sessions = [leg["station"] for leg in best["legs"][1:]]
+    for s, eff in zip(sessions, [0.95, 0.9], strict=True):
+        assert s["input_kwh"] * eff == pytest.approx(s["added_kwh"])
+    leaf = Trip(curve="leaf", ac_kw=6.6)
+    curve = leaf.charging(ac)
+    assert curve.minutes(35, 36, 36) > 60 / (6.6 * 0.90)
+    tesla = Trip(curve="model3", ac_kw=10)
+    assert tesla.ac_connector == "nacs-ac"
+    with pytest.raises(ValueError, match="Incompatible"):
+        tesla.charging(ac)
+
+
+def test_ac_file_only_loaded_when_enabled(tmp_path, simulate):
+    from probabling.continent.planner import Planner
+
+    net = Line([25, 45])
+    net.directory = tmp_path
+    (tmp_path / "stations.json").write_text("[]")
+    planner = Planner(net)
+    req = Trip(capacity=19, battery=8)
+    assert not planner.solve(0, 2, req).alternatives
+    with pytest.raises(FileNotFoundError, match="--level2"):
+        planner.solve(0, 2, replace(req, ac_kw=7.2))
+
+
+@pytest.mark.parametrize("kw", [0, -1, 20, float("nan")])
+def test_bad_onboard_limit(kw):
+    with pytest.raises(ValueError):
+        Trip(ac_kw=kw)
+    with pytest.raises(ValueError):
+        Trip(ac_plug="j1772")

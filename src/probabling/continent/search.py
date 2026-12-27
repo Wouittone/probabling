@@ -11,7 +11,6 @@ from functools import lru_cache
 
 import numpy as np
 
-from ..charging import EFFICIENCY
 from .driving import AC_EFFICIENCY, BASE, DELAY, ENERGY, KM, MODES, TOLLED
 from .stations import Station
 
@@ -81,7 +80,7 @@ def _branches(network, vertices, sites, driving, budget):
         rank = (
             minutes
             + 2 * s.meters / 250
-            + 60 * min(30, driving.req.capacity / 2) / min(s.kw, driving.req.charger_kw)
+            + 60 * min(30, driving.req.capacity / 2) / driving.req.power_limit(s)
         )
         selected.append((rank, Branch(s, i, j, tuple(into), tuple(out))))
     return selected
@@ -287,7 +286,9 @@ class Corridor:
                                 )
                                 fee = (
                                     req.session_fee
-                                    + purchase * req.public_price / EFFICIENCY
+                                    + purchase
+                                    * req.public_price
+                                    / req.efficiency(a.station)
                                 )
                             entry = (
                                 int(req.departure_hour + (state.minutes + pause) / 60)

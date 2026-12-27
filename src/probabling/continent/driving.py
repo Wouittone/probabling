@@ -5,12 +5,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..charging import CURVES
+from ..charging import CURVES, EFFICIENCY
 from ..model import SIGMA, Request, energy_factor
 from .calibration import consumption, model
 from .clock import instant
 from .graph import ASSUMED, LINK, LOCAL, SIGNAL, TABLE_SHAPE, TOLL, cost
-from .stations import COMPATIBLE
+from .stations import AFDC_AC, COMPATIBLE
 
 
 @dataclass(frozen=True)
@@ -23,6 +23,8 @@ class Trip(Request):
     departure: str | None = None
     use_terrain: bool = True
     charger_kw: float = 350
+    ac_kw: float | None = None
+    ac_plug: str | None = None
     power_factor: float = 1.0
     consumption_factor: float = 1.0
     energy_sigma: float = SIGMA
@@ -58,6 +60,14 @@ class Trip(Request):
             )
         if self.plug is not None and self.plug not in COMPATIBLE.values():
             raise ValueError("Invalid DC connector")
+        if self.ac_kw is not None and not 0 < self.ac_kw <= 19.2:
+            raise ValueError("Level 2 onboard input must be in (0, 19.2] kW")
+        if self.ac_plug is not None and (
+            self.ac_plug not in AFDC_AC.values() or self.ac_kw is None
+        ):
+            raise ValueError(
+                "Choose an AC connector together with the onboard AC limit"
+            )
         if (
             not 0 <= self.departure_hour < 24
             or type(self.samples) is not int
@@ -93,13 +103,33 @@ class Trip(Request):
         return self.plug or COMPATIBLE[self.curve]
 
     @property
+    def ac_connector(self):
+        if self.ac_kw is None:
+            return None
+        return self.ac_plug or ("nacs-ac" if self.curve == "model3" else "j1772")
+
+    @property
     def flexible(self):
         return self.deviation_minutes is not None
 
+    def power_limit(self, station):
+        if station.is_ac:
+            if station.plug != self.ac_connector:
+                raise ValueError("Incompatible AC station")
+            return min(self.ac_kw, station.kw)
+        return min(self.charger_kw, station.kw)
+
+    @staticmethod
+    def efficiency(station):
+        return AC_EFFICIENCY if station.is_ac else EFFICIENCY
+
     def charging(self, station):
-        return CURVES[self.curve].at(
-            min(self.charger_kw, station.kw), power_factor=self.power_factor
-        )
+        limit = self.power_limit(station)
+        if station.is_ac:
+            # The curve uses DC input kW. Preserve its pack-side acceptance
+            # bound and convert AC input to the equivalent DC connector kW.
+            limit *= AC_EFFICIENCY / EFFICIENCY
+        return CURVES[self.curve].at(limit, power_factor=self.power_factor)
 
 
 # Columns in a per-segment additive summary.

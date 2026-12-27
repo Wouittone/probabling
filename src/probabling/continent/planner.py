@@ -127,6 +127,7 @@ class Outcome:
             "status": self.status,
             "request": asdict(self.request),
             "connector": self.request.connector,
+            "ac_connector": self.request.ac_connector,
             "origin": self.origin,
             "destination": self.destination,
             "diagnostics": self.diagnostics,
@@ -207,14 +208,32 @@ class Planner:
         self.observations = observations
         self.network = network
         self.stations = load(network.directory) if stations is None else stations
+        # Explicit fixtures supply their own complete station set. The optional
+        # AFDC file is large enough to keep it out of ordinary DC requests.
+        self._mixed = stations
         self.by_plug = {}
 
-    def _sites(self, req):
-        if req.unavailable:
-            return compatible(self.stations, req.connector, req.unavailable)
-        if req.connector not in self.by_plug:
-            self.by_plug[req.connector] = compatible(self.stations, req.connector, ())
-        return self.by_plug[req.connector]
+    def station_records(self, req):
+        if req.ac_connector is None:
+            return self.stations
+        if self._mixed is None:
+            self._mixed = self.stations + load(self.network.directory, level2=True)
+        return self._mixed
+
+    def _sites(self, req, *, shortest_access=False):
+        key = (req.connector, req.ac_connector, shortest_access)
+        if not req.unavailable and key in self.by_plug:
+            return self.by_plug[key]
+        selected = compatible(
+            self.station_records(req),
+            req.connector,
+            req.unavailable,
+            ac_plug=req.ac_connector,
+            shortest_access=shortest_access,
+        )
+        if not req.unavailable:
+            self.by_plug[key] = selected
+        return selected
 
     def plan(self, start, end, req):
         origin, first = self.network.snap(start)
@@ -371,9 +390,7 @@ class Planner:
         ):
             # At the same junction a lower-power charger with shorter
             # access can be the only reachable option.
-            nearest = compatible(
-                self.stations, req.connector, req.unavailable, shortest_access=True
-            )
+            nearest = self._sites(req, shortest_access=True)
             witness = find_witness(n, origin, destination, driving, nearest)
             outcome.diagnostics["range_search"] = {
                 "status": witness.status,

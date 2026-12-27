@@ -69,3 +69,18 @@ def test_reject_incomplete_download(tmp_path):
     path.write_text('{"total_results":3,"fuel_stations":[]}')
     with pytest.raises(ValueError, match="Incomplete AFDC"):
         list(afdc_sites(path))
+
+
+def test_ac_and_dc_duplicates_cannot_bypass_an_outage():
+    from dataclasses import replace
+
+    from probabling.continent.stations import Station, compatible
+
+    dc = Station("fast", 4, 50, 20, 45, -72, "ccs", "", "US")
+    ac = replace(dc, name="local", plug="j1772", kw=6, meters=5)
+    sites = [ac, dc]
+    assert compatible(sites, "ccs", (), ac_plug="j1772") == {4: dc}
+    assert compatible(sites, "ccs", (), ac_plug="j1772", shortest_access=True) == {
+        4: ac
+    }
+    assert not compatible(sites, "ccs", ("fast",), ac_plug="j1772")

@@ -5,7 +5,6 @@ from heapq import nsmallest
 import numpy as np
 from scipy.special import ndtri
 
-from ..charging import EFFICIENCY
 from .driving import AC_EFFICIENCY, BASE, DELAY, ENERGY, KM, MODES, TOLLED
 from .search import Leg
 
@@ -55,7 +54,7 @@ def _screen(driving, site, inbound, outbound, draws):
     initial = np.minimum(req.battery, summary[..., ENERGY, None] * draws).mean(axis=-1)
     money = (
         initial * req.home_price / AC_EFFICIENCY
-        + purchase.mean(axis=-1) * req.public_price / EFFICIENCY
+        + purchase.mean(axis=-1) * req.public_price / req.efficiency(site)
         + req.session_fee * visits
         + summary[..., TOLLED] * req.toll_per_km
     )
