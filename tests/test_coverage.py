@@ -68,6 +68,50 @@ def test_survey_keeps_one_way_sources_and_sinks_without_counting_unused_slots(
         survey["coverage"](graph, distance_table(), {2: 0}, 10, 0.1)
 
 
+def test_survey_counts_compatible_ac_and_shortest_driveway(monkeypatch):
+    from probabling.continent.stations import Station
+
+    monkeypatch.syspath_prepend("scripts/continent")
+    evaluate = runpy.run_path("scripts/continent/charger_access.py")["evaluate"]
+    monkeypatch.setitem(
+        evaluate.__globals__, "coverage", lambda graph, table, access, *rest: access
+    )
+    sites = [
+        Station(
+            str(node),
+            node,
+            7 if plug in ("nacs-ac", "j1772") else 50,
+            meters,
+            0,
+            0,
+            plug,
+            "",
+            "US",
+        )
+        for node, meters, plug in (
+            (0, 100, "ccs"),
+            (1, 200, "nacs"),
+            (2, 300, "chademo"),
+            (3, 10, "j1772"),
+            (4, 10, "nacs-ac"),
+            (0, 20, "j1772"),
+        )
+    ]
+    for mode in ("normal", "range"):
+        dc = evaluate(None, sites, "id4", mode)
+        mixed = evaluate(None, sites, "id4", mode, ac_kw=6.6)
+        assert set(dc) == {0} and set(mixed) == {0, 3}
+        assert mixed[0] == pytest.approx(dc[0] / 5)
+        assert evaluate(None, sites, "id4", mode, ac_kw=11) == mixed
+        assert set(evaluate(None, sites, "model3", mode, ac_kw=6.6)) == {1, 4}
+        assert set(evaluate(None, sites, "leaf", mode, ac_kw=6.6)) == {0, 2, 3}
+        heated = evaluate(None, sites, "id4", mode, hvac_kw=2.2, ac_kw=6.6)
+        assert heated.keys() == mixed.keys()
+        assert all(heated[node] > mixed[node] for node in mixed)
+    with pytest.raises(ValueError, match="Level 2"):
+        evaluate(None, sites, "id4", "range", ac_kw=0)
+
+
 def test_results_join_and_compressed_inputs(tmp_path):
     module = runpy.run_path("scripts/continent/coverage.py")
     summary = {"curves": ["id4", "leaf"], "samples": 512, "pairs": 1, "requests": 2}

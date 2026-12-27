@@ -122,10 +122,14 @@ def coverage(net, metric, access, capacity, rate):
     }
 
 
-def evaluate(net, stations, curve, mode, hvac_kw=0):
-    req = Trip(curve=curve, hvac_kw=hvac_kw)
+def evaluate(net, stations, curve, mode, hvac_kw=0, ac_kw=None):
+    req = Trip(curve=curve, hvac_kw=hvac_kw, ac_kw=ac_kw)
     driving = Driving(req)
-    available = compatible(stations, req.connector, (), shortest_access=True)
+    # Any positive onboard power allows refilling for this energy-only
+    # survey. A trip must separately account for the duration of a stop.
+    available = compatible(
+        stations, req.connector, (), shortest_access=True, ac_plug=req.ac_connector
+    )
     rate = float(driving.approach(1000)[ENERGY]) / 1000
     table = driving.range_metric() if mode == "range" else driving.energy["normal"]
     return coverage(
@@ -203,12 +207,12 @@ def write_results(dest, data, settings):
     return report
 
 
-def run(graph, output, workers, hvac_kw=0, resume=False):
+def run(graph, output, workers, hvac_kw=0, resume=False, ac_kw=None):
     from benchmark import Checkpoint, model_identity
 
     net = Network(graph)
     stations = load(graph)
-    req = Trip(hvac_kw=hvac_kw)
+    req = Trip(hvac_kw=hvac_kw, ac_kw=ac_kw)
     settings = {
         "graph": net.stats,
         "census": junction_census(net),
@@ -225,13 +229,22 @@ def run(graph, output, workers, hvac_kw=0, resume=False):
     }
     if hvac_kw:
         settings["hvac_kw"] = hvac_kw
+    if ac_kw is not None:
+        stations += load(graph, level2=True)
+        settings["ac_kw"] = ac_kw
+        settings["stations_ac_sha256"] = hashlib.sha256(
+            (graph / "stations-ac.json").read_bytes()
+        ).hexdigest()
+        settings["ac_connectors"] = {
+            curve: Trip(curve=curve, ac_kw=ac_kw).ac_connector for curve in CURVES
+        }
     output.mkdir(exist_ok=True, parents=True)
     t = perf_counter()
 
     def survey(job):
         curve, mode = job
         print("Starting", curve, mode, flush=True)
-        result = evaluate(net, stations, curve, mode, hvac_kw)
+        result = evaluate(net, stations, curve, mode, hvac_kw, ac_kw)
         print(
             "Finished",
             curve,
@@ -266,10 +279,22 @@ if __name__ == "__main__":
         help="reuse completed vehicle and speed combinations",
     )
     p.add_argument("--hvac-kw", type=float, default=Trip.hvac_kw)
+    p.add_argument(
+        "--ac-kw",
+        type=float,
+        help="include compatible Level 2 stations with this onboard limit",
+    )
     args = p.parse_args()
     print(
         json.dumps(
-            run(args.graph, args.output, args.workers, args.hvac_kw, args.resume),
+            run(
+                args.graph,
+                args.output,
+                args.workers,
+                args.hvac_kw,
+                args.resume,
+                args.ac_kw,
+            ),
             indent=2,
         )
     )
