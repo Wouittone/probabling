@@ -1,7 +1,7 @@
 id,astar_ms,astar_settled,dijkstra_ms,dijkstra_settled,road_check
-ny-chicago,460.651,355181,46188.464,10928393,equal
-toronto-montreal,43.884,59450,1330.706,1099146,equal
-vancouver-calgary,192.04,106548,827.826,1212165,equal
-mexico-monterrey,684.594,226328,8133.963,3678348,equal
-portland-san-diego,18882.379,566807,91152.093,5168450,equal
-sf-new-york,5804.649,2760850,68920.848,30861895,equal
+ny-chicago,359.422,355181,17410.025,10928393,equal
+toronto-montreal,34.036,59450,599.904,1099146,equal
+vancouver-calgary,65.589,106548,522.305,1212165,equal
+mexico-monterrey,680.182,226328,4028.701,3678348,equal
+portland-san-diego,1146.129,566807,4255.552,5168450,equal
+sf-new-york,7478.287,2760850,106928.489,30861895,equal

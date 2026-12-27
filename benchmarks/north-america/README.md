@@ -93,9 +93,9 @@ shown. The table counts every request, including failures.
 | [Urban](urban.json) | 80 / 80 | 0 | 0 | 0.115 s |
 | [Urban at 3%](low-soc/urban.json) | 68 / 80 | 44 | 1 | 0.789 s |
 | [Held-out urban at 3%](holdout/low-soc/urban.json) | 74 / 80 | 56 | 1 | 0.887 s |
-| [Named trips](trips.json) | 138 / 140 | 39 | 7 | 2.565 s |
+| [Named trips](trips.json) | 138 / 140 | 39 | 7 | 6.062 s |
 | [Held-out intercity](holdout/trips.json) | 77 / 80 | 64 | 36 | 8.863 s |
-| [Long distance](long.json) | 23 / 24 | 23 | 75 | 376.076 s |
+| [Long distance](long.json) | 23 / 24 | 23 | 75 | 147.997 s |
 
 Measured in a Linux x86-64 VM with a virtual Intel Xeon CPU, 23 GiB RAM,
 Python 3.14.11 and NumPy 2.5.5. Times include ranking and explanations and
@@ -103,6 +103,14 @@ exclude graph loading, geometry serialization and HTML generation. File
 cache and concurrent workloads varied. The urban p95 results are under
 two seconds on this machine. A phone requires its own measurements.
 Long-distance calculations can take minutes.
+
+The local grid, named and long workloads were repeated at commit
+`5fff277` after adding the distance bound for skipping impossible
+station pairs. All 10,320 EV results and 2,580 A* and Dijkstra
+comparisons were unchanged except for timing. The preceding named and
+long p95 values were 2.565 s and 376.076 s. The large changes in both
+directions illustrate how much VM load and page caching can affect these
+measurements.
 
 [Grid pairs](pairs.csv) use the spatially ordered quartiles of junctions
 belonging to the largest strongly connected component size represented in
