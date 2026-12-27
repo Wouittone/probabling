@@ -10,6 +10,7 @@
   "samples": 4096,
   "seed": 42,
   "departure_hour": 12,
+  "initial_soc": 0.8,
   "power_factor": 1.0,
   "consumption_factor": 1.0,
   "energy_sigma": 0.08,
@@ -17,7 +18,24 @@
   "risk": "neutral",
   "vot": 0.8,
   "uses_terrain": true,
-  "landmark_nodes": [],
+  "landmark_nodes": [
+    35222959,
+    15875080,
+    42315077,
+    34030073,
+    46012560,
+    8640682,
+    47401643,
+    14293129,
+    45727066,
+    8792649,
+    48052283,
+    102266,
+    35043546,
+    30076884,
+    2016609,
+    43457253
+  ],
   "graph": {
     "version": 1,
     "ways": 30869935,
@@ -33,9 +51,10 @@
   "numpy": "2.5.5",
   "machine": "x86_64",
   "latency_scope": "loaded graph to ranked alternatives and explanations, excluding geometry and file exports",
-  "load_seconds": 1.808,
-  "wall_seconds": 353.771,
-  "first_request_ms": 879.904,
+  "load_seconds": 0.599,
+  "wall_seconds": 80.013,
+  "reused_measurements": 0,
+  "first_request_ms": 250.402,
   "requests": 140,
   "statuses": {
     "ok": 138,
@@ -45,9 +64,9 @@
     "exhausted": 2
   },
   "ms_p50_p95_max_including_failures": [
-    289.618,
-    12892.406,
-    27167.781
+    119.441,
+    2720.359,
+    6246.834
   ],
   "with_charging": 39,
   "max_stops": 7,
@@ -74,14 +93,14 @@
     "equal": 35
   },
   "astar_ms_p50_p95_max": [
-    26.895,
-    2333.998,
-    3394.558
+    10.314,
+    49.391,
+    129.621
   ],
   "dijkstra_ms_p50_p95_max": [
-    27.718,
-    2445.656,
-    3027.712
+    28.521,
+    898.482,
+    1489.678
   ],
   "mean_replay_on_time_at_p95": 0.949089,
   "replay_score_abs_delta_p50_p95_max": [
@@ -97,9 +116,9 @@
       },
       "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        312.366,
-        18219.657,
-        27167.781
+        154.725,
+        2786.144,
+        3155.248
       ],
       "with_charging": 10,
       "max_stops": 3,
@@ -136,9 +155,9 @@
       },
       "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        236.287,
-        12779.322,
-        26758.043
+        90.805,
+        2196.136,
+        3114.912
       ],
       "with_charging": 7,
       "max_stops": 3,
@@ -175,9 +194,9 @@
       },
       "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        221.893,
-        13000.318,
-        20164.38
+        87.9,
+        2749.565,
+        6246.834
       ],
       "with_charging": 7,
       "max_stops": 4,
@@ -217,9 +236,9 @@
         "exhausted": 2
       },
       "ms_p50_p95_max_including_failures": [
-        418.978,
-        10808.702,
-        15548.473
+        243.825,
+        2321.31,
+        3339.37
       ],
       "with_charging": 15,
       "max_stops": 7,
