@@ -4,6 +4,7 @@ import argparse
 import os
 import subprocess
 import sysconfig
+import tempfile
 from pathlib import Path
 
 import pybind11
@@ -32,22 +33,26 @@ def main():
             [*flags, "native/compile.cpp", "-lz", "-o", OUT / "compile"], check=True
         )
     if args.target != "compiler":
-        suffix = sysconfig.get_config_var("EXT_SUFFIX")
-        subprocess.run(
-            [
-                *flags,
-                "-fPIC",
-                "-shared",
-                "-fvisibility=hidden",
-                "-fno-strict-aliasing",
-                "-I" + pybind11.get_include(),
-                "-I" + sysconfig.get_paths()["include"],
-                "native/engine.cpp",
-                "-o",
-                OUT / ("_evroads" + suffix),
-            ],
-            check=True,
-        )
+        name = "_evroads" + sysconfig.get_config_var("EXT_SUFFIX")
+        # Do not truncate a library already mapped by an active planner.
+        with tempfile.TemporaryDirectory(dir=OUT) as directory:
+            library = Path(directory) / name
+            subprocess.run(
+                [
+                    *flags,
+                    "-fPIC",
+                    "-shared",
+                    "-fvisibility=hidden",
+                    "-fno-strict-aliasing",
+                    "-I" + pybind11.get_include(),
+                    "-I" + sysconfig.get_paths()["include"],
+                    "native/engine.cpp",
+                    "-o",
+                    library,
+                ],
+                check=True,
+            )
+            library.replace(OUT / name)
 
 
 if __name__ == "__main__":
