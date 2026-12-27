@@ -32,6 +32,68 @@ def metrics(row):
     ]
 
 
+def charging(folder, summary, cells):
+    """Keep junction-only cells separate from the sampled journey grid."""
+    path = folder / "charger-access.json"
+    if not path.exists():
+        return None
+    meta = json.loads(path.read_text())
+    if (
+        meta["graph"] != summary["graph"]
+        or meta["stations_sha256"] != summary["stations_sha256"]
+        or meta["terrain"] != summary["uses_terrain"]
+    ):
+        raise ValueError("Charger survey and journey grid use different inputs")
+    fields = [
+        "junctions",
+        "reach_3",
+        "reach_20",
+        "reach_80",
+        "reach_100",
+        "reach_80_deviation",
+        "connected",
+        "arcs",
+        "full_arcs",
+        "deviation_arcs",
+        "dm",
+        "full_dm",
+        "deviation_dm",
+    ]
+    modes = ("normal", "range")
+    curves = summary["curves"]
+    results = {}
+    totals = {(curve, mode): [0] * len(fields) for curve in curves for mode in modes}
+    for row in read(folder, "charger-access.csv"):
+        key, curve, mode = row["id"], row["curve"], row["mode"]
+        if (curve, mode) not in totals:
+            raise ValueError("Unknown vehicle or mode in charger survey")
+        entry = results.setdefault(key, {}).setdefault(curve, {})
+        if mode in entry:
+            raise ValueError(f"Duplicate charger survey in {key}")
+        values = [int(row[name]) for name in fields]
+        entry[mode] = values
+        total = totals[curve, mode]
+        for i, count in enumerate(values):
+            total[i] += count
+    for key, records in results.items():
+        if set(records) != set(curves) or any(
+            set(r) != set(modes) for r in records.values()
+        ):
+            raise ValueError(f"Incomplete charger survey in {key}")
+    if not cells.keys() <= results.keys():
+        raise ValueError("Charger survey is missing grid cells")
+    for (curve, mode), counts in totals.items():
+        expected = meta["profiles"][curve][mode]
+        if counts != [expected[name] for name in fields]:
+            raise ValueError("Charger survey totals disagree with the summary")
+    return {
+        "fields": {name: i for i, name in enumerate(fields)},
+        "cells": results,
+        "confidence": meta["confidence"],
+        "deviation_km": meta["deviation_km"],
+    }
+
+
 def collect(folder, names=None):
     summary = json.loads((folder / "grid.json").read_text())
     curves = summary["curves"]
@@ -76,6 +138,7 @@ def collect(folder, names=None):
     return {
         "cells": list(cells.values()),
         "limits": limits,
+        "charging": charging(folder, summary, cells),
         "curves": {c: names[c] for c in curves},
         "samples": summary["samples"],
         "arcs": graph.get("arcs"),

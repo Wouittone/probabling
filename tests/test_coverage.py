@@ -57,3 +57,60 @@ def test_results_join_and_compressed_inputs(tmp_path):
         out.write("49/-120,pair,leaf,ok,111,100,100,88,0\n")
     with pytest.raises(ValueError, match="Duplicate"):
         module["collect"](tmp_path)
+
+
+def test_access_can_have_junctions_with_no_incoming_roads(tmp_path, monkeypatch):
+    from probabling.charging import CURVES
+
+    monkeypatch.syspath_prepend("scripts/continent")
+    writer = runpy.run_path("scripts/continent/charger_access.py")["write_results"]
+    collect = runpy.run_path("scripts/continent/coverage.py")["charging"]
+    meta = {
+        "graph": {"arcs": 1, "junctions": 2},
+        "stations_sha256": "digest",
+        "terrain": True,
+        "confidence": 0.999,
+        "deviation_km": 10,
+    }
+    summary = {**meta, "uses_terrain": True, "curves": list(CURVES)}
+    node = {
+        "junctions": 1,
+        "connected": 1,
+        "reach_3": 0,
+        "reach_20": 1,
+        "reach_80": 1,
+        "reach_100": 1,
+        "reach_80_deviation": 0,
+        "arcs": 0,
+        "full_arcs": 0,
+        "deviation_arcs": 0,
+        "dm": 0,
+        "full_dm": 0,
+        "deviation_dm": 0,
+    }
+    link = {**node, "arcs": 1, "full_arcs": 1, "dm": 100, "full_dm": 100}
+    rows = {
+        (car, mode): {"40/-100": node, "40/-101": link}
+        for car in CURVES
+        for mode in ("normal", "range")
+    }
+    writer(tmp_path, rows, meta)
+    info = collect(tmp_path, summary, {"40/-101": None})
+    assert info["confidence"] == 0.999
+    cells, fields = info["cells"], info["fields"]
+    assert cells["40/-100"]["leaf"]["range"][fields["arcs"]] == 0
+    assert cells["40/-101"]["id4"]["normal"][fields["dm"]] == 100
+    with pytest.raises(ValueError, match="different inputs"):
+        collect(tmp_path, dict(summary, stations_sha256="changed"), {})
+    with pytest.raises(ValueError, match="missing grid cells"):
+        collect(tmp_path, summary, {"40/-110": None})
+    csv_path = tmp_path / "charger-access.csv.gz"
+    lines = gzip.decompress(csv_path.read_bytes()).splitlines(keepends=True)
+    for replacement, error in [
+        (lines[:-1], "Incomplete"),
+        ([*lines, lines[-1]], "Duplicate"),
+        ([lines[0], *(line for line in lines[1:] if b"40/-101" in line)], "totals"),
+    ]:
+        csv_path.write_bytes(gzip.compress(b"".join(replacement)))
+        with pytest.raises(ValueError, match=error):
+            collect(tmp_path, summary, {})

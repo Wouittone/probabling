@@ -20,6 +20,10 @@ p,small,th,.label{color:var(--muted)}
 section{padding:28px 0 22px;align-items:flex-end}
 section p{margin-top:7px}
 label{font-weight:600;display:grid;gap:6px;max-width:100%}
+[hidden]{display:none!important}
+.filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.filters label{flex:1;min-width:min(100%,230px)}
+.filters select{width:100%}
 button,select{font:inherit;background:white;color:var(--ink);border:1px solid #aebfbd;border-radius:8px;cursor:pointer;padding:9px 11px;max-width:100%}
 select{font-weight:500;min-width:0}
 button:hover{background:#e2eee9}
@@ -60,44 +64,83 @@ a{color:inherit}
 <main>
 <section>
 <div><h1>North America road tests</h1><p id="subtitle"></p></div>
-<label>Vehicle<select id="vehicle"></select></label>
 </section>
+<div class="filters">
+<label id="measurePicker" hidden>Map measure<select id="measure">
+<option value="trip">Local journey outcomes</option>
+<optgroup label="Junctions within reach of a DC charger">
+<option value="reach_3">Access at 3% charge</option>
+<option value="reach_20">Access at 20% charge</option>
+<option value="reach_80">Access at 80% charge</option>
+<option value="reach_100">Access at full charge</option>
+<option value="reach_80_deviation">Access at 80% with 10 km allowance</option>
+</optgroup>
+<optgroup label="Drivable between two DC charging visits">
+<option value="full_dm">Share of directed road length</option>
+<option value="deviation_dm">Road length with 10 km allowance</option>
+<option value="full_arcs">Share of directed links</option>
+<option value="deviation_arcs">Links with 10 km allowance</option>
+</optgroup></select></label>
+<label>Vehicle<select id="vehicle"></select></label>
+<label id="speedPicker" hidden>Cruising policy<select id="speed">
+<option value="range">Lowest energy on each link</option>
+<option value="normal">Normal speed</option></select></label>
+</div>
 <div id="stats" aria-live="polite"></div>
 <div class="layout">
 <div class="plot">
 <div id="map"><canvas aria-label="Select a tested location by clicking a marker or from the grid cell list."></canvas>
 <div class="tools"><button id="in" aria-label="Zoom in around selected cell">+</button><button id="out" aria-label="Zoom out">−</button><button id="reset">Reset</button></div>
 </div>
-<div class="legend"><span><b style="color:#007361">●</b>No stop</span><span><b style="color:#2c57bc">◆</b>Charging</span><span><b style="color:#a0390f">×</b>No plan</span><span><b>○</b>Disconnected</span></div>
+<div class="legend" id="journeyKey"><span><b style="color:#007361">●</b>No stop</span><span><b style="color:#2c57bc">◆</b>Charging</span><span><b style="color:#a0390f">×</b>No plan</span><span><b>○</b>Disconnected</span></div>
+<div class="legend" id="accessKey" hidden><span><b style="color:#007361">●</b>99% to 100%</span><span><b style="color:#2c57bc">◆</b>90% to &lt;99%</span><span><b style="color:#a0390f">×</b>Above 0%, below 90%</span><span><b>○</b>Zero</span></div>
 </div>
 <aside class="panel">
-<div class="row"><h2>Inspect a journey</h2></div>
+<div class="row"><h2 id="inspectTitle">Inspect a journey</h2></div>
 <div class="row"><button id="charge">Next charging trip</button><button id="next">Next failure</button></div>
 <label>Grid cell<select id="cell"></select></label>
 <div aria-live="polite">
 <p id="location"></p><div id="selected"></div>
-<table><thead><tr><th>Profile</th><th>km</th><th>min</th><th>Stops</th><th>Score €</th></tr></thead><tbody id="profiles"></tbody></table>
+<table><thead><tr id="columns"></tr></thead><tbody id="profiles"></tbody></table>
 <div id="note"></div>
 <p id="calibration" style="margin-top:14px;font-size:14px"></p>
 </div>
 </aside>
 </div>
 <div id="evidence" class="panel">
-<div><b>Road search</b><p id="roadCheck"></p></div>
-<div><b>What the markers mean</b><p>Each marker represents a 1° cell with road data. A pair of junctions or one directed edge is tested there. A marker does not imply coverage of every possible trip.</p></div>
+<div><b id="testLabel">Road search</b><p id="roadCheck"></p></div>
+<div><b>What the markers mean</b><p id="meaning"></p></div>
 <div><b>Limits of this test</b><p id="scope"></p></div>
 </div>
-<footer><span>Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL) · Map context from <a href="https://naturalearthdata.com/">Natural Earth</a></span><span>Estimates for research only</span></footer>
+<footer><span>Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL) · Map context from <a href="https://naturalearthdata.com/">Natural Earth</a><br>Chargers from <a href="https://afdc.energy.gov/stations/">AFDC</a>, <a href="https://openchargemap.org/">Open Charge Map</a> (CC BY 4.0) and OpenStreetMap</span><span>Estimates for research only</span></footer>
 </main>
 <script type="application/json" id="results">__RESULTS__</script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-const data=JSON.parse($('results').textContent), cells=data.cells;
+const data=JSON.parse($('results').textContent), survey=data.charging;
+const byPlace=new Map(data.cells.map(c=>[c[0]+'/'+c[1],c]));
+const allCells=Array.from(data.cells);
+if(survey){
+ for(const id of Object.keys(survey.cells)){
+  if(!byPlace.has(id))allCells.push(id.split('/').map(Number));
+ }
+ $('measurePicker').hidden=false;
+ for(const option of $('measure').options){
+  option.textContent=option.textContent.replace('10 km',survey.deviation_km+' km');
+ }
+}
+let cells=data.cells, measure='trip', mode='range', unit='', kinds=[], dots=[];
 const vehicles=Object.keys(data.curves), names={ioniq5:'Ioniq 5',leaf:'Leaf',model3:'Model 3',id4:'ID.4'};
 const num=n=>Math.round(n).toLocaleString('en-US');
-const edges=cells.filter(c=>c[2]==='arc').length;
-$('subtitle').textContent=num(cells.length-edges)+' local pairs and '+num(edges)+' single edges, each tested with '+vehicles.length+' EV profiles.';
+const edges=data.cells.filter(c=>c[2]==='arc').length;
+const equal=data.cells.filter(c=>c[3]==='equal').length;
+const id=c=>c[0]+'/'+c[1];
+const pct=f=>f>0&&f<.00005?'<0.01%':f<1&&f>.99995?'>99.99%':(100*f).toFixed(2)+'%';
+const amount=v=>unit==='dm'?(v/10000).toLocaleString('en-US',{maximumFractionDigits:2}):num(v);
+const countIn=(c,car,speed,field)=>survey.cells[id(c)][car][speed][survey.fields[field]];
+const share=(c,car,speed)=>countIn(c,car,speed,measure)/countIn(c,car,speed,unit);
+const fractionClass=f=>f===0?'island':f<.9?'missing':f<.99?'stop':'direct';
 const radians=Math.PI/180;
 function project(lon,lat){
  if(lon>145)lon-=360;
@@ -105,8 +148,8 @@ function project(lon,lat){
  const r=Math.sqrt(c-2*n*Math.sin(lat*radians))/n;
  return [r*Math.sin(t),r*Math.cos(t)];
 }
-const dots=cells.map(([y,x])=>project(x+.5,y+.5));
-const xx=dots.map(p=>p[0]), yy=dots.map(p=>p[1]);
+const world=allCells.map(([y,x])=>project(x+.5,y+.5));
+const xx=world.map(p=>p[0]), yy=world.map(p=>p[1]);
 const center=[(Math.min(...xx)+Math.max(...xx))/2,(Math.min(...yy)+Math.max(...yy))/2];
 const extent=[Math.max(...xx)-Math.min(...xx),Math.max(...yy)-Math.min(...yy)];
 const layers={};
@@ -138,7 +181,7 @@ function draw(){
  for(const symbol of ['direct','stop','island','missing']){
   ctx.beginPath();
   cells.forEach((c,i)=>{
-   if(type(c[4][vehicle])!==symbol)return;
+   if(kinds[i]!==symbol)return;
    const [x,y]=pixel[i];if(x<0||y<0||x>w||y>h)return;
    const r=symbol==='direct'?size:Math.max(size,3.3);
    if(symbol==='stop'){ctx.moveTo(x,y-r);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y);ctx.closePath()}
@@ -155,47 +198,113 @@ function draw(){
  ctx.beginPath();ctx.arc(x,y,Math.max(8,size*2),0,Math.PI*2);
  ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle='#0a2630';ctx.lineWidth=2.5;ctx.stroke();
 }
-function inspect(i){
- selected=i;$('cell').value=i;
- const c=cells[i], rec=c[4][vehicle], kind=type(rec);
- const x=c[1]+.5, y=c[0]+.5;
- const near=data.cities.map(([lon,lat,name])=>[Math.hypot((x-lon)*Math.cos(y*radians),y-lat)*111.2,name]).sort((a,b)=>a[0]-b[0])[0];
- $('location').textContent=(near&&near[0]<90?'Near '+near[1]+' · ':'')+(c[2]==='arc'?'Single edge':'Local pair');
- $('selected').textContent=({direct:'No charging needed',stop:'Charging planned',missing:'No EV plan found',island:'Roads disconnected'})[kind];
- $('profiles').innerHTML=vehicles.map(k=>{
-  const [status,km,min,score,stops]=c[4][k];
-  const fields=status==='ok'?[km.toFixed(1),num(min),stops,score.toFixed(2)]:['—','—','—','—'];
-  return '<tr class="'+(k===vehicle?'active':'')+'"><td>'+names[k]+'</td>'+fields.map(value=>'<td>'+value+'</td>').join('')+'</tr>';
+function table(columns,values){
+ $('columns').innerHTML=columns.map(label=>'<th>'+label+'</th>').join('');
+ $('profiles').innerHTML=vehicles.map(car=>{
+  const cells=values(car).map(v=>'<td>'+v+'</td>').join('');
+  return '<tr class="'+(car===vehicle?'active':'')+'"><td>'+names[car]+'</td>'+cells+'</tr>';
  }).join('');
- const fit=data.limits[c[0]+'/'+c[1]];
- $('calibration').textContent=fit?('Speed limits · '+num(fit[0])+' training links, '+num(fit[1])+' held out and '+num(fit[2])+' unknown. '+(fit[1]?'Mean absolute error '+fit[3]+' km/h. Assumed caps exceeded posted limits on '+fit[4]+'% of held-out links.':'No local holdout available.')):'';
- let message=kind==='island'?'Neither road search connected these junctions.':kind==='missing'?'A road path exists. No EV plan met the constraints within the bounded search.':"Both road searches found the same minimum driving-time weight. Minutes include all charging breaks.";
+}
+function inspectTrip(c){
+ const rec=c[4][vehicle], kind=type(rec);
+ $('selected').textContent=({direct:'No charging needed',stop:'Charging planned',missing:'No EV plan found',island:'Roads disconnected'})[kind];
+ table(['Profile','km','min','Stops','Score €'],car=>{
+  const [status,km,min,score,stops]=c[4][car];
+  return status==='ok'?[km.toFixed(1),num(min),stops,score.toFixed(2)]:['—','—','—','—'];
+ });
+ let message=kind==='island'?'Neither road search connected these junctions.':kind==='missing'?'A road path exists. No EV plan met the constraints within the bounded search.':'Both road searches found the same minimum driving-time weight. Minutes include all charging breaks.';
  if(rec[0]==='range_unreachable')message='A road path exists, but the energy search exhausted the reachable chargers. Station records can be incomplete.';
  if(rec[6]==='ok')message='The wider search recovered this route after the first candidates failed. The minimum feasible stop count in this model was '+rec[7]+'.';
  $('note').innerHTML='<b>'+names[vehicle]+' · '+num(rec[5])+' ms</b>'+message;
+}
+function inspectAccess(c){
+ const total=countIn(c,vehicle,mode,unit), valid=countIn(c,vehicle,mode,measure);
+ const noun=unit==='dm'?'directed km':unit==='arcs'?'directed links':'junctions';
+ $('selected').textContent=pct(valid/total)+' in range';
+ table(['Profile','Normal','Min. energy'],car=>['normal','range'].map(speed=>pct(share(c,car,speed))));
+ const gain=countIn(c,vehicle,'range',measure)-countIn(c,vehicle,'normal',measure);
+ $('note').innerHTML='<b>'+amount(valid)+' of '+amount(total)+' '+noun+'</b>'+
+  'Choosing the lowest energy on each link brings '+amount(gain)+' additional '+noun+' within range in this cell.';
+}
+function inspect(i){
+ selected=i;$('cell').value=i;
+ const c=cells[i], x=c[1]+.5, y=c[0]+.5;
+ const near=data.cities.map(([lon,lat,name])=>[Math.hypot((x-lon)*Math.cos(y*radians),y-lat)*111.2,name]).sort((a,b)=>a[0]-b[0])[0];
+ const region=measure==='trip'?(c[2]==='arc'?'Single edge':'Local pair'):'1° grid cell';
+ $('location').textContent=(near&&near[0]<90?'Near '+near[1]+' · ':'')+region;
+ if(measure==='trip')inspectTrip(c);else inspectAccess(c);
+ const fit=data.limits[id(c)];
+ $('calibration').textContent=fit?('Speed limits · '+num(fit[0])+' training links, '+num(fit[1])+' held out and '+num(fit[2])+' unknown. '+(fit[1]?'Mean absolute error '+fit[3]+' km/h. Assumed caps exceeded posted limits on '+fit[4]+'% of held-out links.':'No local holdout available.')):'';
  draw();
+}
+function tripInfo(){
+ $('subtitle').textContent=num(cells.length-edges)+' local pairs and '+num(edges)+' single edges, each tested with '+vehicles.length+' EV profiles.';
+ $('testLabel').textContent='Road search';
+ $('roadCheck').textContent='A* and Dijkstra matched on '+num(equal)+' connected pairs. Both reported no road path on '+num(cells.length-equal)+' pairs.'+(data.arcs?' The graph contains '+num(data.arcs)+' directed links.':'');
+ $('meaning').textContent='Each marker represents a 1° cell with road data. A pair of junctions or one directed edge is tested there. A marker does not imply coverage of every possible trip.';
+ $('scope').textContent='Each simulation used '+num(data.samples)+' scenarios and '+(data.terrain?'coarse terrain.':'a flat road model.')+' Charging availability, prices and traffic are estimates. A failed search does not prove a trip is impossible.';
+}
+function accessInfo(){
+ const junctions=unit==='junctions';
+ const allowance=measure.includes('deviation')?' An extra '+survey.deviation_km+' km of energy is held for a possible deviation.':'';
+ $('subtitle').textContent=junctions?'Share of junctions from which a compatible DC charger is reachable.':'Share of the directed road network that fits between two compatible DC charging visits.';
+ $('testLabel').textContent='Charger access';
+ $('roadCheck').textContent=(junctions?'A reverse search measures the energy needed from every junction to reach a compatible site.':'Start with a full pack, approach a directed road from a charger and continue to a charger. The two visits can use the same site.')+allowance;
+ $('meaning').textContent='Each marker shows a cell’s share in range. Overall figures weight every '+(junctions?'junction':unit==='dm'?'metre':'link')+' equally.'+(junctions?' Turn states are excluded.':' Each direction and turn copy counts separately in the cell where the link ends.');
+ $('scope').textContent='The calculation uses '+pct(survey.confidence)+' modeled energy confidence and static DC records. It cannot verify driveways, outages, wait times or whether a particular trip is possible.';
 }
 function update(){
  vehicle=$('vehicle').value;
- const kinds=cells.map(r=>type(r[4][vehicle])), count=t=>kinds.filter(k=>k===t).length;
- const ok=count('direct')+count('stop'), missing=count('missing')+count('island');
- const figures=[['Cells tested',num(cells.length)],['Feasible plans',num(ok)],['With charging',num(count('stop'))],['No plan',num(missing)]];
+ mode=$('speed').value;
+ const journey=measure==='trip';
+ kinds=cells.map(c=>journey?type(c[4][vehicle]):fractionClass(share(c,vehicle,mode)));
+ const count=t=>kinds.filter(k=>k===t).length;
+ const ok=count('direct')+count('stop'), missing=kinds.length-ok;
+ let figures;
+ if(journey){
+  figures=[['Cells tested',num(cells.length)],['Feasible plans',num(ok)],['With charging',num(count('stop'))],['No plan',num(missing)]];
+ }else{
+  const sum=field=>cells.reduce((n,c)=>n+countIn(c,vehicle,mode,field),0);
+  const total=sum(unit), valid=sum(measure);
+  const noun=unit==='dm'?'Directed km':unit==='arcs'?'Directed links':'Junctions';
+  const scale=unit==='dm'?10000:1;
+  figures=[[noun,num(total/scale)],['In range',num(valid/scale)],['Share in range',pct(valid/total)],['Cells below 90%',num(missing)]];
+ }
  $('stats').innerHTML=figures.map(([label,value])=>'<div><div class="label">'+label+'</div><strong>'+value+'</strong></div>').join('');
  $('next').disabled=!missing;
- $('charge').disabled=!count('stop');
+ $('charge').disabled=journey?!count('stop'):!ok;
  inspect(selected);
 }
+function setup(){
+ const keep=id(cells[selected]);
+ measure=$('measure').value;
+ const journey=measure==='trip';
+ unit=measure.startsWith('reach')?'junctions':measure.endsWith('_dm')?'dm':'arcs';
+ cells=journey?data.cells:allCells.filter(c=>countIn(c,vehicles[0],'normal',unit)>0);
+ selected=Math.max(0,cells.findIndex(c=>id(c)===keep));
+ dots=cells.map(([y,x])=>project(x+.5,y+.5));
+ $('cell').replaceChildren(...cells.map((c,i)=>new Option(where(c)+(journey?' · '+(c[2]==='arc'?'edge':'pair'):''),i)));
+ $('speedPicker').hidden=journey;
+ $('journeyKey').hidden=!journey;
+ $('accessKey').hidden=journey;
+ $('inspectTitle').textContent=journey?'Inspect a journey':'Inspect charger access';
+ $('charge').textContent=journey?'Next charging trip':'Next ≥90%';
+ $('next').textContent=journey?'Next failure':'Next below 90%';
+ if(journey)tripInfo();else accessInfo();
+ update();
+}
 for(const [k,name] of Object.entries(data.curves))$('vehicle').add(new Option(name,k));
-const hasFailure=c=>['island','missing'].includes(type(c[4][vehicle]));
-cells.forEach((c,i)=>$('cell').add(new Option(where(c)+' · '+(c[2]==='arc'?'edge':'pair'),i)));
 $('vehicle').onchange=update;
+$('speed').onchange=update;
+$('measure').onchange=setup;
 $('cell').onchange=()=>inspect(+$('cell').value);
 function nextCell(match){
- const i=cells.findIndex((c,j)=>j>selected&&match(c));
- inspect(i<0?cells.findIndex(match):i);
-};
-$('next').onclick=()=>nextCell(hasFailure);
-$('charge').onclick=()=>nextCell(c=>type(c[4][vehicle])==='stop');
+ const i=kinds.findIndex((kind,j)=>j>selected&&match(kind));
+ const found=i<0?kinds.findIndex(match):i;
+ if(found>=0)inspect(found);
+}
+$('next').onclick=()=>nextCell(k=>k==='island'||k==='missing');
+$('charge').onclick=()=>nextCell(k=>k==='stop'||(measure!=='trip'&&k==='direct'));
 el.onclick=e=>{
  const area=el.getBoundingClientRect();let best=Infinity,index=0;
  pixel.forEach(([x,y],i)=>{
@@ -208,10 +317,7 @@ $('in').onclick=()=>{zoom=Math.min(16,zoom*2);draw()};
 $('out').onclick=()=>{zoom=Math.max(1,zoom/2);draw()};
 $('reset').onclick=()=>{zoom=1;draw()};
 new ResizeObserver(draw).observe(el);
-const equal=cells.filter(c=>c[3]==='equal').length;
-$('roadCheck').textContent='A* and Dijkstra matched on '+num(equal)+' connected pairs. Both reported no road path on '+num(cells.length-equal)+' pairs.'+(data.arcs?' The graph contains '+num(data.arcs)+' directed links.':'');
-$('scope').textContent='Each simulation used '+num(data.samples)+' scenarios and '+(data.terrain?'coarse terrain.':'a flat road model.')+' Charging availability, prices and traffic are estimates. A failed search does not prove a trip is impossible.';
 const firstStop=cells.findIndex(c=>type(c[4][vehicle])==='stop');
 selected=firstStop>=0?firstStop:Math.floor(cells.length/2);
-update();
+setup();
 </script></body></html>
