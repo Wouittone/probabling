@@ -20,6 +20,17 @@ header>div{height:58px}.brand{font-weight:680;letter-spacing:-.03em;font-size:21
 .heading{padding:30px 0 23px;align-items:flex-end;flex-wrap:wrap}
 #settings{margin-top:8px;color:var(--muted);font-size:14px}
 #departure{font-size:14px;text-align:right}
+#picker{margin-bottom:18px;padding:15px 20px}
+#picker .inputs{display:grid;grid-template-columns:1.55fr 1fr .8fr;gap:14px}
+#picker label{display:grid;min-width:0;gap:4px;font-size:13px;font-weight:600}
+#picker select{background:white;border:1px solid #bdceca;border-radius:8px;min-width:0;width:100%;padding:8px;font-size:15px;font-weight:500}
+#picker p{margin-top:8px}
+#noPlan{margin-bottom:18px;border-left:5px solid #ba5e14}
+#noPlan p{margin:6px 0}
+#summary{margin-top:18px}
+#summary button{text-align:left;color:var(--blue);text-decoration:underline;padding:4px 0}
+#summary button[aria-pressed=true]{color:inherit;text-decoration:none;font-weight:bold}
+@media(max-width:740px){#picker .inputs{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:10px}#picker label:first-child{grid-column:span 2}#picker select{font-size:14px;padding-inline:5px}#picker{padding:14px}}
 .layout{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(330px,1fr);gap:18px}
 .panel{background:white;border:1px solid var(--line);border-radius:16px;padding:22px;min-width:0}
 .map{position:relative;overflow:hidden;background:#d6e6e9;min-height:402px;border-radius:16px;border:1px solid #c9d6d3}
@@ -81,6 +92,16 @@ footer p+p{margin-top:8px}
 <header><div><div class="brand"><svg width="26" height="27" viewBox="0 0 28 28" aria-hidden="true"><path d="M5 22V10A5 5 0 0 1 10 5H19A4.5 4.5 0 0 1 19 14H12" fill="none" stroke="#8ee3bf" stroke-width="4" stroke-linecap="round"/><circle cx="5" cy="23" r="3" fill="white"/><circle cx="13" cy="14" r="3" fill="white"/></svg>Probabling</div><span class="tag">EV research · Offline</span></div></header>
 <main>
 <div class="heading"><div><h1 id="title"></h1><p id="settings"></p></div><div id="departure"></div></div>
+<div id="picker" class="panel" hidden>
+<div class="inputs">
+<label for="vehicle">Vehicle<select id="vehicle"></select></label>
+<label for="vot">Value of time<select id="vot"></select></label>
+<label for="cap">Maximum stops<select id="cap"></select></label>
+</div>
+<p class="small" id="offline"></p>
+</div>
+<div id="noPlan" hidden class="panel" role="status"><h2>No feasible route found</h2><p id="reason"></p><p class="small" id="hint"></p></div>
+<div id="journeyView">
 <p id="replacement" hidden class="note" style="margin:0 0 18px" aria-live="polite"></p>
 <div class="layout">
 <div class="map" id="map"><canvas tabindex="0" aria-label="Road junction paths and numbered stops. Use plus and minus to zoom, arrow keys to pan and Home to reset."></canvas>
@@ -107,6 +128,12 @@ footer p+p{margin-top:8px}
 <section class="panel"><div class="row"><h2>Compare strategies</h2><span class="cap">Same trip and battery</span></div><div class="table">
 <table><thead><tr><th>Plan</th><th>km</th><th>Total time</th><th>p95</th><th>Stops</th><th>Cash</th><th>Score</th><th>Result</th></tr></thead><tbody id="comparison"></tbody></table>
 </div><p class="small">A lower score is better. Only feasible options qualify. The two road searches assume no charging.</p></section>
+</div>
+<section class="panel" id="summary" hidden>
+<h2>Compare vehicles</h2>
+<p class="small">Top route for each pack at the selected value of time and stop limit. Select a vehicle to see its route.</p>
+<div class="table"><table><thead><tr><th>Vehicle</th><th>Usable</th><th>Stops</th><th>Driving</th><th>Charging breaks</th><th>Total time</th><th>Cash</th><th>Score</th></tr></thead><tbody id="vehicles"></tbody></table></div>
+</section>
 <section class="panel" id="lab">
 <div><h2>Explore charging curves</h2>
 <p class="small">Compare warm packs at their standard capacities. This calculator is independent of the selected route.</p>
@@ -126,13 +153,23 @@ footer p+p{margin-top:8px}
 <script type="application/json" id="journey">__JOURNEY__</script>
 <script>
 "use strict";
-const $=id=>document.getElementById(id), data=JSON.parse($('journey').textContent), req=data.request, plans=data.alternatives;
+const $=id=>document.getElementById(id), payload=JSON.parse($('journey').textContent);
 const letter=i=>'ABC'[i], colors=['#046951','#2858ad','#96402b'];
 const num=x=>Math.round(x).toLocaleString('en-US'), eur=x=>'€'+x.toFixed(2), pct=x=>(100*x).toFixed(1)+'%';
 function time(x){const m=Math.round(x);return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'}
 const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-$('title').textContent=data.places.join(' → ');
+$('title').textContent=payload.places.join(' → ');
 document.title=$('title').textContent+' · Probabling';
+let observer;
+function showJourney(data){
+const req=data.request, plans=data.alternatives;
+observer?.disconnect();
+$('choices').replaceChildren();
+$('timeline').replaceChildren();
+$('timeline').scrollTop=0;
+$('replacement').hidden=true;
+$('journeyView').hidden=!plans.length;
+$('noPlan').hidden=!!plans.length;
 $('settings').textContent=data.lab[req.curve].name+' · '+({ccs:'CCS1',chademo:'CHAdeMO',nacs:'NACS'})[data.connector]+' · '+req.capacity+' kWh · '+pct(req.battery/req.capacity)+' at start';
 $('departure').innerHTML='<b>'+eur(req.vot)+'/min</b> · '+req.mode+' risk<br><span class="small">Depart '+req.departure.slice(0,16).replace('T',' ')+' local</span>';
 plans.forEach((v,i)=>{
@@ -233,7 +270,10 @@ canvas.onkeydown=e=>{
  const actions={'+':()=>magnify(1.6),'-':()=>magnify(1/1.6),Home:reset,ArrowRight:()=>tx-=30,ArrowLeft:()=>tx+=30,ArrowDown:()=>ty-=30,ArrowUp:()=>ty+=30};
  if(actions[e.key]){e.preventDefault();actions[e.key]();mapDraw()}
 };
-new ResizeObserver(mapDraw).observe(canvas);
+if(plans.length){
+ observer=new ResizeObserver(mapDraw);
+ observer.observe(canvas);
+}
 function chart(id,points,limit,max,unit,xunit,fill=null){
  const el=$(id), width=el.parentElement.clientWidth-48;
  const W=Math.max(285,width),H=186,left=fill?58:42,right=W-18,bottom=H-26;
@@ -333,7 +373,6 @@ function choose(i){
  }).join('');
  reset();battery();
 }
-for(const [k,v] of Object.entries(data.lab))$('profile').add(new Option(v.name,k));
 $('profile').value=req.curve;
 function calculate(e){
  const vehicle=data.lab[$('profile').value],kw=+$('kw').value;
@@ -348,7 +387,59 @@ function calculate(e){
  chart('curve',curve,100,Math.ceil(Math.min(kw,Math.max(...vehicle.power))/40)*40,' kW','%',[low,high]);
 }
 ['kw','profile','low','high'].forEach(id=>$(id).oninput=calculate);
-window.addEventListener('resize',()=>{battery();calculate()});
-choose(0);calculate();
+window.onresize=()=>{if(plans.length)battery();calculate()};
+if(plans.length)choose(0);
+else{
+ $('reason').textContent=({
+  range_without_charging:'The starting charge cannot cover this trip without a charging stop at the required energy confidence.',
+  stop_limit:'The energy search found no charging sequence within this stop limit.',
+  range_unreachable:'The available charging network cannot bridge the gaps at this energy confidence.',
+  disconnected:'No road path connects these junctions.',
+  deadline:'No evaluated plan met the arrival probability.',
+  search_exhausted:'The search found no plan satisfying these settings.'
+ })[data.status]||'No plan meets these settings.';
+ const valid=payload.variants.filter(v=>v.request.curve===req.curve&&v.request.vot===req.vot&&v.alternatives.length);
+ const n=Math.min(...valid.map(v=>v.alternatives[0].stops));
+ $('hint').textContent=valid.length?'The fewest stops in a feasible example for this vehicle is '+n+'. The limit stays in effect until you change it.':'Try another vehicle. No feasible example was found for this one.';
+}
+calculate();
+}
+for(const [k,v] of Object.entries(payload.lab))$('profile').add(new Option(v.name,k));
+function selectTrip(){
+ const curve=$('vehicle').value, vot=+$('vot').value, cap=$('cap').value;
+ const options=payload.variants.filter(v=>v.request.vot===vot&&String(v.request.max_stops)===cap);
+ const active=options.find(v=>v.request.curve===curve);
+ $('vehicles').replaceChildren();
+ for(const item of options){
+  const key=item.request.curve, plan=item.alternatives[0], row=$('vehicles').insertRow();
+  const link=document.createElement('button');
+  link.textContent=payload.lab[key].name;
+  link.setAttribute('aria-pressed',String(item===active));
+  link.onclick=()=>{$('vehicle').value=key;selectTrip();$('vehicle').focus();$('picker').scrollIntoView({block:'start'})};
+  row.insertCell().append(link);
+  row.insertCell().textContent=item.request.capacity+' kWh';
+  if(plan){
+   for(const text of [plan.stops,time(plan.drive),time(plan.pause),time(plan.minutes),eur(plan.euros),eur(plan.score)])row.insertCell().textContent=text;
+  }else{
+   const cell=row.insertCell();cell.colSpan=6;cell.textContent='No feasible route found';
+  }
+  if(item===active)row.className='selected';
+ }
+ showJourney({...active,map:payload.map,lab:payload.lab,places:payload.places});
+}
+if(payload.variants){
+ for(const item of payload.variants)for(const plan of item.alternatives){
+  for(const leg of plan.legs)leg.xy=payload.paths[leg.path];
+ }
+ $('picker').hidden=$('summary').hidden=false;
+ $('offline').textContent=payload.variants.length+' precomputed trips. Changes switch between saved results offline. Explore only while parked.';
+ const values=k=>[...new Set(payload.variants.map(item=>item.request[k]))];
+ for(const key of values('curve'))$('vehicle').add(new Option(payload.lab[key].name,key));
+ if(values('curve').includes('id4'))$('vehicle').value='id4';
+ for(const value of values('vot'))$('vot').add(new Option((value===.8?'Personal · ':value===2?'Work · ':'')+eur(value)+'/min',value));
+ for(const limit of values('max_stops'))$('cap').add(new Option(limit===null?'Unlimited':limit,String(limit)));
+ for(const id of ['vehicle','vot','cap'])$(id).onchange=selectTrip;
+ selectTrip();
+}else showJourney(payload);
 </script>
 </body></html>

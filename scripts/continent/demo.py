@@ -1,6 +1,7 @@
 """Precompute an offline, switchable EV journey for drivers without the road graph."""
 
 import argparse
+import csv
 import hashlib
 import itertools
 import json
@@ -16,6 +17,7 @@ from probabling.cli import point
 from probabling.continent.driving import Trip
 from probabling.continent.graph import Network
 from probabling.continent.planner import Planner
+from probabling.continent.report import render_variants
 
 VOT = (0.8, 2.0)
 
@@ -64,6 +66,42 @@ def compute(args):
         json.dumps(records, ensure_ascii=False, allow_nan=False)
     )
     print(len(records), "queries,", checkpoint.reused, "reused")
+    return network, records
+
+
+def report(network, records, output):
+    render_variants(network, records, output / "compare.html")
+    metrics = [
+        "km",
+        "minutes",
+        "drive",
+        "pause",
+        "stops",
+        "p95",
+        "euros",
+        "score",
+        "reach",
+    ]
+    with (output / "demo.csv").open("w") as file:
+        writer = csv.writer(file, lineterminator="\n")
+        writer.writerow(["curve", "vot", "max_stops", "status", *metrics])
+        for case in records:
+            request = case["request"]
+            options = case["alternatives"]
+            values = (
+                [round(options[0][m], 6) for m in metrics]
+                if options
+                else [None] * len(metrics)
+            )
+            writer.writerow(
+                [
+                    request["curve"],
+                    request["vot"],
+                    request["max_stops"],
+                    case["status"],
+                    *values,
+                ]
+            )
 
 
 if __name__ == "__main__":
@@ -75,5 +113,14 @@ if __name__ == "__main__":
     p.add_argument("--caps", nargs="+", type=int, default=[0, 1, 2, 3, 4, 5, 7])
     p.add_argument("--output", type=Path, default=Path("artifacts/demo"))
     p.add_argument("--resume", action="store_true")
+    p.add_argument(
+        "--report-only", action="store_true", help="reuse the local cases.json"
+    )
     p.set_defaults(curves=list(CURVES), skip_road_check=True)
-    compute(p.parse_args())
+    args = p.parse_args()
+    if args.report_only:
+        network = Network(args.graph)
+        records = json.loads((args.output / "cases.json").read_bytes())
+    else:
+        network, records = compute(args)
+    report(network, records, args.output)
