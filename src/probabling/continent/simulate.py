@@ -280,7 +280,51 @@ class Simulation:
             chances.append((chance, extra, None))
         return success, reserve_success, chances
 
+    def paired_minutes(self, legs, other, other_legs):
+        """Distribution of this ETA minus the other ETA when both can finish."""
+        if (
+            not self.weather
+            or self.req != other.req
+            or self.network is not other.network
+            or self.validation != other.validation
+            or self.observations is not other.observations
+        ):
+            raise ValueError(
+                "Both routes must use the same weather, traffic and random streams"
+            )
+        # Each energy success event is a lower interval on the same latent
+        # quantile, so their intersection ends at the smaller CDF. Draw the
+        # *same* residual in both runs and weight weather by joint success.
+        joint = np.minimum(
+            self._weather_reliability(legs)[0],
+            other._weather_reliability(other_legs)[0],
+        )
+        if not joint.any():
+            raise ValueError("These routes have no common completed scenarios")
+        stats = Distributions(joint)
+        first = self._run(legs, paired=joint)
+        second = other._run(other_legs, paired=joint)
+        delta = first - second
+        low, middle, high = np.percentile(
+            delta, [5, 50, 95], weights=stats.weights, method="inverted_cdf"
+        )
+        return {
+            "both_finish": float(joint.mean()),
+            "minutes_saved": stats.mean(delta),
+            "minutes_saved_sd": stats.sd(delta),
+            "p05": float(low),
+            "p50": float(middle),
+            "p95": float(high),
+            "probability_faster": min(1.0, stats.mean(delta > 0)),
+            "eta_cov_min2": stats.mean(
+                (first - stats.mean(first)) * (second - stats.mean(second))
+            ),
+        }
+
     def run(self, legs):
+        return self._run(legs)
+
+    def _run(self, legs, *, paired=None):
         req = self.req
         if any(leg.mode == "range" for leg in legs):
             self.driving.range_metric()
@@ -305,6 +349,8 @@ class Simulation:
         success, reserve_success = float(np.mean(completion)), float(np.mean(safe))
         # Sample the residual conditional on arrival in each weather state.
         # Weight by that state's probability of completion for time and cost.
+        if paired is not None:
+            completion = paired
         stats = Distributions(completion)
         if self.weather or 0 < success < 1:
             energy_draw = np.exp(
@@ -425,6 +471,8 @@ class Simulation:
                     kwh_sd=moments(watt, self.sigma)[1],
                     arrival_kwh_sd=stats.sd(inventory),
                 )
+        if paired is not None:
+            return elapsed
         # Initial energy is valued on consumption, purchased energy at payment.
         initial_used = np.minimum(self.driving.home_stock, energy_draw * energy)
         initial = initial_used * req.home_price / AC_EFFICIENCY

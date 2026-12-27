@@ -237,3 +237,30 @@ def test_inventory_discards_dominated_floors_on_long_routes():
         state = state.advance(15, np.array([3, 10]))
         assert len(state.stocks) == 1
         assert np.allclose(state.safe, [5, 1.5])
+
+
+def test_paired_eta_uses_identical_draws_and_joint_success_envelope():
+    from dataclasses import replace
+
+    from probabling.continent.driving import Driving
+    from probabling.continent.simulate import Simulation
+
+    sim, legs = journey()
+    matched = sim.paired_minutes(legs, sim, legs)
+    assert matched["minutes_saved"] == matched["minutes_saved_sd"] == 0
+    assert matched["probability_faster"] == 0
+    assert matched["both_finish"] == pytest.approx(sim.run(legs)["arrival_probability"])
+    slow = Simulation(sim.network, Driving(sim.req, cruise_mph=60))
+    result = sim.paired_minutes(legs, slow, legs)
+    reverse = slow.paired_minutes(legs, sim, legs)
+    assert result["minutes_saved"] == pytest.approx(-reverse["minutes_saved"])
+    assert result["minutes_saved_sd"] == pytest.approx(reverse["minutes_saved_sd"])
+    assert result["probability_faster"] + reverse[
+        "probability_faster"
+    ] == pytest.approx(1)
+    assert result["both_finish"] <= sim.run(legs)["arrival_probability"]
+    assert result["p05"] < result["p50"] < result["p95"]
+    with pytest.raises(ValueError):
+        sim.paired_minutes(
+            legs, Simulation(sim.network, Driving(replace(sim.req, seed=2))), legs
+        )
