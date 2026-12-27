@@ -1,0 +1,14 @@
+{
+  "source": "NOAA ETOPO 2022 v1 30 arc-second surface (EGM2008)",
+  "vertices": 48933238,
+  "arcs": 116947851,
+  "min_height_m": 0.0,
+  "max_height_m": 4360.0,
+  "clipped_arcs": 425282,
+  "nonzero_grade_km": 21631005.7,
+  "km_weighted_abs_grade_per_mille_p50_p95_p99": [
+    5,
+    42,
+    86
+  ]
+}

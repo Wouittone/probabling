@@ -1,0 +1,201 @@
+{
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "limits": {
+    "directed_arcs": 116947851,
+    "directed_km_including_turn_copies": 24130827.8,
+    "one_degree_cells": 2539,
+    "training": 12918794,
+    "test": 3229285,
+    "no_numeric_limit": 100799772,
+    "assumed_caps_reduced": 77697244,
+    "default_mae_kmh": 12.315960963495016,
+    "median_mae_kmh": 7.770256573823617,
+    "capped_mae_kmh": 15.104443862960377,
+    "default_above_limit_rate": 0.3157900278234965,
+    "capped_above_limit_rate": 0.0385175046488619,
+    "cells_with_holdout": 1775,
+    "cells_median_mae_below_default": 1604,
+    "cells_capped_mae_below_default": 202,
+    "by_road_class": {
+      "motorway": {
+        "test": 84289,
+        "default_mae_kmh": 14.019136542134799,
+        "median_mae_kmh": 6.798040076403801,
+        "capped_mae_kmh": 16.965606425512227,
+        "default_above_limit_rate": 0.2621101211308712,
+        "capped_above_limit_rate": 0.03877136992964681
+      },
+      "trunk": {
+        "test": 195461,
+        "default_mae_kmh": 15.154133049559759,
+        "median_mae_kmh": 12.008421117256129,
+        "capped_mae_kmh": 22.666567755204362,
+        "default_above_limit_rate": 0.43021369991967706,
+        "capped_above_limit_rate": 0.04737517970336794
+      },
+      "primary": {
+        "test": 498095,
+        "default_mae_kmh": 13.519224244371054,
+        "median_mae_kmh": 10.709304449954326,
+        "capped_mae_kmh": 18.59474999749044,
+        "default_above_limit_rate": 0.5188729057709874,
+        "capped_above_limit_rate": 0.03751894718878929
+      },
+      "secondary": {
+        "test": 583544,
+        "default_mae_kmh": 13.020812483720166,
+        "median_mae_kmh": 9.816875848265084,
+        "capped_mae_kmh": 16.223126276681793,
+        "default_above_limit_rate": 0.2725964108961792,
+        "capped_above_limit_rate": 0.04522880879590913
+      },
+      "tertiary": {
+        "test": 553171,
+        "default_mae_kmh": 12.211549412387852,
+        "median_mae_kmh": 9.43118493196498,
+        "capped_mae_kmh": 15.029207966433527,
+        "default_above_limit_rate": 0.43721380911146823,
+        "capped_above_limit_rate": 0.034638475263526106
+      },
+      "unclassified": {
+        "test": 170634,
+        "default_mae_kmh": 23.20873917273228,
+        "median_mae_kmh": 6.10532484733406,
+        "capped_mae_kmh": 25.106391457739957,
+        "default_above_limit_rate": 0.2643728682443124,
+        "capped_above_limit_rate": 0.042664416235920155
+      },
+      "residential": {
+        "test": 1072539,
+        "default_mae_kmh": 9.207998030840837,
+        "median_mae_kmh": 4.1672610506471095,
+        "capped_mae_kmh": 10.065849353729794,
+        "default_above_limit_rate": 0.1771282909059717,
+        "capped_above_limit_rate": 0.035801029146725664
+      },
+      "living_street": {
+        "test": 2235,
+        "default_mae_kmh": 16.340044742729308,
+        "median_mae_kmh": 5.05234899328859,
+        "capped_mae_kmh": 16.336465324384786,
+        "default_above_limit_rate": 0.03758389261744966,
+        "capped_above_limit_rate": 0.020134228187919462
+      },
+      "service": {
+        "test": 68834,
+        "default_mae_kmh": 9.552706511317082,
+        "median_mae_kmh": 5.3236481971118925,
+        "capped_mae_kmh": 10.847735130894616,
+        "default_above_limit_rate": 0.27421041926954703,
+        "capped_above_limit_rate": 0.027413778074788623
+      },
+      "road": {
+        "test": 86,
+        "default_mae_kmh": 21.441860465116278,
+        "median_mae_kmh": 1.4883720930232558,
+        "capped_mae_kmh": 1.4883720930232558,
+        "default_above_limit_rate": 0.9534883720930233,
+        "capped_above_limit_rate": 0.0
+      },
+      "track": {
+        "test": 397,
+        "default_mae_kmh": 22.279596977329973,
+        "median_mae_kmh": 7.841309823677582,
+        "capped_mae_kmh": 25.629722921914357,
+        "default_above_limit_rate": 0.22670025188916876,
+        "capped_above_limit_rate": 0.010075566750629723
+      }
+    }
+  },
+  "audit": {
+    "checked_vertices": 48933238,
+    "terrain": true,
+    "checked_arcs": 116947851,
+    "max_strong_component": 45889921,
+    "including_turn_copies_km": 24130827.8,
+    "assumed_limit_km": 20549390.5,
+    "toll_tagged_km": 43921.0,
+    "km_per_class": {
+      "motorway": 327055.3,
+      "trunk": 422154.3,
+      "primary": 912707.2,
+      "secondary": 1421860.3,
+      "tertiary": 2735020.1,
+      "unclassified": 4677343.8,
+      "residential": 10461934.6,
+      "living_street": 18164.5,
+      "service": 3093614.2,
+      "road": 3675.5,
+      "track": 57297.9
+    },
+    "model_kwh_per_100_directed_km": {
+      "ioniq5": {
+        "normal": 16.5322,
+        "steady": 16.3921,
+        "eco": 16.2762
+      },
+      "model3": {
+        "normal": 16.6931,
+        "steady": 16.6054,
+        "eco": 16.5329
+      },
+      "id4": {
+        "normal": 17.0855,
+        "steady": 16.9689,
+        "eco": 16.8721
+      },
+      "leaf": {
+        "normal": 16.7209,
+        "steady": 16.5856,
+        "eco": 16.4728
+      }
+    }
+  },
+  "cells_with_pair": 2539,
+  "stations": {
+    "unique_source_ids": 23418,
+    "connector_records": 34267,
+    "assumed_power": 74,
+    "by_region_and_plug": {
+      "CA/ccs": 2515,
+      "CA/chademo": 1743,
+      "CA/nacs": 514,
+      "CR/ccs": 73,
+      "CR/chademo": 58,
+      "DO/ccs": 70,
+      "DO/chademo": 55,
+      "JM/ccs": 12,
+      "JM/chademo": 14,
+      "MX/ccs": 22,
+      "MX/chademo": 6,
+      "MX/nacs": 27,
+      "OSM/ccs": 1379,
+      "OSM/chademo": 538,
+      "OSM/nacs": 3352,
+      "PA/ccs": 33,
+      "PA/chademo": 25,
+      "TT/chademo": 1,
+      "US/ccs": 12850,
+      "US/chademo": 5342,
+      "US/nacs": 5638
+    },
+    "usable_junctions": {
+      "ccs": 14055,
+      "chademo": 6325,
+      "nacs": 6771
+    },
+    "access_m_p50_p95": [
+      33.3,
+      112.4
+    ]
+  }
+}
