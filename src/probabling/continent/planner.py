@@ -10,7 +10,7 @@ from .charge_grid import joint_targets
 from .clock import localize
 from .connections import one_stop, reconnect
 from .driving import MODES, Driving, Trip
-from .feasibility import find_witness, witness_plans
+from .feasibility import find_witness, weather_retries, witness_plans
 from .graph import ASSUMED, TOLL
 from .links import StationLinks
 from .pace import refine_speeds, speed_effect
@@ -571,10 +571,25 @@ class Planner:
                 if witness.status == "ok"
                 else None,
             }
-            for legs in witness_plans(
-                n, origin, destination, driving, nearest, witness
-            ):
+            proposals = witness_plans(n, origin, destination, driving, nearest, witness)
+            for legs in proposals:
                 evaluate(legs)
+            if (
+                sim.weather
+                and proposals
+                and nearest
+                and req.max_stops != 0
+                and not any(_admissible(ev) for ev in cache.values())
+                and evaluate(proposals[0])["status"] == "range"
+            ):
+                attempts = outcome.diagnostics["range_search"]["weather_retries"] = []
+                for retry in weather_retries(
+                    sim, origin, destination, nearest, proposals[0], attempts
+                ):
+                    for legs in retry:
+                        evaluate(legs)
+                    if any(_admissible(ev) for ev in cache.values()):
+                        break
 
         # Leave the fixed-SOC references unchanged. Refine only a bounded
         # set of finalists and rescore from scratch, including every constraint.

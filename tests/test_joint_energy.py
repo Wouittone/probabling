@@ -54,6 +54,23 @@ def test_floor_and_required_margin_use_the_same_distribution_with_diversion():
     assert empty["standalone_required_sd"] is empty["floor_margin_sd"] is None
 
 
+def test_weather_search_multiplier_covers_the_worst_leg_in_each_draw():
+    from probabling.continent.energy import screened_reach
+    from probabling.continent.feasibility import weather_factor
+
+    sim, legs = journey(reach_margin_se=3, deviation_km=5, deviation_minutes=10)
+    factor = weather_factor(sim, legs)
+    exposures = []
+    for leg in legs:
+        demand, extra = sim.exposure(leg)
+        arcs = sim.network.arcs[leg.arcs]
+        # The test station sits directly at the road junction.
+        nominal = sim.driving.summarize(arcs, leg.mode)[:, 3].sum() + extra
+        exposures.append(limit(nominal * factor, demand + extra))
+    p = cdf(np.minimum(*exposures), sim.sigma)
+    assert screened_reach(p, 3) == pytest.approx(sim.req.reach, abs=1e-9)
+
+
 def test_conditional_reach_se_uses_paired_prefix_probabilities():
     prefix = np.array([0.75, 0.95, 0.80, 0.60])
     assert conditional_se(prefix, 0.5 * prefix) == pytest.approx(0)

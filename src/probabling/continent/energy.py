@@ -51,17 +51,22 @@ def screened_reach(values, margin_se):
     return max(0.0, mean - margin_se * error)
 
 
-def quantile(demand, sigma, q):
-    """Standalone kWh needed to cover a leg with probability q."""
+def quantile(demand, sigma, q, *, margin_se=0.0):
+    """Threshold for a mixture of conditional means times a shared residual."""
     upper = float(np.max(demand)) * math.exp(sigma * ndtri(q) - 0.5 * sigma**2)
     if upper == 0:
         return 0.0
 
     def residual(kwh):
-        return probability(limit(kwh, demand), sigma) - q
+        return screened_reach(cdf(limit(kwh, demand), sigma), margin_se) - q
 
     if residual(0) >= 0:
         return 0.0
+    if margin_se:
+        # A sampling margin can push the root above the largest
+        # conditional quantile. The screen tends to one as supply grows.
+        while residual(upper) < 0:
+            upper *= 2
     if residual(upper) <= 0:
         return upper
     return brentq(residual, 0, upper, xtol=1e-10)

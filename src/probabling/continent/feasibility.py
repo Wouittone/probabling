@@ -1,10 +1,13 @@
 """Recover an energy-feasible itinerary beyond the candidate road corridors."""
 
 import math
+from copy import copy
 
 import numpy as np
 
 from .driving import AC_EFFICIENCY, BASE, DELAY, ENERGY, KM, MODES, TOLLED
+from .energy import quantile
+from .graph import cost
 from .search import Corridor, Leg
 
 
@@ -34,6 +37,65 @@ def find_witness(network, origin, destination, driving, sites):
         if req.max_stops is not None and req.max_stops < len(sites)
         else None,
     )
+
+
+def weather_factor(sim, legs):
+    """Estimate a common nominal-energy multiplier from a failed path.
+
+    For each weather draw, take the largest demand / nominal ratio over
+    legs *before* integrating out the shared consumption multiplier.
+    This estimates how much room this path would require. The new path
+    can have different conditions, so it always needs a fresh evaluation.
+    """
+    driving = sim.driving
+    worst = np.zeros(sim.req.samples)
+    for leg in legs:
+        demand, extra = sim.exposure(leg)
+        arcs = sim.network.arcs[leg.arcs]
+        access = sum(s.meters for s in (leg.station, leg.destination) if s)
+        nominal = (
+            leg.select(lambda m, arcs=arcs: cost(driving.energy[m], arcs)).sum()
+            + driving.approach(access)[ENERGY]
+            + extra
+        )
+        if nominal > 0:
+            np.maximum(worst, (demand + extra) / nominal, out=worst)
+    return quantile(worst, sim.sigma, sim.req.reach, margin_se=sim.req.reach_margin_se)
+
+
+def weather_retries(sim, origin, destination, sites, failed, diagnostics):
+    """Look for shorter legs without changing the user or scoring model.
+
+    Tightening the nominal budget can require new stations. If the
+    initial estimate disconnects the station graph, bisect the interval
+    back toward the last connected budget. Limit extra graph sweeps.
+    """
+    proposal = copy(sim.driving)
+    connected = proposal.factor
+    upper = math.inf
+    suggested = weather_factor(sim, failed)
+    for _ in range(3):
+        if suggested >= upper:
+            suggested = (connected + upper) / 2
+        if suggested <= connected + 1e-10:
+            return
+        proposal.factor = suggested
+        result = find_witness(sim.network, origin, destination, proposal, sites)
+        diagnostics.append(
+            {
+                "factor": suggested,
+                "status": result.status,
+                "settled": result.settled,
+                "stops": len(result.stations) if result.status == "ok" else None,
+            }
+        )
+        if result.status != "ok":
+            upper = suggested
+            continue
+        connected = suggested
+        plans = witness_plans(sim.network, origin, destination, proposal, sites, result)
+        yield plans
+        suggested = weather_factor(sim, plans[0])
 
 
 def _weights(driving):

@@ -172,6 +172,53 @@ def test_planner_recovers_charger_outside_corridor_budget(tmp_path, weather):
         )
 
 
+def test_weather_can_force_an_extra_stop_outside_the_nominal_corridor(tmp_path):
+    pytest.importorskip("scipy")
+    pytest.importorskip("tzfpy")
+    from dataclasses import replace
+
+    from probabling.continent.driving import Driving, Trip
+    from probabling.continent.planner import Planner
+    from probabling.continent.stations import Station
+    from probabling.continent.weather import Conditions
+
+    net = graph(tmp_path, 4, [(0, 1, 50), (1, 2, 50), (1, 3, 35), (3, 1, 35)])
+    site = Station("dc", 3, 100, 0, 0, 0, "ccs", "", "US")
+    planner = Planner(net, [site])
+    d = Driving(Trip())
+    # Nominally the 100 km direct route fits. Under surface uncertainty
+    # the only feasible option consists of two 85 km legs.
+    cap = d.required(101 * d.range_metric()[0, 50, 0, 0], 101)
+    req = Trip(
+        capacity=cap,
+        battery=cap,
+        max_stops=1,
+        conditions=Conditions(rolling_relative_sd=0.20),
+        samples=512,
+    )
+    control = planner.solve(0, 2, replace(req, conditions=None))
+    assert control.alternatives[0]["stops"] == 0
+    result = planner.solve(0, 2, req)
+    search = result.diagnostics["range_search"]
+    assert search["minimum_stops"] == 0
+    (retry,) = search["weather_retries"]
+    assert retry["factor"] > d.factor and retry["stops"] == 1
+    assert result.baselines["fastest_road"]["status"] == "range"
+    winner = result.alternatives[0]
+    assert winner["stops"] == 1 and winner["km"] == pytest.approx(170)
+    assert winner["reach"] >= req.reach - 1e-12
+    assert winner.legs[1].target <= cap
+    assert not planner.solve(0, 2, replace(req, max_stops=0)).alternatives
+    # If the detour is too risky as well, even a connected auxiliary
+    # graph cannot override the weather-aware check.
+    rough = replace(req, conditions=Conditions(rolling_relative_sd=0.30))
+    rejected = planner.solve(0, 2, rough)
+    log = rejected.diagnostics["range_search"]["weather_retries"]
+    assert log[0]["status"] == "exhausted" and log[1]["status"] == "ok"
+    assert d.factor < log[1]["factor"] < log[0]["factor"]
+    assert not rejected.alternatives
+
+
 def test_weighted_road_fits_between_slowest_and_out_of_range(tmp_path):
     pytest.importorskip("scipy")
     from probabling.continent.driving import Driving, Trip
