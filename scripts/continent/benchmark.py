@@ -262,6 +262,8 @@ def evaluate(planner, src, dst, req, replay=True):
         row.update({"links_" + key: value for key, value in links.items()})
     if grid := outcome.diagnostics.get("charge_grid"):
         row.update({"grid_" + key: value for key, value in grid.items()})
+    if via := outcome.diagnostics.get("via"):
+        row.update({"via_" + key: value for key, value in via.items()})
     if "range_search" in outcome.diagnostics:
         check = outcome.diagnostics["range_search"]
         row["range_status"] = check["status"]
@@ -409,6 +411,7 @@ def run(args):
             adaptive_speed=args.adaptive_speed,
             station_links=args.station_links,
             charge_step=args.charge_step,
+            via_minutes=args.via_minutes,
             energy_sigma=args.energy_sigma,
             use_terrain=not args.flat,
             max_stops=args.max_stops,
@@ -502,6 +505,7 @@ def run(args):
         "adaptive_speed": args.adaptive_speed,
         "station_links": args.station_links,
         "charge_step": args.charge_step,
+        "via_minutes": args.via_minutes,
         "stations_ac_sha256": settings.get("stations_ac_sha256"),
         "power_factor": args.power_factor,
         "consumption_factor": args.consumption_factor,
@@ -565,7 +569,8 @@ def run(args):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
-        "suite", choices=["grid", "trips", "urban", "long", "intercity", "multileg"]
+        "suite",
+        choices=["grid", "trips", "urban", "long", "intercity", "multileg", "via"],
     )
     p.add_argument("--graph", type=Path, default=Path("data/processed/america"))
     p.add_argument("--landmarks", type=Path)
@@ -593,6 +598,7 @@ if __name__ == "__main__":
     p.add_argument("--adaptive-speed", action="store_true")
     p.add_argument("--station-links", action="store_true")
     p.add_argument("--charge-step", type=int)
+    p.add_argument("--via-minutes", type=float)
     p.add_argument("--flat", action="store_true")
     p.add_argument("--consumption-factor", type=float, default=Trip.consumption_factor)
     p.add_argument("--hvac-kw", type=float, default=Trip.hvac_kw)

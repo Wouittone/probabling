@@ -330,7 +330,7 @@ def evaluate(method, network, positions, request, sites):
 def run(args):
     low = args.suite == "urban"
     stem = "one-stop" if low else "battery-dijkstra"
-    if args.suite in ("intercity", "multileg"):
+    if args.suite in ("intercity", "multileg", "via"):
         stem = f"{args.suite}-battery-dijkstra"
     root = args.results or (ROOT / "holdout" if args.holdout else ROOT)
     source = (root / "low-soc" if low else root) / args.suite
@@ -450,7 +450,9 @@ def run(args):
 
 def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("suite", choices=["urban", "trips", "intercity", "multileg"])
+    parser.add_argument(
+        "suite", choices=["urban", "trips", "intercity", "multileg", "via"]
+    )
     parser.add_argument("--graph", type=Path, default=Path("data/processed/america"))
     parser.add_argument("--landmarks", type=Path)
     parser.add_argument("--shortcuts", type=Path)

@@ -26,7 +26,7 @@ def site(node, kw=50, meters=0):
 
 def test_reference_parser_exposes_both_optional_indexes(reference, tmp_path):
     parse = reference["arguments"]
-    for suite in ("intercity", "urban", "trips", "multileg"):
+    for suite in ("intercity", "urban", "trips", "multileg", "via"):
         ordinary = parse([suite])
         assert ordinary.landmarks is None and ordinary.shortcuts is None
         opts = parse([suite, "--shortcuts", str(tmp_path), "--landmarks", "table"])
