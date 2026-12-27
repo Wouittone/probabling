@@ -767,10 +767,11 @@ def test_joint_charge_grid_and_independent_reference_on_all_multileg_trips(monke
     assert losses == {("detroit-louisville", "leaf"), ("puebla-guadalajara", "model3")}
 
 
-def test_level_two_sensitivity_preserves_inputs_and_includes_cost_increases():
+@pytest.mark.parametrize("folder", ["mixed", "preserved"])
+def test_level_two_sensitivity_preserves_inputs_and_counts_every_outcome(folder):
     root = DATA / "multileg"
     dc = load(root / "joint/multileg.json")
-    meta = load(root / "mixed/multileg.json")
+    meta = load(root / folder / "multileg.json")
     for field in (
         "suite",
         "curves",
@@ -792,6 +793,7 @@ def test_level_two_sensitivity_preserves_inputs_and_includes_cost_increases():
         "adaptive_speed",
         "station_links",
         "charge_step",
+        "via_minutes",
         "landmark_nodes",
         "road_checks",
     ):
@@ -802,11 +804,11 @@ def test_level_two_sensitivity_preserves_inputs_and_includes_cost_increases():
         == load(DATA / "options/leaf-ac.json")["stations_ac_sha256"]
     )
     assert meta["shortcuts"]["tables"] == dc["shortcuts"]["tables"]
-    rows = read(root / "mixed/multileg.csv")
+    rows = read(root / folder / "multileg.csv")
     check_summary(meta, rows)
     for curve in CURVES:
         check_summary(meta["profiles"][curve], [r for r in rows if r["curve"] == curve])
-    roads = read(root / "mixed/multileg-roads.csv")
+    roads = read(root / folder / "multileg-roads.csv")
     assert len(roads) == 20
     assert {r["id"] for r in roads} == {r["id"] for r in rows}
     assert all(
@@ -842,7 +844,43 @@ def test_level_two_sensitivity_preserves_inputs_and_includes_cost_increases():
         )
         for counts, diff in ((outcomes, saving), (replay, repeat)):
             counts["tie" if abs(diff) <= 0.01 else "win" if diff > 0 else "loss"] += 1
-    assert gained == {("casper-rapid-city", "leaf")} and changed == 12
-    assert outcomes == replay == {"win": 10, "tie": 57, "loss": 6}
-    assert sum(int(r["ac_stops"] or 0) > 0 for r in rows) == 15
-    assert sum(int(r["ac_stops"] or 0) for r in rows) == 40
+    assert gained == {("casper-rapid-city", "leaf")}
+    ac = [int(r["ac_stops"] or 0) for r in rows]
+    if folder == "mixed":
+        assert changed == 12 and sum(ac) == 40 and sum(map(bool, ac)) == 15
+        assert outcomes == replay == {"win": 10, "tie": 57, "loss": 6}
+    else:
+        assert changed == 9 and sum(ac) == 30 and sum(map(bool, ac)) == 11
+        assert outcomes == replay == {"win": 10, "tie": 63}
+
+
+def test_level_two_search_keeps_the_best_of_both_inventories():
+    root = DATA / "multileg"
+    panels = [
+        read(root / name / "multileg.csv") for name in ("joint", "mixed", "preserved")
+    ]
+    for dc, mixed, kept in zip(*panels, strict=True):
+        for field in ("id", "curve", "road_km", "road_minutes", "road_kwh"):
+            assert kept[field] == dc[field] == mixed[field]
+        assert kept["inventory_dc_score"] == dc["score"]
+        assert kept["inventory_mixed_score"] == mixed["score"]
+        extra = int(kept["inventory_extra_evaluations"] or 0)
+        reused = int(kept["inventory_reused_evaluations"] or 0)
+        assert int(kept["evaluations"]) == int(mixed["evaluations"]) + extra
+        if kept["inventory_extra_evaluations"]:
+            assert int(dc["evaluations"]) == extra + reused
+        if kept["status"] != "ok":
+            assert not dc["score"] and not mixed["score"]
+            continue
+        best = min((dc, mixed), key=lambda row: float(row["score"] or "inf"))
+        for field in (
+            "score",
+            "km",
+            "minutes",
+            "charge",
+            "stops",
+            "replay_score_delta",
+        ):
+            assert kept[field] == best[field]
+    assert sum(int(r["inventory_extra_evaluations"] or 0) for r in panels[2]) == 667
+    assert sum(int(r["inventory_reused_evaluations"] or 0) for r in panels[2]) == 3113

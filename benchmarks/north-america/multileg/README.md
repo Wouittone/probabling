@@ -99,6 +99,29 @@ This experiment measures the combined effect of station availability
 and search pruning. An exact minimizer could retain every feasible DC
 route when adding more choices.
 
+### Keeping DC candidates when adding AC
+
+We repeated the same panel after seeing the six losses. This is a
+regression check on known trips. In the
+[revised search](preserved/multileg.csv) at `999319f`, the planner can
+also generate proposals with only DC chargers and reuse identical
+simulations. Every request reproduced both earlier scores or failures.
+The best of the two scores matched the returned plan on all 74 feasible
+requests, including its replay on seed 17819.
+
+Against DC alone, **ten improved, 63 tied and none worsened** at the
+one-cent threshold on both seeds. The additional Casper–Rapid City plan
+remained feasible. Nine common trips changed visit count. Eleven plans
+used AC, with 30 AC visits. Cleveland–Philadelphia returned to the
+seven-stop DC plan. Six requests still failed.
+
+The additional pass reused 3,113 evaluations and required 667 new ones.
+The [timings](preserved/multileg.json) include failures. The loaded
+median was 11.09 s, p95 38.79 s and maximum 127.97 s. Concurrent network
+surveys and other benchmarks shared the VM, so a difference in wall time
+cannot be attributed solely to the extra proposals. These are long
+intercity requests. They do not measure the urban latency target.
+
 ## Reproduction
 
 Build the graph and optional indexes in the [continental guide](../../../docs/north-america.md).
@@ -118,6 +141,8 @@ charge_trial() {
 }
 charge_trial control
 charge_trial joint --charge-step 1
+# Use the optional AFDC Level 2 overlay.
+charge_trial preserved --charge-step 1 --ac-kw 6.6
 # Use revision 253a9a0 and the optional AFDC Level 2 overlay for this run.
 charge_trial mixed --charge-step 1 --ac-kw 6.6
 python scripts/continent/ev_reference.py multileg --landmarks "$landmarks" \

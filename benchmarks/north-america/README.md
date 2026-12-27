@@ -293,6 +293,12 @@ two, found 15 additional plans and shared seven failures. The largest
 loss was 12.17% for the Model 3 from Puebla to Guadalajara. Choosing
 how much to charge cannot recover every missed stop sequence.
 
+On the same panel, enabling Level 2 initially displaced six better DC
+plans. [Preserving DC proposals](multileg/README.md#keeping-dc-candidates-when-adding-ac)
+removed all six losses. Against DC alone, the revised search improved
+ten scores, tied 63, added one feasible trip and left six failures.
+Its intercity p95 was 38.79 seconds on a shared machine.
+
 ### Independent checks and limitations
 
 * On the [35 named pairs](../trips.csv), the planner beat
