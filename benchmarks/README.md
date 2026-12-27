@@ -239,3 +239,24 @@ Checking every reachable first stop scored better on **40** requests.
 The planner scored better once and 27 tied. Its largest positive gap was
 26.92%. This exposed the cost of returning to a preselected road after
 charging. These workloads are development data for any later search changes.
+
+### After connecting stations directly
+
+The planner now tests departures toward the destination without forcing
+a return to the original road. It also checks for shortcuts between
+successive stops. All finalists still use the same simulator and energy
+constraints. The original cases informed these changes. The additional
+[40 pairs](holdout/README.md) were frozen before the change.
+
+| Workload and independent reference | Lower score | Tied | Higher score | Planner alone | Reference alone | Neither |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Named trips, battery-state Dijkstra](north-america/battery-dijkstra.json) | 57 | 80 | 0 | 1 | 0 | 2 |
+| [Held-out intercity, battery-state Dijkstra](north-america/holdout/battery-dijkstra.json) | 60 | 10 | 4 | 3 | 0 | 3 |
+| [Urban at 3%, all first stops](north-america/one-stop.json) | 1 | 67 | 0 | 0 | 0 | 12 |
+| [Held-out urban at 3%, all first stops](north-america/holdout/one-stop.json) | 3 | 71 | 0 | 0 | 0 | 6 |
+
+The planner's gap on the 74 common intercity holdout solutions had
+median −0.45%, p95 +0.14% and maximum +3.28%. No holdout request was
+used to adjust the station search. A comparison with a finite reference
+cannot establish optimality on the full road graph. The first-stop
+comparison also permits the planner to win with a multi-stop plan.
