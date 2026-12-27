@@ -1,5 +1,6 @@
 {
   "suite": "urban",
+  "holdout": false,
   "pairs": 20,
   "curves": [
     "ioniq5",
@@ -34,19 +35,19 @@
   "numpy": "2.5.5",
   "machine": "x86_64",
   "latency_scope": "loaded graph to ranked alternatives and explanations, excluding geometry and file exports",
-  "load_seconds": 0.425,
-  "wall_seconds": 5.013,
+  "load_seconds": 0.474,
+  "wall_seconds": 4.788,
   "reused_measurements": 0,
-  "first_request_ms": 353.695,
+  "first_request_ms": 209.583,
   "requests": 80,
   "statuses": {
     "ok": 80
   },
   "range_search": {},
   "ms_p50_p95_max_including_failures": [
-    31.659,
-    64.196,
-    353.695
+    28.652,
+    61.743,
+    209.583
   ],
   "with_charging": 0,
   "max_stops": 0,
@@ -73,14 +74,14 @@
     "equal": 20
   },
   "astar_ms_p50_p95_max": [
-    3.316,
-    10.063,
-    16.037
+    4.946,
+    13.291,
+    16.815
   ],
   "dijkstra_ms_p50_p95_max": [
-    2.38,
-    7.871,
-    9.495
+    1.896,
+    5.811,
+    7.309
   ],
   "mean_replay_on_time_at_p95": 0.951294,
   "replay_score_abs_delta_p50_p95_max": [
@@ -96,9 +97,9 @@
       },
       "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        36.198,
-        90.832,
-        353.695
+        37.673,
+        96.897,
+        209.583
       ],
       "with_charging": 0,
       "max_stops": 0,
@@ -135,9 +136,9 @@
       },
       "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        32.876,
-        53.109,
-        63.7
+        28.923,
+        62.775,
+        88.843
       ],
       "with_charging": 0,
       "max_stops": 0,
@@ -174,9 +175,9 @@
       },
       "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        30.739,
-        52.813,
-        62.379
+        24.847,
+        43.738,
+        68.198
       ],
       "with_charging": 0,
       "max_stops": 0,
@@ -213,9 +214,9 @@
       },
       "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        34.455,
-        56.662,
-        79.261
+        24.188,
+        54.662,
+        56.261
       ],
       "with_charging": 0,
       "max_stops": 0,
