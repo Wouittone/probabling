@@ -321,6 +321,7 @@ def run(args):
     def request(curve):
         return Trip(
             curve=curve,
+            battery=CURVES[curve].usable_kwh * args.soc,
             samples=args.samples,
             departure_hour=args.hour,
             power_factor=args.power_factor,
@@ -403,6 +404,7 @@ def run(args):
         "samples": args.samples,
         "seed": defaults.seed,
         "departure_hour": args.hour,
+        "initial_soc": args.soc,
         "power_factor": args.power_factor,
         "consumption_factor": args.consumption_factor,
         "energy_sigma": args.energy_sigma,
@@ -461,6 +463,12 @@ if __name__ == "__main__":
     p.add_argument("--curves", nargs="+", choices=CURVES, default=list(CURVES))
     p.add_argument("--ids", nargs="+")
     p.add_argument("--hour", type=float, default=12)
+    p.add_argument(
+        "--soc",
+        type=float,
+        default=0.8,
+        help="initial state of charge as a fraction of each preset's usable energy",
+    )
     p.add_argument("--samples", type=int, default=4096)
     p.add_argument("--power-factor", type=float, default=1.0)
     p.add_argument("--flat", action="store_true")
