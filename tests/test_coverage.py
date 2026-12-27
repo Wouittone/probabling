@@ -140,6 +140,33 @@ def test_access_can_have_junctions_with_no_incoming_roads(tmp_path, monkeypatch)
     cells, fields = info["cells"], info["fields"]
     assert cells["40/-100"]["leaf"]["range"][fields["arcs"]] == 0
     assert cells["40/-101"]["id4"]["normal"][fields["dm"]] == 100
+    heated = tmp_path / "heating"
+    heated.mkdir()
+    less = {
+        key: {k: dict(v, reach_20=0) for k, v in records.items()}
+        for key, records in rows.items()
+    }
+    writer(heated, less, dict(meta, hvac_kw=2.2))
+    both = collect(tmp_path, summary, {"40/-101": None})
+    assert both["hvac_kw"] == 0 and both["heating"]["hvac_kw"] == 2.2
+    for data, n in [(both, 1), (both["heating"], 0)]:
+        assert data["cells"]["40/-100"]["leaf"]["normal"][fields["reach_20"]] == n
+    for change in ({"confidence": 0.98}, {"hvac_kw": 0}):
+        writer(heated, less, {**meta, "hvac_kw": 2.2, **change})
+        with pytest.raises(ValueError, match="matching inputs"):
+            collect(tmp_path, summary, {})
+    for field, number, message in [
+        ("connected", 0, "connectivity"),
+        ("reach_3", 1, "coverage"),
+    ]:
+        for records in less.values():
+            records["40/-100"][field] = number
+        writer(heated, less, dict(meta, hvac_kw=2.2))
+        with pytest.raises(ValueError, match=message):
+            collect(tmp_path, summary, {})
+        for records in less.values():
+            records["40/-100"][field] = node[field]
+    writer(heated, less, dict(meta, hvac_kw=2.2))
     with pytest.raises(ValueError, match="different inputs"):
         collect(tmp_path, dict(summary, stations_sha256="changed"), {})
     with pytest.raises(ValueError, match="missing grid cells"):

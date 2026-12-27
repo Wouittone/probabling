@@ -4,6 +4,7 @@ import argparse
 import csv
 import gzip
 import json
+import math
 from pathlib import Path
 
 
@@ -38,6 +39,37 @@ def charging(folder, summary, cells):
     if not path.exists():
         return None
     meta = json.loads(path.read_text())
+    base = _access(folder, meta, summary, cells)
+    heating = folder / "heating" / path.name
+    if not heating.exists():
+        return base
+    warm = json.loads(heating.read_text())
+    kw = warm.get("hvac_kw", 0)
+    if not base["hvac_kw"] < kw < math.inf or any(
+        meta.get(k) != warm.get(k)
+        for k in (meta.keys() | warm.keys()) - {"profiles", "hvac_kw"}
+    ):
+        raise ValueError(
+            "Heating comparison requires matching inputs except cabin load"
+        )
+    other = _access(heating.parent, warm, summary, cells)
+    if other["cells"].keys() != base["cells"].keys():
+        raise ValueError("Heating comparison requires the same cells")
+    for key, records in other["cells"].items():
+        for curve, values in records.items():
+            for mode, counts in values.items():
+                control = base["cells"][key][curve][mode]
+                for field, i in base["fields"].items():
+                    if field in {"junctions", "arcs", "dm", "connected"}:
+                        if counts[i] != control[i]:
+                            raise ValueError(f"Heating changed connectivity in {key}")
+                    elif not 0 <= counts[i] <= control[i]:
+                        raise ValueError(f"Invalid heating coverage in {key}")
+    base["heating"] = other
+    return base
+
+
+def _access(folder, meta, summary, cells):
     if (
         meta["graph"] != summary["graph"]
         or meta["stations_sha256"] != summary["stations_sha256"]
@@ -91,6 +123,7 @@ def charging(folder, summary, cells):
         "cells": results,
         "confidence": meta["confidence"],
         "deviation_km": meta["deviation_km"],
+        "hvac_kw": meta.get("hvac_kw", 0),
     }
 
 

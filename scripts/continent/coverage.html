@@ -86,6 +86,7 @@ a{color:inherit}
 <label id="speedPicker" hidden>Cruising policy<select id="speed">
 <option value="range">Lowest energy on each link</option>
 <option value="normal">Normal speed</option></select></label>
+<label id="cabinPicker" hidden>Extra cabin power<select id="cabin"></select></label>
 </div>
 <div id="stats" aria-live="polite"></div>
 <div class="layout">
@@ -119,7 +120,8 @@ a{color:inherit}
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-const data=JSON.parse($('results').textContent), survey=data.charging;
+const data=JSON.parse($('results').textContent);
+let survey=data.charging;
 const byPlace=new Map(data.cells.map(c=>[c[0]+'/'+c[1],c]));
 const allCells=Array.from(data.cells);
 if(survey){
@@ -127,6 +129,10 @@ if(survey){
   if(!byPlace.has(id))allCells.push(id.split('/').map(Number));
  }
  $('measurePicker').hidden=false;
+ if(survey.heating){
+  $('cabin').add(new Option(survey.hvac_kw+' kW · Default','base'));
+  $('cabin').add(new Option(survey.heating.hvac_kw+' kW · Heating','heating'));
+ }
  for(const option of $('measure').options){
   option.textContent=option.textContent.replace('10 km',survey.deviation_km+' km');
  }
@@ -139,7 +145,7 @@ const equal=data.cells.filter(c=>c[3]==='equal').length;
 const id=c=>c[0]+'/'+c[1];
 const pct=f=>f>0&&f<.00005?'<0.01%':f<1&&f>.99995?'>99.99%':(100*f).toFixed(2)+'%';
 const amount=v=>unit==='dm'?(v/10000).toLocaleString('en-US',{maximumFractionDigits:2}):num(v);
-const countIn=(c,car,speed,field)=>survey.cells[id(c)][car][speed][survey.fields[field]];
+const countIn=(c,car,speed,field,source=survey)=>source.cells[id(c)][car][speed][source.fields[field]];
 const share=(c,car,speed)=>countIn(c,car,speed,measure)/countIn(c,car,speed,unit);
 const fractionClass=f=>f===0?'island':f<.9?'missing':f<.99?'stop':'direct';
 const radians=Math.PI/180;
@@ -224,8 +230,10 @@ function inspectAccess(c){
  $('selected').textContent=pct(valid/total)+' in range';
  table(['Profile','Normal','Min. energy'],car=>['normal','range'].map(speed=>pct(share(c,car,speed))));
  const gain=countIn(c,vehicle,'range',measure)-countIn(c,vehicle,'normal',measure);
+ const loss=countIn(c,vehicle,mode,measure,data.charging)-valid;
  $('note').innerHTML='<b>'+amount(valid)+' of '+amount(total)+' '+noun+'</b>'+
-  'Choosing the lowest energy on each link brings '+amount(gain)+' additional '+noun+' within range in this cell.';
+  'Choosing the lowest energy on each link brings '+amount(gain)+' additional '+noun+' within range in this cell.'+
+  (survey===data.charging?'':' Heating takes '+amount(loss)+' '+noun+' out of range at the selected speeds.');
 }
 function inspect(i){
  selected=i;$('cell').value=i;
@@ -252,7 +260,8 @@ function accessInfo(){
  $('testLabel').textContent='Charger access';
  $('roadCheck').textContent=(junctions?'A reverse search measures the energy needed from every junction to reach a compatible site.':'Start with a full pack, approach a directed road from a charger and continue to a charger. The two visits can use the same site.')+allowance;
  $('meaning').textContent='Each marker shows a cell’s share in range. Overall figures weight every '+(junctions?'junction':unit==='dm'?'metre':'link')+' equally.'+(junctions?' Only junctions on a road count. Turn states are excluded.':' Each direction and turn copy counts separately in the cell where the link ends.');
- $('scope').textContent='The calculation uses '+pct(survey.confidence)+' modeled energy confidence and static DC records. It cannot verify driveways, outages, wait times or whether a particular trip is possible.';
+ $('scope').textContent='The calculation uses '+pct(survey.confidence)+' modeled energy confidence and static DC records. It cannot verify driveways, outages, wait times or whether a particular trip is possible.'+
+  (survey.hvac_kw?' The '+survey.hvac_kw+' kW load applies during modeled driving. Battery capacity and charger power stay fixed.':'');
 }
 function update(){
  vehicle=$('vehicle').value;
@@ -270,6 +279,11 @@ function update(){
   const noun=unit==='dm'?'Directed km':unit==='arcs'?'Directed links':'Junctions';
   const scale=unit==='dm'?10000:1;
   figures=[[noun,num(total/scale)],['In range',num(valid/scale)],['Share in range',pct(valid/total)],['Cells below 90%',num(missing)]];
+  accessInfo();
+  if(survey!==data.charging){
+   const base=cells.reduce((n,c)=>n+countIn(c,vehicle,mode,measure,data.charging),0);
+   $('subtitle').textContent+=' Heating reduces the share in range from '+pct(base/total)+' to '+pct(valid/total)+'.';
+  }
  }
  $('stats').innerHTML=figures.map(([label,value])=>'<div><div class="label">'+label+'</div><strong>'+value+'</strong></div>').join('');
  $('next').disabled=!missing;
@@ -280,23 +294,26 @@ function setup(){
  const keep=id(cells[selected]);
  measure=$('measure').value;
  const journey=measure==='trip';
+ survey=journey||$('cabin').value!=='heating'?data.charging:data.charging.heating;
  unit=measure.startsWith('reach')?'junctions':measure.endsWith('_dm')?'dm':'arcs';
  cells=journey?data.cells:allCells.filter(c=>countIn(c,vehicles[0],'normal',unit)>0);
  selected=Math.max(0,cells.findIndex(c=>id(c)===keep));
  dots=cells.map(([y,x])=>project(x+.5,y+.5));
  $('cell').replaceChildren(...cells.map((c,i)=>new Option(where(c)+(journey?' · '+(c[2]==='arc'?'edge':'pair'):''),i)));
  $('speedPicker').hidden=journey;
+ $('cabinPicker').hidden=journey||!data.charging?.heating;
  $('journeyKey').hidden=!journey;
  $('accessKey').hidden=journey;
  $('inspectTitle').textContent=journey?'Inspect a journey':'Inspect charger access';
  $('charge').textContent=journey?'Next charging trip':'Next ≥90%';
  $('next').textContent=journey?'Next failure':'Next below 90%';
- if(journey)tripInfo();else accessInfo();
+ if(journey)tripInfo();
  update();
 }
 for(const [k,name] of Object.entries(data.curves))$('vehicle').add(new Option(name,k));
 $('vehicle').onchange=update;
 $('speed').onchange=update;
+$('cabin').onchange=setup;
 $('measure').onchange=setup;
 $('cell').onchange=()=>inspect(+$('cell').value);
 function nextCell(match){
