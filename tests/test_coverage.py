@@ -326,3 +326,49 @@ def test_access_can_have_junctions_with_no_incoming_roads(tmp_path, monkeypatch)
         csv_path.write_bytes(gzip.compress(b"".join(replacement)))
         with pytest.raises(ValueError, match=error):
             collect(tmp_path, summary, {})
+
+
+def test_depleted_trips_require_the_same_pairs_and_charging_inputs(tmp_path):
+    read = runpy.run_path("scripts/continent/coverage.py")["depleted_trips"]
+    summary = json.loads(Path("benchmarks/north-america/grid.json").read_bytes())
+    summary.update(curves=["leaf"], pairs=1, requests=1)
+    cells = {"42/-83": [42, -83, "pair"]}
+    assert read(tmp_path, summary, cells) is None
+    (tmp_path / "ac").mkdir()
+    (tmp_path / "ac/charger-access.json").write_text('{"stations_ac_sha256":"ac"}')
+    header = "id,region,curve,status,ms,km,minutes,score,stops,ac_stops\n"
+    for label, kw, row in [
+        ("dc", None, "42/-83,pair,leaf,range_unreachable,20,,,,,\n"),
+        ("ac", 6.6, "42/-83,pair,leaf,ok,76,80,150,130,2,1\n"),
+    ]:
+        root = tmp_path / "depleted" / label
+        root.mkdir(parents=True)
+        meta = dict(
+            summary, initial_soc=0.2, ac_kw=kw, stations_ac_sha256="ac" if kw else None
+        )
+        (root / "grid.json").write_text(json.dumps(meta))
+        (root / "grid.csv").write_text(header + row)
+    data = read(tmp_path, summary, cells)
+    assert data["ac"]["42/-83"]["leaf"][8] == 1
+    assert data["dc"]["42/-83"]["leaf"][0] == "range_unreachable"
+    for changed in (
+        "",
+        row + row,
+        row.replace("pair", "arc"),
+        row.replace("leaf", "id4"),
+        row.replace(",2,1", ",0,1"),
+    ):
+        (root / "grid.csv").write_text(header + changed)
+        with pytest.raises(ValueError):
+            read(tmp_path, summary, cells)
+    (root / "grid.csv").write_text(header + row)
+    for change in (
+        {"seed": 0},
+        {"ac_kw": 11},
+        {"stations_ac_sha256": "changed"},
+        {"initial_soc": 0.8},
+        {"via_minutes": 0},
+    ):
+        (root / "grid.json").write_text(json.dumps({**meta, **change}))
+        with pytest.raises(ValueError, match="Different settings"):
+            read(tmp_path, summary, cells)

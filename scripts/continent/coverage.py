@@ -222,6 +222,66 @@ def _access(folder, meta, summary, cells):
     }
 
 
+def depleted_trips(folder, summary, cells):
+    """Attach the same road pairs at lower starting charge, aligned by cell ID."""
+    root = folder / "depleted"
+    if not root.exists():
+        return None
+    ac = json.loads((folder / "ac/charger-access.json").read_text())
+    result = {}
+    for label, kw in (("dc", None), ("ac", 6.6)):
+        base = root / label
+        meta = json.loads((base / "grid.json").read_text())
+        common = (
+            "graph",
+            "curves",
+            "stations_sha256",
+            "samples",
+            "seed",
+            "departure_hour",
+            "energy_sigma",
+            "stop_limit",
+            "vot",
+            "risk",
+            "uses_terrain",
+            "power_factor",
+            "consumption_factor",
+            "pairs",
+            "requests",
+        )
+        if (
+            any(meta[k] != summary[k] for k in common)
+            or summary["initial_soc"] != 0.8
+            or summary.get("ac_kw") is not None
+            or meta["initial_soc"] != 0.2
+            or meta["ac_kw"] != kw
+            or meta["stations_ac_sha256"] != (ac["stations_ac_sha256"] if kw else None)
+            or any(meta.get(k) for k in ("adaptive_speed", "station_links", "hvac_kw"))
+            or any(
+                meta.get(k) is not None
+                for k in ("via_minutes", "charge_step", "eco_kmh", "ac_plug")
+            )
+        ):
+            raise ValueError("Different settings for the depleted trip comparison")
+        layer = result[label] = {}
+        for row in read(base, "grid.csv"):
+            key, car = row["id"], row["curve"]
+            if key not in cells or cells[key][2] != row["region"]:
+                raise ValueError("Mismatched trip cell")
+            group = layer.setdefault(key, {})
+            if car in group:
+                raise ValueError("Duplicate depleted trip")
+            count = int(row.get("ac_stops") or 0)
+            if not 0 <= count <= int(row["stops"] or 0) or (count and kw is None):
+                raise ValueError("Invalid Level 2 visit count")
+            group[car] = [*metrics(row), count]
+        if layer.keys() != cells.keys() or any(
+            set(r) != set(summary["curves"]) for r in layer.values()
+        ):
+            raise ValueError("Incomplete depleted trip comparison")
+    return result
+
+
 def collect(folder, names=None):
     summary = json.loads((folder / "grid.json").read_text())
     curves = summary["curves"]
@@ -265,6 +325,7 @@ def collect(folder, names=None):
     graph = summary.get("graph", {})
     return {
         "cells": list(cells.values()),
+        "depleted": depleted_trips(folder, summary, cells),
         "limits": limits,
         "charging": charging(folder, summary, cells),
         "energy": powertrains(folder, summary, cells),

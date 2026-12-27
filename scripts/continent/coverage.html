@@ -87,6 +87,10 @@ a{color:inherit}
 <option value="deviation_arcs">Links with 10 km reserved</option>
 </optgroup></select></label>
 <label id="vehiclePicker">Vehicle<select id="vehicle"></select></label>
+<label id="scenarioPicker" hidden>Start and chargers<select id="scenario">
+<option value="standard">80% · DC only</option>
+<option value="dc">20% · DC only</option>
+<option value="ac">20% · DC + Level 2</option></select></label>
 <label id="familyPicker" hidden>Vehicle family<select id="family">
 <option value="leaf">Nissan Leaf</option><option value="model3">Tesla Model 3</option></select></label>
 <label id="cruisePicker" hidden>Cruising policy<select id="cruise">
@@ -112,6 +116,7 @@ a{color:inherit}
 <aside class="panel">
 <div class="row"><h2 id="inspectTitle">Inspect a journey</h2></div>
 <div class="row"><button id="charge">Next charging trip</button><button id="next">Next failure</button></div>
+<button id="acTrip" hidden>Next Level 2 trip</button>
 <label>Grid cell<select id="cell"></select></label>
 <div aria-live="polite">
 <p id="location"></p><div id="selected"></div>
@@ -161,6 +166,7 @@ const num=n=>Math.round(n).toLocaleString('en-US');
 const edges=data.cells.filter(c=>c[2]==='arc').length;
 const equal=data.cells.filter(c=>c[3]==='equal').length;
 const id=c=>c[0]+'/'+c[1];
+const tripRows=c=>data.depleted?.[$('scenario').value]?.[id(c)]??c[4];
 const pct=f=>f>0&&f<.00005?'<0.01%':f<1&&f>.99995?'>99.99%':(100*f).toFixed(2)+'%';
 const amount=v=>unit==='dm'?(v/10000).toLocaleString('en-US',{maximumFractionDigits:2}):num(v);
 const countIn=(c,car,speed,field,source=survey)=>source.cells[id(c)][car][speed][source.fields[field]];
@@ -254,15 +260,21 @@ function energyInfo(){
  return [['Planner · Wh/km',r.planner.toFixed(1)],['RouteE · Wh/km',r.routee.toFixed(1)],['Abs. gap · Wh/km',r.absolute.toFixed(1)],['Above estimate',pct(r.above)]];
 }
 function inspectTrip(c){
- const rec=c[4][vehicle], kind=type(rec);
+ const rows=tripRows(c),rec=rows[vehicle],kind=type(rec);
  $('selected').textContent=({direct:'No charging needed',stop:'Charging planned',missing:'No EV plan found',island:'Roads disconnected'})[kind];
  table(['Profile','km','min','Stops','Score €'],car=>{
-  const [status,km,min,score,stops]=c[4][car];
+  const [status,km,min,score,stops]=rows[car];
   return status==='ok'?[km.toFixed(1),num(min),stops,score.toFixed(2)]:['—','—','—','—'];
  });
  let message=kind==='island'?'Neither road search connected these junctions.':kind==='missing'?'A road path exists. No EV plan met the constraints within the bounded search.':'Both road searches found the same minimum driving-time weight. Minutes include all charging breaks.';
  if(rec[0]==='range_unreachable')message='A road path exists, but the energy search exhausted the reachable chargers. Station records can be incomplete.';
  if(rec[6]==='ok')message='The wider search recovered this route after the first candidates failed. The minimum feasible stop count in this model was '+rec[7]+'.';
+ if($('scenario').value==='ac'&&rec[0]==='ok'){
+  const dcPlan=data.depleted.dc[id(c)][vehicle];
+  message=rec[8]+' planned Level 2 '+(rec[8]===1?'visit. ':'visits. ')+(dcPlan[0]==='ok'?
+    'With DC alone, the best plan took '+num(dcPlan[2])+' min and scored €'+dcPlan[3].toFixed(2)+'.':
+    'The DC-only search found no plan at 20% charge.');
+ }
  $('note').innerHTML='<b>'+names[vehicle]+' · '+num(rec[5])+' ms</b>'+message;
 }
 function inspectAccess(c){
@@ -315,12 +327,17 @@ function update(){
  const journey=measure==='trip', energy=measure==='energy';
  vehicle=$(energy?'family':'vehicle').value;
  mode=$(energy?'cruise':'speed').value;
- kinds=energy?cells.map(energyClass):cells.map(c=>journey?type(c[4][vehicle]):fractionClass(share(c,vehicle,mode)));
+ kinds=energy?cells.map(energyClass):cells.map(c=>journey?type(tripRows(c)[vehicle]):fractionClass(share(c,vehicle,mode)));
  const count=t=>kinds.filter(k=>k===t).length;
  const ok=count('direct')+count('stop'), missing=kinds.length-ok;
  let figures;
  if(journey){
   figures=[['Cells tested',num(cells.length)],['Feasible plans',num(ok)],['With charging',num(count('stop'))],['No plan',num(missing)]];
+  if(!$('acTrip').hidden){
+   const visits=cells.filter(c=>tripRows(c)[vehicle][8]).length;
+   $('acTrip').disabled=!visits;
+   $('acTrip').textContent='Next Level 2 trip · '+num(visits)+' total';
+  }
  }else if(energy){
   figures=energyInfo();
  }else{
@@ -356,6 +373,8 @@ function setup(){
   $('cell').replaceChildren(...cells.map((c,i)=>new Option(where(c)+(journey?' · '+(c[2]==='arc'?'edge':'pair'):''),i)));
  }
  $('vehiclePicker').hidden=energy;
+ $('scenarioPicker').hidden=!journey||!data.depleted;
+ $('acTrip').hidden=!journey||!data.depleted||$('scenario').value!=='ac';
  $('familyPicker').hidden=!energy;
  $('cruisePicker').hidden=!energy;
  $('speedPicker').hidden=!access;
@@ -372,6 +391,7 @@ function setup(){
 }
 for(const [k,name] of Object.entries(data.curves))$('vehicle').add(new Option(name,k));
 $('vehicle').onchange=update;
+$('scenario').onchange=setup;
 $('family').onchange=update;
 $('cruise').onchange=update;
 $('speed').onchange=update;
@@ -380,11 +400,12 @@ $('cabin').onchange=setup;
 $('measure').onchange=setup;
 $('cell').onchange=()=>inspect(+$('cell').value);
 function nextCell(match){
- const i=kinds.findIndex((kind,j)=>j>selected&&match(kind));
+ const i=kinds.findIndex((kind,j)=>j>selected&&match(kind,j));
  const found=i<0?kinds.findIndex(match):i;
  if(found>=0)inspect(found);
 }
 $('next').onclick=()=>nextCell(k=>k==='island'||k==='missing');
+$('acTrip').onclick=()=>nextCell((k,i)=>tripRows(cells[i])[vehicle][8]>0);
 $('charge').onclick=()=>nextCell(k=>k==='stop'||(measure!=='trip'&&k==='direct'));
 el.onclick=e=>{
  const area=el.getBoundingClientRect();let best=Infinity,index=0;
