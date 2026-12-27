@@ -260,3 +260,48 @@ median −0.45%, p95 +0.14% and maximum +3.28%. No holdout request was
 used to adjust the station search. A comparison with a finite reference
 cannot establish optimality on the full road graph. The first-stop
 comparison also permits the planner to win with a multi-stop plan.
+
+## More charging sites and a slower cruise target
+
+The [optional Level 2 overlay](../docs/north-america.md#optional-level-2-stops)
+adds public AC sites where the source reports power. For these experiments
+the onboard input was limited to 6.6 kW. An alternative experiment limits
+the eco candidate to 80 km/h on faster roads. The normal and steady modes
+stay available. Each intervention changes the search, which can retain
+different roads and charging visits. Differences compare the winning
+generalized cost to the same trip using the default profile, within €0.01.
+
+| Leaf on the 35 named trips | Feasible | With AC visits | Lower | Tied | Higher | Newly feasible |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Allow AC](north-america/options/leaf-ac.csv) | 34 | 4 | 3 | 30 | 0 | 1 |
+| [Lower eco target](north-america/options/leaf-eco.csv) | 33 | 0 | 4 | 24 | 5 | 0 |
+| [Both](north-america/options/leaf-both.csv) | 34 | 3 | 5 | 24 | 4 | 1 |
+
+The additional AC sites made Anchorage–Seward feasible in both trials
+that allowed them. On Dallas–Houston the baseline's 682 minutes and
+€36.75 cash became 456 minutes and €32.15 with both changes. Expected
+generalized cost fell from €582.01 to €396.98. This includes a change of
+road path and an extra charging visit. Lowering the eco target alone raised
+the score on five other requests. It replaces the existing eco profile
+and is not a universally better setting.
+
+After preparing the optional AC data and landmark index, run these
+commands from the project root.
+
+```sh
+run_leaf_trial() {
+    trial=$1
+    shift
+    uv run --locked --group continent python scripts/continent/benchmark.py trips \
+        --landmarks data/processed/america/landmarks --curves leaf \
+        --skip-road-check --output "artifacts/options/$trial" "$@"
+}
+run_leaf_trial ac --ac-kw 6.6
+run_leaf_trial eco --eco-kmh 80
+run_leaf_trial both --ac-kw 6.6 --eco-kmh 80
+```
+
+Each output directory contains the benchmark's `trips.csv` and
+`trips.json`. The checked-in files use the corresponding `leaf-*` names
+to keep the variants distinct. The summaries include the checksums of the
+station overlays used for each run.

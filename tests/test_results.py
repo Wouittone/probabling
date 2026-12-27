@@ -323,3 +323,97 @@ def test_five_folds_and_distance_weighting_reproduce_every_labeled_cell():
         for key in ("mae_kmh", "above_limit_rate"):
             if name + "_" + key in audit:
                 assert folds[0][name]["arc"][key] == audit[name + "_" + key]
+
+
+def verify_options(name, baseline, curves, *, ac=False, eco=False):
+    """Check that the requested hardware/speed change is the only intervention."""
+    source = DATA / baseline
+    path = DATA / "options" / name
+    reference = load(source.with_suffix(".json"))
+    report = load(path.with_suffix(".json"))
+    for field in (
+        "suite",
+        "holdout",
+        "graph",
+        "stations_sha256",
+        "pairs",
+        "initial_soc",
+        "samples",
+        "seed",
+        "vot",
+        "departure_hour",
+        "risk",
+        "uses_terrain",
+        "landmark_nodes",
+        "stop_limit",
+        "power_factor",
+        "consumption_factor",
+        "energy_sigma",
+    ):
+        assert report[field] == reference[field]
+    assert report["curves"] == list(curves)
+    assert report["ac_kw"] == (6.6 if ac else None)
+    assert report["ac_plug"] is None
+    assert report["eco_kmh"] == (80 if eco else None)
+    checksum = load(DATA / "options/leaf-ac.json")["stations_ac_sha256"]
+    assert checksum and report["stations_ac_sha256"] == (checksum if ac else None)
+    rows = read(path.with_suffix(".csv"))
+    originals = {
+        (r["id"], r["curve"]): r
+        for r in read(source.with_suffix(".csv"))
+        if r["curve"] in curves
+    }
+    assert len(rows) == len(originals) == report["pairs"] * len(curves)
+    check_summary(report, rows)
+    for curve in curves:
+        check_summary(
+            report["profiles"][curve], [r for r in rows if r["curve"] == curve]
+        )
+    counts = Counter()
+    for r in rows:
+        other = originals.pop((r["id"], r["curve"]))
+        assert r["road_km"] == other["road_km"]
+        if r["status"] != "ok":
+            counts["lost" if other["status"] == "ok" else "neither"] += 1
+            assert not r["score"]
+            continue
+        assert float(r["reach"]) >= 0.999
+        if ac:
+            assert 0 <= int(r["ac_stops"]) <= int(r["stops"])
+            assert 0 <= float(r["ac_minutes"]) <= float(r["pause"])
+            assert 0 <= float(r["ac_input_kwh"]) * 0.90 <= float(r["charge"]) + 1e-6
+            if int(r["ac_stops"]):
+                counts["ac"] += 1
+            else:
+                assert float(r["ac_input_kwh"]) == float(r["ac_minutes"]) == 0
+        if other["status"] != "ok":
+            counts["gained"] += 1
+        else:
+            gap = round(float(r["score"]) - float(other["score"]), 6)
+            counts["win" if gap < -0.01 else "loss" if gap > 0.01 else "tie"] += 1
+    assert not originals
+    return counts
+
+
+def test_changing_speed_or_adding_ac_can_change_the_best_leaf_itinerary():
+    assert verify_options("leaf-ac", "trips", ["leaf"], ac=True) == {
+        "win": 3,
+        "tie": 30,
+        "gained": 1,
+        "neither": 1,
+        "ac": 4,
+    }
+    assert verify_options("leaf-eco", "trips", ["leaf"], eco=True) == {
+        "win": 4,
+        "tie": 24,
+        "loss": 5,
+        "neither": 2,
+    }
+    assert verify_options("leaf-both", "trips", ["leaf"], ac=True, eco=True) == {
+        "win": 5,
+        "tie": 24,
+        "loss": 4,
+        "gained": 1,
+        "neither": 1,
+        "ac": 3,
+    }
