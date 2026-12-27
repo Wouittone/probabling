@@ -124,6 +124,72 @@ def test_compare_uses_every_eligible_route_and_recomputes_tradeoffs(monkeypatch)
         share(rows)
 
 
+def test_demo_search_settings_and_checkpoint_identity(tmp_path, monkeypatch):
+    import runpy
+
+    pytest.importorskip("scipy")
+    monkeypatch.syspath_prepend("scripts/continent")
+    demo = runpy.run_path("scripts/continent/demo.py")
+    args = demo["arguments"](
+        [
+            "--graph",
+            str(tmp_path),
+            "--output",
+            str(tmp_path),
+            "--caps",
+            "0",
+            "--adaptive-speed",
+            "--station-links",
+            "--charge-step",
+            "1",
+            "--ac-kw",
+            "6.6",
+            "--eco-kmh",
+            "80",
+            "--hvac-kw",
+            "2.2",
+            "--shortcuts",
+            str(tmp_path / "shortcuts"),
+            "--resume",
+        ]
+    )
+    (tmp_path / "stations.json").write_text("[]")
+    level2 = tmp_path / "stations-ac.json"
+    level2.write_text("[]")
+    seen = []
+
+    def network(path, *, landmarks, shortcuts):
+        assert path == tmp_path
+        assert landmarks is None and shortcuts == tmp_path / "shortcuts"
+        return SimpleNamespace()
+
+    def solve(planner, origin, destination, request):
+        assert request.adaptive_speed and request.station_links
+        assert request.charge_step == 1 and request.eco_kmh == 80
+        assert request.ac_kw == 6.6 and request.hvac_kw == 2.2
+        assert request.capacity == report.CURVES[request.curve].usable_kwh
+        seen.append((request.curve, request.max_stops, request.vot))
+        return {"alternatives": [], "status": "range_unreachable"}
+
+    compute = demo["compute"]
+    monkeypatch.setitem(compute.__globals__, "Network", network)
+    monkeypatch.setitem(compute.__globals__, "Planner", lambda n: n)
+    monkeypatch.setitem(compute.__globals__, "solve", solve)
+    monkeypatch.setitem(
+        demo["identity"].__globals__, "model_identity", lambda *a, **k: {}
+    )
+    first = compute(args)[1]
+    assert first == compute(args)[1]
+    assert seen == list(itertools.product(report.CURVES, [None, 0], demo["VOT"]))
+    args.charge_step = 2
+    with pytest.raises(ValueError, match="inputs changed"):
+        compute(args)
+    args.charge_step = 1
+    level2.write_text("[{}]")
+    with pytest.raises(ValueError, match="inputs changed"):
+        compute(args)
+
+
 def test_offline_preview_requires_no_site_packages(tmp_path):
     import csv
     import subprocess

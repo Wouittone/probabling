@@ -325,6 +325,25 @@ rebuild the page with `python3 scripts/preview.py`. That command needs only
 the Python standard library and writes `artifacts/compare.html`.
 The separate charging calculator only changes its own plug-time estimate.
 
+To compare the same 64 requests using per-link speed choices, direct
+roads between charging stations and joint charge targets, use a separate
+output directory. With both optional indexes built, run
+
+```sh
+graph=data/processed/america
+uv run --locked --group continent python scripts/continent/demo.py \
+    --landmarks "$graph/landmarks" --shortcuts "$graph/shortcuts" \
+    --adaptive-speed --station-links --charge-step 1 \
+    --output artifacts/expanded --resume
+```
+
+The demo also accepts `--hvac-kw`, `--eco-kmh` and `--ac-kw` with the
+same meaning as on a single trip. One run applies these settings to every
+vehicle. Set the AC limit only when the Level 2 overlay is available.
+Resuming checks the planning settings, model, indexes and station files
+against the saved run. Use a new directory when changing an input.
+`--report-only` always displays the settings saved in `cases.json`.
+
 The demo saves each independent plan, then ranks every saved alternative
 eligible for the selected vehicle and stop ceiling. The driving time,
 energy and cash distributions of a fixed itinerary stay the same when
