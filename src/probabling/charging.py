@@ -110,6 +110,78 @@ class Integral:
         )
 
 
+class SessionCurves:
+    """One scaled vehicle curve per scenario, capped at the same DC station.
+
+    A single draw persists throughout each session. The scaled curve may
+    cross the cap at different SOCs in different scenarios. Integrate every
+    crossing analytically, including those on rising sections of the curve.
+    """
+
+    def __init__(self, curve, station_kw, factors):
+        self.factors = np.asarray(factors, dtype=float)
+        if (
+            not 0 < station_kw < math.inf
+            or self.factors.ndim != 1
+            or self.factors.size == 0
+            or not np.all(np.isfinite(self.factors) & (self.factors > 0))
+        ):
+            raise ValueError(
+                "Expected a positive station rating and positive session factors"
+            )
+        self.limit = station_kw
+        peak = max(p for _, p in curve.knots)
+        self.nominal = curve.at(peak)
+        self.starts = None
+        if peak * self.factors.max() > station_kw:
+            # One column per scenario. Reuse these cumulative times for all
+            # arrival inventories and charge targets at this station.
+            self.starts = np.zeros((len(curve.knots), len(self.factors)))
+            for i, dx in enumerate(np.diff(self.nominal.x)):
+                self.starts[i + 1] = self.starts[i] + self._area(i, dx)
+
+    def power_kw(self, soc):
+        """Actual DC input at a fractional SOC, after the station cap."""
+        s, i = self.nominal._segment(soc)
+        rate = self.nominal.power[i] + self.nominal.slope[i] * (s - self.nominal.x[i])
+        return np.minimum(self.limit, rate * self.factors / EFFICIENCY)
+
+    def _area(self, i, dx):
+        # Integrate each linear interval starting from its lower-power end.
+        # The part below the cap has length 'free' even on a taper.
+        delta = self.nominal.slope[i] * dx
+        low = (self.nominal.power[i] + np.minimum(0, delta)) * self.factors
+        slope = np.abs(self.nominal.slope[i]) * self.factors
+        cap = self.limit * EFFICIENCY
+        crossing = np.divide(cap - low, slope, out=np.zeros_like(low), where=slope != 0)
+        free = np.where(low + slope * dx <= cap, dx, np.clip(crossing, 0, dx))
+        return Integral._area(free, low, slope) + 60 * (dx - free) / cap
+
+    def _cumulative(self, soc):
+        if self.starts is None:
+            return self.nominal.cumulative(soc) / self.factors
+        s, i = self.nominal._segment(soc)
+        return self.starts[i, np.arange(len(self.factors))] + self._area(
+            i, s - self.nominal.x[i]
+        )
+
+    def minutes(self, arrival, departure, capacity):
+        """Exact charging minutes for scalar or scenario-specific pack kWh."""
+        arrival, departure = np.asarray(arrival), np.asarray(departure)
+        if (
+            not 0 < capacity < math.inf
+            or any(
+                a.ndim and a.shape != self.factors.shape for a in (arrival, departure)
+            )
+            or np.any(departure < arrival - 1e-10)
+        ):
+            raise ValueError("Invalid capacity or charging interval")
+        return capacity * (
+            self._cumulative(departure / capacity)
+            - self._cumulative(arrival / capacity)
+        )
+
+
 CURVES = {
     "ioniq5": Curve(
         "Hyundai Ioniq 5 LR 2WD (77.4 gross)",
