@@ -78,7 +78,12 @@ def collect(root):
         expected = {**metadata, **SETTINGS, **changes}
         if (
             info.get("hvac_kw", 0)
-            or any(info.get(k) is not None for k in ("ac_kw", "ac_plug", "eco_kmh"))
+            or info.get("adaptive_speed")
+            or info.get("station_links")
+            or any(
+                info.get(k) is not None
+                for k in ("ac_kw", "ac_plug", "eco_kmh", "charge_step", "via_minutes")
+            )
             or any(info[k] != value for k, value in expected.items())
         ):
             raise ValueError(f"{case} settings disagree with the experiment")

@@ -8,6 +8,35 @@ from time import perf_counter
 import pytest
 
 
+@pytest.mark.parametrize(
+    "extra", [{"via_minutes": 0}, {"charge_step": 1}, {"station_links": True}]
+)
+def test_older_trials_reject_additional_charger_searches(tmp_path, monkeypatch, extra):
+    """Zero driving allowance still enables the via-site algorithm."""
+    import json
+    from pathlib import Path
+
+    monkeypatch.syspath_prepend("scripts/continent")
+    meta = json.loads(Path("benchmarks/north-america/trips.json").read_bytes())
+    (tmp_path / "trips.json").write_text(json.dumps({**meta, **extra}))
+    contrast = runpy.run_path("scripts/continent/sensitivity.py")
+    with pytest.raises(ValueError, match="settings disagree"):
+        contrast["collect"](tmp_path)
+    for folder, options in [
+        ("named", {"adaptive_speed": True}),
+        ("reduced", {"shortcuts": {"tables": 14}}),
+    ]:
+        target = tmp_path / folder
+        target.mkdir()
+        (target / "trips.json").write_text(json.dumps({**meta, **options}))
+    speed = runpy.run_path("scripts/continent/speed_trials.py")
+    with pytest.raises(ValueError, match="Different parameters"):
+        speed["collect"](tmp_path, tmp_path, tmp_path, ["named"])
+    shortcuts = runpy.run_path("scripts/continent/shortcut_trials.py")
+    with pytest.raises(ValueError, match="Mismatched parameters"):
+        shortcuts["panel"](tmp_path, tmp_path, "named")
+
+
 def test_resume_preserves_completed_road_and_ev_queries(tmp_path):
     pytest.importorskip("scipy")
     checkpoint = runpy.run_path("scripts/continent/benchmark.py")["Checkpoint"]

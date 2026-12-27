@@ -76,6 +76,7 @@ def panel(runs, published, name):
     first, second = (json.loads(p.with_suffix(".json").read_bytes()) for p in (a, b))
     if (
         any(first.get(k) != second.get(k) for k in SETTINGS)
+        or any(m.get("via_minutes") is not None for m in (first, second))
         or any(
             m.get(k)
             for m in (first, second)

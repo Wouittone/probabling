@@ -189,6 +189,12 @@ def collect(baseline, runs, output, suites):
         if (
             meta.get("adaptive_speed")
             or not options["adaptive_speed"]
+            or any(
+                item.get("station_links")
+                or item.get("charge_step") is not None
+                or item.get("via_minutes") is not None
+                for item in (meta, options)
+            )
             or meta.get("hvac_kw", 0) != options.get("hvac_kw", 0)
             or any(meta.get(k) != options.get(k) for k in SETTINGS)
         ):
