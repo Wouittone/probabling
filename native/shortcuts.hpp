@@ -93,8 +93,8 @@ public:
   Shortcuts(Graph &g, U32 nodes, U32 offsets, U32 heads)
       : graph(g), vertices_(nodes), offsets_(offsets), heads_(heads),
         vertex(nodes.data()), ptr(offsets.data()), head(heads.data()),
-        index(g.n, invalid), transpose(heads.size()), forward(nodes.size()),
-        reverse(nodes.size()) {
+        index(g.n, invalid), transpose(heads.size()), forward(nodes.size() + 2),
+        reverse(nodes.size() + 2) {
     if (nodes.size() > g.n || offsets.size() != nodes.size() + 1 ||
         ptr[0] != 0 || ptr[nodes.size()] != heads.size())
       throw std::invalid_argument("Inconsistent shortcut dimensions");
@@ -147,6 +147,17 @@ private:
           side.push(v, u, arc, d, d);
       });
     }
+    return count;
+  }
+
+  size_t unpack(const Metric &metric, Id from, Id to, std::vector<Id> &path) {
+    size_t count =
+        local(graph.front, metric, from, false, true, to, [](Id, double) {});
+    if (!std::isfinite(graph.front.cost(to)))
+      throw std::runtime_error("Unreachable shortcut");
+    size_t first = path.size();
+    graph.front.trace(to, path);
+    std::reverse(path.begin() + first, path.end());
     return count;
   }
 
@@ -245,16 +256,8 @@ public:
       chain.push_back(vertex[u]);
     graph.front.trace(chain.front(), path);
     std::reverse(path.begin(), path.end());
-    for (size_t i = 1; i < chain.size(); ++i) {
-      Id target = chain[i];
-      count += local(graph.front, metric, chain[i - 1], false, true, target,
-                     [](Id, double) {});
-      if (!std::isfinite(graph.front.cost(target)))
-        throw std::runtime_error("Unreachable shortcut");
-      size_t first = path.size();
-      graph.front.trace(target, path);
-      std::reverse(path.begin() + first, path.end());
-    }
+    for (size_t i = 1; i < chain.size(); ++i)
+      count += unpack(metric, chain[i - 1], chain[i], path);
     graph.back.trace(chain.back(), path);
     double actual = 0;
     for (Id arc : path)
@@ -262,5 +265,73 @@ public:
     if (std::abs(actual - best) > 1e-10 * std::max(1., best))
       throw std::runtime_error("Inconsistent shortcut path cost");
     return py::make_tuple(path, actual, count);
+  }
+
+  py::object energy_path(Id start, Id end, const F64 &table, const F64 &weights,
+                         double budget, double debt,
+                         std::vector<std::pair<Id, double>> stations,
+                         std::optional<size_t> limit) {
+    graph.check_range(start, end, budget, debt, stations);
+    for (auto &row : stations) {
+      row.first = index[row.first];
+      // A new station inside an eliminated region requires a full search.
+      if (row.first == invalid)
+        return py::none();
+    }
+    Metric metric(table);
+    if (weights.size() != heads_.size())
+      throw std::invalid_argument("Incorrect shortcut weights length");
+    const double *costs = weights.data();
+    if (start == end)
+      return RangePath{"ok", {{}}, {}, 0}.result();
+
+    // Unretained endpoints cannot be charging sites. Add them as a source
+    // and a sink with exact access paths, including a possible direct edge.
+    const Id n = vertices_.size();
+    Id source = index[start] == invalid ? n : index[start];
+    Id sink = index[end] == invalid ? n + 1 : index[end];
+    std::unordered_map<Id, double> first, last;
+    size_t count = 0;
+    if (source == n)
+      count += local(graph.front, metric, start, false, false, invalid,
+                     [&](Id v, double d) { first[v] = d; });
+    if (sink == n + 1)
+      count += local(graph.back, metric, end, true, false, invalid,
+                     [&](Id v, double d) { last[v] = d; });
+    if (source == n && sink == n + 1 && std::isfinite(graph.front.cost(end)))
+      first[sink] = last[source] = graph.front.cost(end);
+
+    // The arc token in the range search is its head in travel order.
+    auto expand = [&](Id u, bool back, auto relax) {
+      if (u == n || u == n + 1) {
+        if (u == (back ? sink : source))
+          for (auto [v, d] : (back ? last : first))
+            relax(v, back ? u : v, d);
+        return;
+      }
+      for (Id i = ptr[u]; i < ptr[u + 1]; ++i) {
+        Id v = head[i];
+        relax(v, back ? u : v, costs[back ? transpose[i] : i]);
+      }
+      const auto &edges = back ? first : last;
+      if (auto it = edges.find(u); it != edges.end())
+        relax(back ? source : sink, back ? u : sink, it->second);
+    };
+    auto answer = find_range(forward, reverse, source, sink, budget, debt,
+                             stations, limit, expand);
+    for (Id &stop : answer.stops)
+      stop = vertex[stop];
+    Id from = start;
+    for (auto &leg : answer.legs) {
+      std::vector<Id> path;
+      for (Id v : leg) {
+        Id to = v == sink ? end : vertex[v];
+        count += unpack(metric, from, to, path);
+        from = to;
+      }
+      leg = std::move(path);
+    }
+    answer.settled += count;
+    return answer.result();
   }
 };

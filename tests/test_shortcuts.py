@@ -100,3 +100,54 @@ def test_index_reuse_integrity_and_metric_selection(tmp_path):
     manifest.write_text(json.dumps(data))
     with pytest.raises(ValueError, match="different graph"):
         Network(tmp_path, shortcuts=folder)
+
+
+def test_range_with_virtual_endpoints_preserves_minimum_stops(tmp_path):
+    from test_range_search import oracle, verify
+
+    net, network = sample(tmp_path)
+    folder = tmp_path / "shortcuts"
+    build = runpy.run_path("scripts/continent/shortcuts.py")["build"]
+    table = distance_table()
+    sites = [0, 3, 5, 6, 9, 17, 18]
+    build(net, folder, 24, [("energy", table)], 2, pinned=sites)
+    fast = Network(tmp_path, shortcuts=folder)
+    dist = dict(nx.all_pairs_dijkstra_path_length(network))
+    rng = np.random.default_rng(1326)
+    for _ in range(300):
+        u, v = map(int, rng.integers(0, 21, size=2))
+        budget = int(rng.integers(3, 30))
+        debt = int(rng.integers(0, budget + 1))
+        access = {i: int(rng.integers(0, 3)) / 2 for i in sites if rng.random() < 0.8}
+        best = oracle(dist, u, v, budget, debt, access)
+        limit = rng.choice([None, 0, 1, 3])
+        actual = fast.energy_path(u, v, table, budget, debt, access, limit)
+        feasible = best is not None and (limit is None or best <= limit)
+        assert (actual.status == "ok") == feasible
+        if feasible:
+            assert len(actual.stations) == best
+            verify(fast, actual, u, v, access, budget, debt)
+    assert fast.shortcuts.queries == 300
+    # A new charging site inside a reduced region must trigger the ordinary
+    # road search, even if it is not needed in a successful plan.
+    assert fast.energy_path(0, 1, table, 10, 0, {1: 0}).status == "ok"
+    assert fast.shortcuts.queries == 300
+
+
+def test_recharge_at_origin_and_multiple_legs_on_a_one_way_chain(tmp_path):
+    from test_range_search import verify
+
+    net = graph(tmp_path, 31, [(i, i + 1, 1) for i in range(30)])
+    folder = tmp_path / "shortcuts"
+    build = runpy.run_path("scripts/continent/shortcuts.py")["build"]
+    table = distance_table()
+    sites = {i: 0.0 for i in range(0, 30, 3)}
+    build(net, folder, 4, [("energy", table)], 2, pinned=sorted(sites))
+    fast = Network(tmp_path, shortcuts=folder)
+    exact = fast.energy_path(0, 30, table, 3, 4, sites, 10)
+    assert exact.stations == tuple(sites)
+    verify(fast, exact, 0, 30, sites, 3, 4)
+    assert fast.energy_path(0, 30, table, 3, 4, sites, 9).status == "stop_limit"
+    assert fast.energy_path(2, 29, table, 3, 0, sites).stations == tuple(sites)[1:]
+    assert fast.energy_path(29, 1, table, 3, 0, sites).status == "exhausted"
+    assert fast.shortcuts.queries == 4

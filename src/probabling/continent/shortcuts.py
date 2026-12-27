@@ -57,7 +57,7 @@ class ShortcutIndex:
             raise ValueError(f"Incorrect shortcut data in {name}")
         return array
 
-    def route(self, origin, destination, table):
+    def lookup(self, table):
         if table.dtype != np.float64:
             return None
         key = digest(table)
@@ -65,5 +65,20 @@ class ShortcutIndex:
             return None
         if key not in self.weights:
             self.weights[key] = self.read(key, np.float64)
+        return self.weights[key]
+
+    def route(self, origin, destination, table):
+        weights = self.lookup(table)
+        if weights is None:
+            return None
         self.queries += 1
-        return self.engine.route(origin, destination, table, self.weights[key])
+        return self.engine.route(origin, destination, table, weights)
+
+    def energy_path(self, origin, destination, table, *args):
+        weights = self.lookup(table)
+        if weights is None:
+            return None
+        outcome = self.engine.energy_path(origin, destination, table, weights, *args)
+        if outcome is not None:
+            self.queries += 1
+        return outcome

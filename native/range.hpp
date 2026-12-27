@@ -70,7 +70,17 @@ struct RangeSide {
   }
 };
 
-inline py::tuple range_result(const RangeSide &left, const RangeSide &right,
+struct RangePath {
+  const char *status;
+  std::vector<std::vector<Id>> legs;
+  std::vector<Id> stops;
+  size_t settled;
+  py::tuple result() const {
+    return py::make_tuple(status, legs, stops, settled);
+  }
+};
+
+inline RangePath range_result(const RangeSide &left, const RangeSide &right,
                               Id meeting, const char *status) {
   std::vector<Id> stops;
   std::vector<std::vector<Id>> legs;
@@ -95,5 +105,36 @@ inline py::tuple range_result(const RangeSide &left, const RangeSide &right,
       b = r.parent;
     }
   }
-  return py::make_tuple(status, legs, stops, left.settled + right.settled);
+  return {status, std::move(legs), std::move(stops),
+          left.settled + right.settled};
+}
+
+// Both the full and reduced graphs supply nonnegative directed energy
+// costs. Only the neighbor iterator and the eventual path unpacking differ.
+template <class Expand>
+RangePath find_range(Side &front, Side &back, Id start, Id end, double budget,
+                     double initial_debt,
+                     const std::vector<std::pair<Id, double>> &stations,
+                     std::optional<size_t> stop_limit, Expand expand) {
+  RangeSide left(front, start, initial_debt, stations.size(), false);
+  RangeSide right(back, end, 0, stations.size(), true);
+  if (start == end)
+    return range_result(left, right, start, "ok");
+  for (size_t stops = 0;; ++stops) {
+    auto &active = stops % 2 ? right : left;
+    auto &other = stops % 2 ? left : right;
+    Id meet = active.grow(other, budget, expand);
+    if (meet != invalid)
+      return range_result(left, right, meet, "ok");
+    if (stop_limit && stops >= *stop_limit)
+      return range_result(left, right, invalid, "stop_limit");
+    size_t previous = active.roots.size();
+    if (!active.recharge(stations, budget))
+      return range_result(left, right, invalid, "exhausted");
+    for (size_t i = previous; i < active.roots.size(); ++i) {
+      auto u = active.roots[i].node;
+      if (active.side.cost(u) + other.side.cost(u) <= budget)
+        return range_result(left, right, u, "ok");
+    }
+  }
 }

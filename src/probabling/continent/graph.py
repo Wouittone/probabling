@@ -197,7 +197,7 @@ class Network:
         leg, initial debt subtracts the starting shortfall, and access maps
         a charging junction to one direction of driveway energy.
         """
-        status, legs, stops, settled = self.engine.energy_path(
+        args = (
             origin,
             destination,
             table,
@@ -206,6 +206,10 @@ class Network:
             sorted(access.items()),
             max_stops,
         )
+        result = self.shortcuts.energy_path(*args) if self.shortcuts else None
+        if result is None:
+            result = self.engine.energy_path(*args)
+        status, legs, stops, settled = result
         return RangeResult(
             status,
             tuple(np.asarray(ids, dtype=np.uint32) for ids in legs),
