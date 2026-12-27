@@ -30,6 +30,8 @@ def metrics(row):
         number("score"),
         number("stops"),
         number("ms"),
+        row.get("range_status"),
+        number("minimum_stops"),
     ]
 
 

@@ -59,7 +59,7 @@ a{color:inherit}
 <header><div><b>Probabling</b><span>EV research · Offline results</span></div></header>
 <main>
 <section>
-<div><h1>North America road tests</h1><p>One local journey per grid cell, tested with four EV profiles.</p></div>
+<div><h1>North America road tests</h1><p id="subtitle"></p></div>
 <label>Vehicle<select id="vehicle"></select></label>
 </section>
 <div id="stats" aria-live="polite"></div>
@@ -71,7 +71,8 @@ a{color:inherit}
 <div class="legend"><span><b style="color:#007361">●</b>No stop</span><span><b style="color:#2c57bc">◆</b>Charging</span><span><b style="color:#a0390f">×</b>No plan</span><span><b>○</b>Disconnected</span></div>
 </div>
 <aside class="panel">
-<div class="row"><h2>Inspect a journey</h2><button id="next">Next failure</button></div>
+<div class="row"><h2>Inspect a journey</h2></div>
+<div class="row"><button id="charge">Next charging trip</button><button id="next">Next failure</button></div>
 <label>Grid cell<select id="cell"></select></label>
 <div aria-live="polite">
 <p id="location"></p><div id="selected"></div>
@@ -95,6 +96,8 @@ const $=id=>document.getElementById(id);
 const data=JSON.parse($('results').textContent), cells=data.cells;
 const vehicles=Object.keys(data.curves), names={ioniq5:'Ioniq 5',leaf:'Leaf',model3:'Model 3',id4:'ID.4'};
 const num=n=>Math.round(n).toLocaleString('en-US');
+const edges=cells.filter(c=>c[2]==='arc').length;
+$('subtitle').textContent=num(cells.length-edges)+' local pairs and '+num(edges)+' single edges, each tested with '+vehicles.length+' EV profiles.';
 const radians=Math.PI/180;
 function project(lon,lat){
  if(lon>145)lon-=360;
@@ -166,7 +169,9 @@ function inspect(i){
  }).join('');
  const fit=data.limits[c[0]+'/'+c[1]];
  $('calibration').textContent=fit?('Speed limits · '+num(fit[0])+' training links, '+num(fit[1])+' held out and '+num(fit[2])+' unknown. '+(fit[1]?'Mean absolute error '+fit[3]+' km/h. Assumed caps exceeded posted limits on '+fit[4]+'% of held-out links.':'No local holdout available.')):'';
- const message=kind==='island'?'Neither road search connected these junctions.':kind==='missing'?'A road path exists. No EV plan met the constraints within the bounded search.':"Both road searches found the same minimum driving-time weight. Minutes include all charging breaks.";
+ let message=kind==='island'?'Neither road search connected these junctions.':kind==='missing'?'A road path exists. No EV plan met the constraints within the bounded search.':"Both road searches found the same minimum driving-time weight. Minutes include all charging breaks.";
+ if(rec[0]==='range_unreachable')message='A road path exists, but the energy search exhausted the reachable chargers. Station records can be incomplete.';
+ if(rec[6]==='ok')message='The wider search recovered this route after the first candidates failed. The minimum feasible stop count in this model was '+rec[7]+'.';
  $('note').innerHTML='<b>'+names[vehicle]+' · '+num(rec[5])+' ms</b>'+message;
  draw();
 }
@@ -177,6 +182,7 @@ function update(){
  const figures=[['Cells tested',num(cells.length)],['Feasible plans',num(ok)],['With charging',num(count('stop'))],['No plan',num(missing)]];
  $('stats').innerHTML=figures.map(([label,value])=>'<div><div class="label">'+label+'</div><strong>'+value+'</strong></div>').join('');
  $('next').disabled=!missing;
+ $('charge').disabled=!count('stop');
  inspect(selected);
 }
 for(const [k,name] of Object.entries(data.curves))$('vehicle').add(new Option(name,k));
@@ -184,10 +190,12 @@ const hasFailure=c=>['island','missing'].includes(type(c[4][vehicle]));
 cells.forEach((c,i)=>$('cell').add(new Option(where(c)+' · '+(c[2]==='arc'?'edge':'pair'),i)));
 $('vehicle').onchange=update;
 $('cell').onchange=()=>inspect(+$('cell').value);
-$('next').onclick=()=>{
- const i=cells.findIndex((c,j)=>j>selected&&hasFailure(c));
- inspect(i<0?cells.findIndex(hasFailure):i);
+function nextCell(match){
+ const i=cells.findIndex((c,j)=>j>selected&&match(c));
+ inspect(i<0?cells.findIndex(match):i);
 };
+$('next').onclick=()=>nextCell(hasFailure);
+$('charge').onclick=()=>nextCell(c=>type(c[4][vehicle])==='stop');
 el.onclick=e=>{
  const area=el.getBoundingClientRect();let best=Infinity,index=0;
  pixel.forEach(([x,y],i)=>{
