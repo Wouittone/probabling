@@ -358,7 +358,9 @@ def run(args):
         "stop_limit": None,
     }
     metadata.setdefault("holdout", False)
-    if any(metadata[k] != v for k, v in expected.items()):
+    if any(metadata.get(k) is not None for k in ("ac_kw", "ac_plug", "eco_kmh")) or any(
+        metadata[k] != v for k, v in expected.items()
+    ):
         raise ValueError("Reference inputs differ from the published workload")
     rows = []
     cases = list(inputs(network, args.suite, holdout=args.holdout))

@@ -76,7 +76,9 @@ def collect(root):
                 )
             }
         expected = {**metadata, **SETTINGS, **changes}
-        if any(info[k] != value for k, value in expected.items()):
+        if any(info.get(k) is not None for k in ("ac_kw", "ac_plug", "eco_kmh")) or any(
+            info[k] != value for k, value in expected.items()
+        ):
             raise ValueError(f"{case} settings disagree with the experiment")
         with (path / "trips.csv").open() as file:
             rows = list(csv.DictReader(file))

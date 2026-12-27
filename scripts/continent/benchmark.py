@@ -21,6 +21,7 @@ from probabling.continent.driving import Driving, Trip
 from probabling.continent.graph import ENGINE, Network, cost
 from probabling.continent.planner import Planner
 from probabling.continent.simulate import Simulation
+from probabling.continent.stations import AFDC_AC
 
 BENCH = Path("benchmarks")
 BASELINES = ("full", "fixed80", "normal")
@@ -229,6 +230,17 @@ def evaluate(planner, src, dst, req, replay=True):
     if outcome.alternatives:
         winner = outcome.alternatives[0]
         row.update({name: winner[name] for name in METRICS})
+        if req.ac_kw is not None:
+            ac = [
+                step["station"]
+                for step in winner["legs"][1:]
+                if step["station"]["connector"] == req.ac_connector
+            ]
+            row.update(
+                ac_stops=len(ac),
+                ac_minutes=sum(s["minutes"] for s in ac),
+                ac_input_kwh=sum(s["input_kwh"] for s in ac),
+            )
         for name in ("ascent_m", "descent_m"):
             row[name] = sum(step[name] for step in winner["legs"])
         if any(
@@ -329,6 +341,9 @@ def run(args):
             departure_hour=args.hour,
             power_factor=args.power_factor,
             consumption_factor=args.consumption_factor,
+            ac_kw=args.ac_kw,
+            ac_plug=args.ac_plug,
+            eco_kmh=args.eco_kmh,
             energy_sigma=args.energy_sigma,
             use_terrain=not args.flat,
             max_stops=args.max_stops,
@@ -337,11 +352,18 @@ def run(args):
         )
 
     defaults = request(args.curves[0])
+    if defaults.ac_kw is not None:
+        planner.station_records(defaults)
+        loaded = perf_counter() - before
     metric = Driving(defaults).time
     stations = hashlib.sha256(
         (network.directory / "stations.json").read_bytes()
     ).hexdigest()
     settings = identity(args, network, names, defaults, stations)
+    if defaults.ac_kw is not None:
+        settings["stations_ac_sha256"] = hashlib.sha256(
+            (network.directory / "stations-ac.json").read_bytes()
+        ).hexdigest()
     if len(set(args.curves)) != len(args.curves):
         raise ValueError("Duplicate benchmark profile")
     print(
@@ -409,6 +431,10 @@ def run(args):
         "seed": defaults.seed,
         "departure_hour": args.hour,
         "initial_soc": args.soc,
+        "ac_kw": args.ac_kw,
+        "ac_plug": args.ac_plug,
+        "eco_kmh": args.eco_kmh,
+        "stations_ac_sha256": settings.get("stations_ac_sha256"),
         "power_factor": args.power_factor,
         "consumption_factor": args.consumption_factor,
         "energy_sigma": args.energy_sigma,
@@ -480,6 +506,9 @@ if __name__ == "__main__":
     )
     p.add_argument("--samples", type=int, default=4096)
     p.add_argument("--power-factor", type=float, default=1.0)
+    p.add_argument("--ac-kw", type=float)
+    p.add_argument("--ac-plug", choices=sorted(AFDC_AC.values()))
+    p.add_argument("--eco-kmh", type=float)
     p.add_argument("--flat", action="store_true")
     p.add_argument("--consumption-factor", type=float, default=Trip.consumption_factor)
     p.add_argument("--energy-sigma", type=float, default=Trip.energy_sigma)
