@@ -185,7 +185,9 @@ class Planner:
         paths = {}
         settled = {}
         for name, weights in list(metrics.items()):
-            result = n.route(origin, destination, weights)
+            result = n.route(
+                origin, destination, weights, bounds=driving.lower_weights(name)
+            )
             settled[name] = result.settled
             if not math.isfinite(result.weight):
                 outcome.status = "disconnected"
@@ -197,12 +199,18 @@ class Planner:
             penalties = self.observations.penalties(n, driving)
             if penalties:
                 congested = n.route(
-                    origin, destination, driving.time, penalties=penalties
+                    origin,
+                    destination,
+                    driving.time,
+                    penalties=penalties,
+                    bounds=(1, 0),
                 )
                 paths["local_traffic"] = congested.arcs
                 settled["local_traffic"] = congested.settled
         if req.toll_per_km and np.any(n.arcs[paths["time"]]["flags"] & TOLL):
-            avoid = n.route(origin, destination, driving.time + 100 * driving.tolls)
+            avoid = n.route(
+                origin, destination, driving.time + 100 * driving.tolls, bounds=(1, 0)
+            )
             settled["avoid_tolls"] = avoid.settled
             paths["avoid_tolls"] = avoid.arcs
 

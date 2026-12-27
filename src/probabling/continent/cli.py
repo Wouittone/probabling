@@ -20,6 +20,9 @@ def parser():
     )
     p.add_argument("--graph", type=Path, default=Path("data/processed/america"))
     p.add_argument(
+        "--landmarks", type=Path, help="directory with optional A* landmark tables"
+    )
+    p.add_argument(
         "--from",
         type=point,
         dest="origin",
@@ -168,6 +171,7 @@ def request(args):
         "origin",
         "to",
         "graph",
+        "landmarks",
         "incident",
         "json",
         "aggregates",
@@ -274,7 +278,7 @@ def main(argv=None):
         from .planner import Planner
         from .recovery import Incident, recover
 
-        n = Network(args.graph)
+        n = Network(args.graph, landmarks=args.landmarks)
         observations = None
         if args.aggregates:
             from .aggregates import Observations

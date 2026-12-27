@@ -106,6 +106,7 @@ struct Side {
 };
 
 #include "range.hpp"
+#include "landmarks.hpp"
 
 class Graph {
   I32 points_;
@@ -251,7 +252,8 @@ public:
   // Balanced bidirectional A*. The lower bound is consistent because each
   // stored length rounds up and every edge costs at least minimum per km.
   py::tuple route(Id start, Id end, const F64 &table, bool astar, double limit,
-                  const std::unordered_map<Id, double> &penalty) {
+                  const std::unordered_map<Id, double> &penalty,
+                  const LandmarkInput &tables) {
     check(start);
     check(end);
     Metric metric(table);
@@ -263,9 +265,15 @@ public:
     back.reset();
     if (start == end)
       return py::make_tuple(std::vector<Id>{}, 0., 0);
+    LandmarkPotential guided(start, end, n, tables);
+    bool use_index = astar && !guided.empty() &&
+                     guided(start) - guided(end) >=
+                         distance(points[start], points[end]) * metric.minimum / 1000;
     auto potential = [&](Id v) {
       if (!astar)
         return 0.;
+      if (use_index)
+        return guided(v);
       return (distance(points[v], points[end]) -
               distance(points[v], points[start])) *
              metric.minimum / 2000;
@@ -381,7 +389,9 @@ public:
 PYBIND11_MODULE(_evroads, m) {
   py::class_<Graph>(m, "Graph")
       .def(py::init<I32, U32, U32, U32, U32, U32, Id>())
-      .def("route", &Graph::route)
+      .def("route", &Graph::route, py::arg("start"), py::arg("end"),
+           py::arg("table"), py::arg("astar"), py::arg("limit"),
+           py::arg("penalty"), py::arg("landmarks") = LandmarkInput{})
       .def("distances", &Graph::distances)
       .def("energy_path", &Graph::energy_path)
       .def("access", &Graph::access)

@@ -87,7 +87,7 @@ class RangeResult:
 class Network:
     """One reusable query workspace per instance. Arc lengths are decimeters."""
 
-    def __init__(self, directory):
+    def __init__(self, directory, *, landmarks=None):
         self.directory = Path(directory)
         self.stats = json.loads((self.directory / "graph.json").read_text())
         if self.stats["version"] != 1 or not np.little_endian:
@@ -128,6 +128,11 @@ class Network:
             self.sizes,
             self.stats["junctions"],
         )
+        self.landmarks = None
+        if landmarks is not None:
+            from .landmarks import LandmarkIndex
+
+            self.landmarks = LandmarkIndex(self, landmarks)
 
     def snap(self, point, radius=2000, min_component=100):
         """Return road node and straight-line access distance in meters."""
@@ -145,10 +150,16 @@ class Network:
         astar=True,
         limit=float("inf"),
         penalties=None,
+        bounds=None,
     ):
-        path, weight, visited = self.engine.route(
-            origin, destination, table, astar, limit, penalties or {}
-        )
+        tables = []
+        if astar and self.landmarks and bounds and any(bounds):
+            tables = self.landmarks.select(origin, destination, table, bounds)
+        args = (origin, destination, table, astar, limit, penalties or {})
+        if tables:
+            path, weight, visited = self.engine.route(*args, tables)
+        else:
+            path, weight, visited = self.engine.route(*args)
         return PathResult(np.asarray(path, dtype=np.uint32), weight, visited)
 
     def vertices(self, origin, arc_ids):

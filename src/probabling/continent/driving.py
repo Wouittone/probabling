@@ -201,6 +201,18 @@ class Driving:
             metrics["reliable"] = self.base["normal"] + self.delay * tail
         return metrics
 
+    def lower_weights(self, metric):
+        """Time and energy coefficients for the optional landmark index."""
+        energy = self.req.consumption_factor if self.req.use_terrain else 0
+        if metric == "energy":
+            return (0, energy)
+        if metric == "generalized":
+            return (
+                self.req.vot,
+                max(0.001, self.req.home_price / AC_EFFICIENCY) * energy,
+            )
+        return (1, 0)
+
     def summarize(self, arcs, mode):
         km = arcs["dm"] * 0.0001
         return np.stack(

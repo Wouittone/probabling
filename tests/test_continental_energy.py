@@ -558,3 +558,27 @@ def test_range_check_preserves_shorter_driveways_and_failure_exclusions():
     assert compatible(sites, "ccs", ())[1] == fast
     assert compatible(sites, "ccs", (), shortest_access=True)[1] == near
     assert not compatible(sites, "ccs", ("fast",), shortest_access=True)
+
+
+@pytest.mark.parametrize("curve", CURVES)
+def test_landmark_cost_bounds_with_regeneration(curve):
+    from probabling.continent.graph import cost
+    from probabling.continent.landmarks import lower_metrics, validate_weights
+
+    tables = lower_metrics()
+    driving = Driving(Trip(curve=curve, vot=0.1, consumption_factor=0.7, mode="averse"))
+    arcs = np.zeros(3000, dtype=ARC)
+    rng = np.random.default_rng(42)
+    for name, lo, hi in [
+        ("road", 0, 11),
+        ("speed", 1, 151),
+        ("flags", 0, 32),
+        ("grade", -127, 128),
+        ("dm", 1, 100000),
+    ]:
+        arcs[name] = rng.integers(lo, hi, len(arcs))
+    for name, table in driving.metrics().items():
+        t, e = driving.lower_weights(name)
+        validate_weights(table, tables, (t, e))
+        lower = t * cost(tables["time"], arcs) + e * cost(tables["energy"], arcs)
+        assert np.all(cost(table, arcs) + 1e-12 >= lower)

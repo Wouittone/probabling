@@ -66,7 +66,7 @@ def road_check(network, start, end, metric):
     result = {}
     for astar in (True, False):
         tick = perf_counter()
-        path = network.route(start, end, metric, astar=astar)
+        path = network.route(start, end, metric, astar=astar, bounds=(1, 0))
         label = "astar" if astar else "dijkstra"
         result[label + "_ms"] = round((perf_counter() - tick) * 1000, 3)
         result[label + "_settled"] = path.settled
@@ -216,7 +216,7 @@ def summarize(rows, road_rows):
 
 def run(args):
     before = perf_counter()
-    network = Network(args.graph)
+    network = Network(args.graph, landmarks=args.landmarks)
     planner = Planner(network)
     loaded = perf_counter() - before
     dest = args.output or args.graph
@@ -304,6 +304,7 @@ def run(args):
         "risk": args.risk,
         "vot": args.vot,
         "uses_terrain": defaults.use_terrain and network.terrain,
+        "landmark_nodes": network.landmarks.nodes if network.landmarks else [],
         "graph": network.stats,
         "stations_sha256": hashlib.sha256(
             (network.directory / "stations.json").read_bytes()
@@ -350,6 +351,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("suite", choices=["grid", "trips", "urban", "long"])
     p.add_argument("--graph", type=Path, default=Path("data/processed/america"))
+    p.add_argument("--landmarks", type=Path)
     p.add_argument("--output", type=Path)
     p.add_argument("--curves", nargs="+", choices=CURVES, default=list(CURVES))
     p.add_argument("--ids", nargs="+")

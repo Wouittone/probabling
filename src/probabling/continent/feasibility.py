@@ -56,7 +56,7 @@ def witness_plans(network, origin, destination, driving, sites, witness):
         if end:
             approach += driving.approach(end.meters)
         candidates = []
-        shortest = network.route(u, v, driving.time)
+        shortest = network.route(u, v, driving.time, bounds=(1, 0))
         if not math.isfinite(shortest.weight):
             raise ValueError("Energy path has no corresponding road path")
         for path in (ids, shortest.arcs):

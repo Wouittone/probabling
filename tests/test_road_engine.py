@@ -1,5 +1,6 @@
 """Small real PBFs exercise the compiler and native search together."""
 
+import math
 import subprocess
 from pathlib import Path
 
@@ -270,3 +271,41 @@ def test_landmark_preprocessing_rounds_down_directed_costs(graph):
                 assert [
                     expected.get(v, 2**32 - 1) for v in range(len(network))
                 ] == distances.tolist()
+
+
+def test_landmark_route_and_guard_against_mismatched_metrics(graph, tmp_path):
+    import runpy
+
+    from probabling.continent.driving import Driving, Trip
+    from probabling.continent.landmarks import LandmarkIndex
+
+    build = runpy.run_path("scripts/continent/landmarks.py")["build"]
+    folder = tmp_path / "landmarks"
+    build(graph, folder, [0, 1, 2], workers=2)
+    indexed = Network(graph.directory, landmarks=folder)
+    for req in (
+        Trip(),
+        Trip(curve="leaf", mode="averse", consumption_factor=1.3, vot=2),
+        Trip(use_terrain=False),
+    ):
+        vehicle = Driving(req)
+        for name, metric in vehicle.metrics().items():
+            for a, b in [(0, 8), (2, 0), (4, 6), (1, 3), (8, 4)]:
+                reference = graph.route(a, b, metric, astar=False)
+                result = indexed.route(a, b, metric, bounds=vehicle.lower_weights(name))
+                assert result.weight == pytest.approx(reference.weight)
+                if math.isfinite(result.weight):
+                    indexed.check_path(a, b, result.arcs)
+    metric = Driving(Trip()).time
+    with pytest.raises(ValueError, match="exceed"):
+        indexed.route(1, 2, metric, bounds=(2, 0))
+    with pytest.raises(ValueError, match="coefficients"):
+        indexed.route(1, 2, metric, bounds=(1, -1))
+    (folder / "0-time-out.bin").write_bytes(b"partial")
+    with pytest.raises(ValueError, match="Truncated"):
+        LandmarkIndex(graph, folder)
+    build(graph, folder, [0, 1, 2], workers=1)
+    LandmarkIndex(graph, folder)
+    (folder / "index.json").write_text('{"source": {}}')
+    with pytest.raises(ValueError, match="different graph"):
+        LandmarkIndex(graph, folder)
