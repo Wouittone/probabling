@@ -25,6 +25,25 @@ def test_integrates_both_station_crossings_exactly():
 
 
 @pytest.mark.parametrize("curve", list(CURVES.values()))
+def test_station_limit_within_one_rounding_unit_of_a_knot(curve):
+    with np.errstate(all="raise"):
+        for _, power in curve.knots:
+            reference = curve.at(power).cumulative(1)
+            for limit in (math.nextafter(power, 0), math.nextafter(power, math.inf)):
+                battery = curve.at(limit)
+                assert np.all(np.diff(battery.x) > 0)
+                assert battery.cumulative(1) == pytest.approx(reference, rel=1e-12)
+
+
+def test_decimal_derating_equal_to_seven_kw_at_model3_knot():
+    # 0.28 * 25 rounds to 7.000000000000001 on binary64.
+    curve = CURVES["model3"]
+    clipped = curve.at(7, power_factor=0.28)
+    full = curve.at(25)
+    assert clipped.cumulative(1) == pytest.approx(full.cumulative(1) / 0.28)
+
+
+@pytest.mark.parametrize("curve", list(CURVES.values()))
 def test_taper_additivity_power_cap_and_vectorization(curve):
     cap = curve.usable_kwh
     grid = np.linspace(0, cap, 101)

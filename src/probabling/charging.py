@@ -50,7 +50,10 @@ def _integrate(knots, station_kw):
         x[:-1][crosses]
         + (station_kw - p[:-1][crosses]) * np.diff(x)[crosses] / np.diff(p)[crosses]
     )
-    soc = np.sort(np.concatenate([x, extra]))
+    # A derated knot can differ from the limit by a single rounding unit.
+    # Its intersection may round back onto the same SOC. A duplicate knot
+    # would create a zero-width interval and poison all later durations.
+    soc = np.unique(np.concatenate([x, extra]))
     power = np.minimum(np.interp(soc, x, p), station_kw) * EFFICIENCY
     return Integral(soc, power)
 
