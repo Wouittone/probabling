@@ -6,7 +6,7 @@ import zlib
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.special import ndtr, ndtri
+from scipy.special import betaincinv, ndtr, ndtri
 
 from ..model import reliability
 from .aggregates import STALE_DAYS
@@ -25,15 +25,25 @@ class Evaluation:
         return self.data[key]
 
 
+def deadline_lower_bound(hits, n, completion, alpha):
+    """One-sided Clopper-Pearson bound, including the chance of noncompletion."""
+    if not 0 <= hits <= n or n < 1 or not 0 <= completion <= 1 or not 0 < alpha < 1:
+        raise ValueError("Invalid deadline validation counts or probabilities")
+    if hits == 0:
+        return 0.0
+    return float(completion * betaincinv(hits, n - hits + 1, alpha))
+
+
 class Simulation:
-    def __init__(self, network, driving, observations=None):
+    def __init__(self, network, driving, observations=None, *, validation=False):
         self.observations = observations
         self.network = network
         self.driving = driving
         self.req = driving.req
         self.clock = Clock(self.req.departure) if self.req.departure else None
         n = self.req.samples
-        rng = np.random.default_rng(self.req.seed)
+        self.validation = validation
+        rng = self._rng(self.req.seed)
         self.quantiles = np.maximum(1e-15, rng.random(n))
         self.sigma = self.req.energy_sigma
         self.energy = np.exp(self.sigma * ndtri(self.quantiles) - self.sigma**2 / 2)
@@ -49,9 +59,58 @@ class Simulation:
             - 1
         )
 
+    def _rng(self, seed):
+        if self.validation:
+            # Separate streams for all drivers of uncertainty, including
+            # regional delays and queues that are generated on demand.
+            seed = np.random.SeedSequence(seed, spawn_key=(1,))
+        return np.random.default_rng(seed)
+
+    def validate_deadlines(self, evaluations):
+        """Freeze the candidates before looking at an independent second draw."""
+        req = self.req
+        eligible = [v for v in evaluations if v["status"] == "ok"]
+        if self.validation or req.deadline_validation is None or not eligible:
+            raise ValueError("Expected feasible candidates and a validation level")
+        replay = Simulation(
+            self.network, self.driving, self.observations, validation=True
+        )
+        # Bonferroni protects all candidates together, so ranking or
+        # removing options afterwards needs no independence across plans.
+        alpha = (1 - req.deadline_validation) / len(eligible)
+        passed = 0
+        best_lower = 0.0
+        for ev in eligible:
+            check = replay.run(ev.legs)
+            hits = check["on_time_hits"]
+            if len(ev.legs) == 1 and not len(ev.legs[0].arcs):
+                # Already at the destination, with no possible trip delay.
+                lower = 1.0
+            else:
+                lower = deadline_lower_bound(
+                    hits, req.samples, check["arrival_probability"], alpha
+                )
+            ev.data["deadline_check"] = {
+                "hits": hits,
+                "estimate": check["on_time"],
+                "lower": lower,
+            }
+            best_lower = max(best_lower, lower)
+            if lower >= req.confidence:
+                passed += 1
+            else:
+                ev.data["status"] = "deadline_uncertain"
+        return {
+            "level": req.deadline_validation,
+            "samples": req.samples,
+            "candidates": len(eligible),
+            "passed": passed,
+            "best_lower": best_lower,
+        }
+
     def _draw(self, region):
         if region not in self.cache:
-            rng = np.random.default_rng([self.req.seed, zlib.crc32(region.encode())])
+            rng = self._rng([self.req.seed, zlib.crc32(region.encode())])
             if region.startswith("queue"):
                 self.cache[region] = rng.exponential(self.req.queue, self.req.samples)
             else:
@@ -257,9 +316,10 @@ class Simulation:
         total = cash + req.vot * elapsed
         mean = float(total.mean())
         penalty = 0.5 * float(total.std()) if req.mode == "averse" else 0.0
-        ontime = standard_error = None
+        ontime = standard_error = hits = None
         if req.deadline is not None:
-            conditional = float(np.mean(elapsed <= req.deadline))
+            hits = int(np.count_nonzero(elapsed <= req.deadline))
+            conditional = hits / req.samples
             ontime = success * conditional
             standard_error = success * math.sqrt(
                 conditional * (1 - conditional) / req.samples
@@ -291,6 +351,7 @@ class Simulation:
                 "p90": p90,
                 "p95": p95,
                 "on_time": ontime,
+                "on_time_hits": hits,
                 "on_time_mc_se": standard_error,
                 "reach": reserve_success,
                 "arrival_probability": success,

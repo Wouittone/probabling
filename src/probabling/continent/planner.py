@@ -440,6 +440,10 @@ class Planner:
                     alternative = evaluate(legs)
                     if alternative["stops"] >= 2:
                         evaluate(refine_targets(alternative, driving))
+        if req.deadline_validation is not None and any(map(admissible, cache.values())):
+            outcome.diagnostics["deadline_validation"] = sim.validate_deadlines(
+                cache.values()
+            )
         outcome.alternatives = frontier(cache.values(), for_display=True)
         failures = Counter(ev["status"] for ev in cache.values())
         outcome.diagnostics = {
@@ -452,6 +456,8 @@ class Planner:
         }
         if outcome.alternatives:
             outcome.status = "ok"
+        elif failures["deadline_uncertain"]:
+            outcome.status = "deadline_uncertain"
         elif failures["late"]:
             outcome.status = "deadline"
         elif req.max_stops == 0:

@@ -41,6 +41,7 @@ class Trip(Request):
     deviation_minutes: float | None = None
     deviation_euros: float | None = None
     samples: int = 4096
+    deadline_validation: float | None = None
     unavailable: tuple[str, ...] = ()
 
     def __post_init__(self):
@@ -53,6 +54,12 @@ class Trip(Request):
         if self.battery is None:
             object.__setattr__(self, "battery", self.capacity * 0.8)
         super().__post_init__()
+        if self.deadline_validation is not None and (
+            self.mode != "deadline" or not 0 < self.deadline_validation < 1
+        ):
+            raise ValueError(
+                "Deadline validation requires deadline mode and a confidence level in (0, 1)"
+            )
         if not 0 < self.power_factor <= 1:
             raise ValueError("Charging power factor must be in (0, 1]")
         if not 0 < self.consumption_factor < math.inf or not 0 < self.energy_sigma <= 1:

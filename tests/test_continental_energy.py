@@ -1051,3 +1051,93 @@ def test_one_stop_keeps_stable_ties_and_late_batch_winners(simulate):
     plans, stats = one_stop(net, 0, 1, d, sites, baseline, [])
     assert stats == {"sites": 130, "options": 130}
     assert [b.station.node for _, b in plans] == [128, *range(11)]
+
+
+def test_deadline_bound_at_extremes_and_against_binomial_tail(simulate):
+    from math import comb
+
+    from probabling.continent.simulate import deadline_lower_bound
+
+    assert deadline_lower_bound(0, 40, 0.95, 0.05) == 0
+    assert deadline_lower_bound(40, 40, 0.99, 0.05) == pytest.approx(
+        0.99 * 0.05 ** (1 / 40)
+    )
+    for k in (1, 25, 38):
+        p = deadline_lower_bound(k, 40, 0.983, 0.05) / 0.983
+        assert sum(
+            comb(40, j) * p**j * (1 - p) ** (40 - j) for j in range(k, 41)
+        ) == pytest.approx(0.05)
+    for args in [(0, 0, 1, 0.05), (2, 1, 1, 0.05), (1, 1, 1.1, 0.05), (1, 1, 1, 0)]:
+        with pytest.raises(ValueError):
+            deadline_lower_bound(*args)
+
+
+def test_separate_validation_draws_for_energy_traffic_and_queues(simulate):
+    c = corridor(Trip(samples=256), [1], {})
+    search = simulate(c.network, c.driving)
+    first, second = [simulate(c.network, c.driving, validation=True) for _ in range(2)]
+    for fn in (
+        lambda s: s.energy,
+        lambda s: s.shared,
+        lambda s: s._draw("cell/1/2"),
+        lambda s: s._draw("queue/station"),
+    ):
+        np.testing.assert_array_equal(fn(first), fn(second))
+        assert not np.array_equal(fn(search), fn(first))
+
+
+def test_deadline_validation_adjusts_for_proposals_and_rejects_small_samples(simulate):
+    from probabling.continent.planner import Planner
+
+    net = Line([10], speed=90)
+    planner = Planner(net, [])
+    req = Trip(samples=1, mode="deadline", deadline=90)
+    assert planner.solve(0, 1, req).status == "ok"
+    strict = replace(req, deadline_validation=0.95)
+    limited = planner.solve(0, 1, strict)
+    assert limited.status == "deadline_uncertain"
+    assert not limited.alternatives
+    report = limited.diagnostics["deadline_validation"]
+    assert report["candidates"] == 3 and report["passed"] == 0
+    assert report["best_lower"] == pytest.approx(0.05 / 3)
+    assert limited.baselines["fastest_road"]["status"] == "deadline_uncertain"
+
+    enough = replace(strict, samples=512)
+    result = planner.solve(0, 1, enough)
+    assert result.status == "ok"
+    info = result.diagnostics["deadline_validation"]
+    assert info["passed"] == info["candidates"] == 3
+    for ev in result.alternatives:
+        check = ev["deadline_check"]
+        assert check["hits"] == 512
+        assert check["estimate"] >= check["lower"] >= req.confidence
+        assert check["lower"] == pytest.approx(
+            ev["arrival_probability"] * (0.05 / 3) ** (1 / 512)
+        )
+    assert result.as_dict(net) == planner.solve(0, 1, enough).as_dict(net)
+    late = planner.solve(0, 1, replace(strict, deadline=0))
+    assert late.status == "deadline" and "deadline_validation" not in late.diagnostics
+    here = planner.solve(0, 0, replace(strict, deadline=0, confidence=1.0))
+    assert here.status == "ok" and here.alternatives[0]["deadline_check"]["lower"] == 1
+
+
+def test_replacement_does_not_override_an_uncertain_deadline(simulate):
+    from probabling.continent.planner import Planner
+    from probabling.continent.recovery import Incident, recover
+
+    planner = Planner(Line([1, 3, 5]), [station(0, name="missed"), station(1)])
+    req = Trip(
+        battery=2,
+        deviation_km=1,
+        deviation_minutes=80,
+        samples=1,
+        mode="deadline",
+        deadline=180,
+        deadline_validation=0.95,
+    )
+    event = Incident("missed", 1.5, 1.5, 10, 0, 9, 60, 10)
+    result = recover(planner, 0, 3, req, event)
+    assert result.status == "alert" and not result.alternatives
+    assert result.diagnostics["reason"] == "deadline_uncertain"
+    assert result.diagnostics["deadline_validation"]["passed"] == 0
+    assert recover(planner, 0, 3, replace(req, samples=4096), event).status == "ok"

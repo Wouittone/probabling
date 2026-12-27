@@ -152,6 +152,12 @@ def recover(planner, current, destination, req, incident):
     )
     result = planner.solve(current, destination, revision, diversion=incident)
     if not result.alternatives:
+        if result.status == "deadline_uncertain":
+            outcome = alert(result.status)
+            outcome.diagnostics["deadline_validation"] = result.diagnostics[
+                "deadline_validation"
+            ]
+            return outcome
         return alert("no_permitted_replacement")
     result.diagnostics["replaces"] = incident.failed_site
     for ev in result.alternatives:
