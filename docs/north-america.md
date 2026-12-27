@@ -31,9 +31,10 @@ df -h data/raw data/processed /tmp
 | Directed graph, fitted speed and terrain copies, DC sites and audit | 7.54 |
 | Optional A* landmark index | 12.53 |
 | Optional Level 2 raw data and processed sites | 0.28 |
+| Optional shortcut index for 14 weight tables, including Level 2 junctions | 2.54 |
 
-The first four rows total about 29.54 GB. With both options, the total
-is about 42.35 GB. Leave extra room for the compiler's temporary files,
+The first four rows total about 29.54 GB. With all three options, the total
+is about 44.89 GB. Leave extra room for the compiler's temporary files,
 input observations, environment and local reports. Temporary files used
 while compiling are removed before the terrain and index builds. The
 19.61 GB North America file itself is 18.26 GiB. The import reads it in
@@ -119,6 +120,65 @@ Unusable landmark components drop out. This optimization concerns the
 additive road search alone. Charger selection and probabilistic ranking
 remain separate.
 
+### Optional shortcut index
+
+For repeated queries using the same vehicle and traffic models, prepare
+shortest paths across local regions once. This option works independently
+of landmarks. Build it after fitting terrain and processing the charging
+sites. Include the [Level 2 data](#optional-level-2-stops) before this
+step if you want to accelerate searches using those sites.
+
+```sh
+graph=data/processed/america
+uv run --locked --group continent python scripts/continent/shortcuts.py \
+    "$graph" --workers 3
+uv run --locked --group continent probabling-na \
+    --from 37.7749,-122.4194 --to 34.0522,-118.2437 --curve ioniq5 \
+    --shortcuts "$graph/shortcuts" --adaptive-speed --station-links \
+    --json artifacts/charging.json --html artifacts/charging.html
+```
+
+The [builder](../scripts/continent/shortcuts.py) separates the road
+topology from vehicle and time costs, an idea also used by Delling,
+Goldberg, Pajor and Werneck in
+[*Customizable Route Planning in Road Networks*](https://doi.org/10.1287/trsc.2014.0579).
+Our [implementation](../native/shortcuts.hpp) has a single reduced graph.
+It repeatedly removes a junction of minimum degree up to degree 24, joining
+its neighbors and retaining all charging junctions. Only this step ignores
+direction. With the published DC and AC station snapshots, 715,152 vertices
+remain with 21,832,932 directed entries. Each entry stores the least cost
+between two retained vertices via removed vertices alone. Compute both
+directions with local Dijkstra searches, retaining infinite costs for
+unreachable directions. The topology takes about 93 MB and each table
+about 175 MB, using double precision.
+
+An optimal path either stays within the starting region or visits some
+sequence of retained vertices. Short searches from the endpoints cover
+the first case and connect to the reduced graph for the second. Run
+bidirectional Dijkstra there and reconstruct the original OSM links on
+the selected path. Every shortcut stands for a real directed path, and
+every original path can be split at its retained vertices. This preserves
+the minimum additive cost, including turn restrictions represented in the
+graph. Equal-cost roads can differ, which can affect later charging choices.
+The reduced graph also supports charger access searches and the minimum
+number of stops under the energy model. The subsequent EV ranking remains
+heuristic.
+
+Default tables cover noon driving time, a high penalty for tolls, and
+three weights per vehicle (eco energy, minimum energy and generalized
+cost at €0.80/min). Repeating the build reuses complete tables. Use
+`--curves`, `--hour` and `--vot` to add specific combinations. Use a new
+output directory after changing the topology, road files or the set of
+retained charging junctions. The loader checks the graph file sizes and
+modification times, then verifies SHA-256 digests of the topology and
+each table when first used. The first request can take longer.
+
+Unrecognized weights, per-link penalties, bounded point-to-point queries
+and station searches with new unretained sites use the original graph.
+Supplying `--landmarks` as well can help eligible fallback searches.
+The JSON field `diagnostics.shortcut_queries` counts calls that used
+the reduced graph.
+
 ## Query and inspect
 
 ```sh
@@ -179,10 +239,12 @@ Use [`--adaptive-speed`](#choosing-speeds-on-individual-links) to explore
 the trade-off between driving time and energy at finer resolution.
 It works with the default speeds or with `--eco-kmh`, and keeps all of
 the original proposals eligible for ranking.
+Add [`--station-links`](#comparing-charging-sequences) for a wider search
+over charging sequences. Both options add work to each request.
 
 Exit code 2 signals an invalid request or that the search returned no
 recommendation. JSON distinguishes `disconnected`, `range_without_charging`,
-`range_unreachable`, `stop_limit`, `deadline`, `search_exhausted` and
+`range_unreachable`, `stop_limit`, `deadline`, `deadline_uncertain`, `search_exhausted` and
 a fallback `alert`. The HTML report is
 written only on success. A previous report can still exist after failure.
 Road geometry connects junctions with straight lines. Distances use the
@@ -431,6 +493,36 @@ uv run --locked --group continent probabling-na \
    expected arrival battery, station information, confidence, elapsed
    minutes and modeled speeds. Predicted minutes include driving, modeled
    station access, queuing, connecting and charging.
+
+### Comparing charging sequences
+
+When the fastest road needs a charge, `--station-links` can change several
+visits together. For example, an off-ramp may lead directly from a fast
+charger to a second site. Returning to the original road between the two
+can make both stops appear unattractive. The
+[search](../src/probabling/continent/links.py) uses the fastest road to
+order candidate stations and searches for direct driving paths between
+them. It retains all earlier proposals.
+
+Group the unpruned sites by cumulative eco demand along the road, in
+steps of 10% of capacity divided by the confidence multiplier. Keep the
+site with the shortest access and the one with the lowest estimated
+access plus plug time for half a pack, capped at 30 kWh. For each
+source, consider later sites within 1.5 times the nominal energy budget
+along the original road. Search for direct fastest roads within their
+span in minutes plus twice the current access budget. A single reverse
+search finds paths from potential last stops to the destination.
+
+Recompute energy and time on the actual roads and station approaches.
+Use the same partial-charge and speed labels as for the original
+corridors. Simulate finalists ending at up to eight distinct charging
+sites per search pass. Refine charge targets and, when requested,
+individual link speeds. The normal stop limit, energy and deadline checks
+apply. A larger candidate set can tighten the simultaneous deadline check.
+The JSON reports the pre-search best score, number of sites, road
+searches, direct legs and additional simulations in
+`diagnostics.station_links`. The search skips active diversions. Its
+forward ordering and distance and time windows can miss a good route.
 
 ### Choosing speeds on individual links
 
