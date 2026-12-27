@@ -22,6 +22,7 @@ class Trip(Request):
     departure_hour: float = 12
     departure: str | None = None
     use_terrain: bool = True
+    eco_kmh: float | None = None
     charger_kw: float = 350
     ac_kw: float | None = None
     ac_plug: str | None = None
@@ -60,6 +61,8 @@ class Trip(Request):
             )
         if self.plug is not None and self.plug not in COMPATIBLE.values():
             raise ValueError("Invalid DC connector")
+        if self.eco_kmh is not None and not 50 <= self.eco_kmh <= 150:
+            raise ValueError("Eco cruise target must be between 50 and 150 km/h")
         if self.ac_kw is not None and not 0 < self.ac_kw <= 19.2:
             raise ValueError("Level 2 onboard input must be in (0, 19.2] kW")
         if self.ac_plug is not None and (
@@ -173,6 +176,8 @@ class Driving:
         self.delay = np.stack([60 / speed * slow, np.zeros_like(slow)], axis=-1)
         for mode, fraction in zip(MODES, (1.0, 0.91, 0.82), strict=True):
             target = np.minimum(speed, np.maximum(50, speed * fraction))
+            if mode == "eco" and req.eco_kmh is not None:
+                target = np.minimum(target, req.eco_kmh)
             self.speed[mode] = target
             v = target * flow
             self.base[mode] = np.stack([60 / v, fixed], axis=-1)
@@ -235,6 +240,10 @@ class Driving:
         """Time and energy coefficients for the optional landmark index."""
         energy = self.req.consumption_factor if self.req.use_terrain else 0
         if metric == "energy":
+            # The index bounds the stock speed menu. A slower eco speed can
+            # cost less than that bound. Use geographic A* on this metric.
+            if self.req.eco_kmh is not None:
+                return (0, 0)
             return (0, energy)
         if metric == "generalized":
             return (

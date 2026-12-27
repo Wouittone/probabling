@@ -379,6 +379,7 @@ function choose(i){
   return '<tr>'+values.map(value=>'<td>'+value+'</td>').join('')+'</tr>';
  }).join('');
  const factors=[];
+ if(req.eco_kmh)factors.push('Eco targets are capped at '+req.eco_kmh+' km/h. Minimum speeds and traffic safety are unverified.');
  if(req.ac_kw)factors.push('Level 2 charging is enabled. The pack retains an assumed 90% of AC and 95% of DC input. Check site access and parking time limits.');
  if(req.consumption_factor!==1)factors.push('Consumption multiplier '+req.consumption_factor+'×.');
  if(req.power_factor!==1)factors.push('Charging acceptance '+pct(req.power_factor)+'.');

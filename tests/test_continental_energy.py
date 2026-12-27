@@ -899,3 +899,30 @@ def test_bad_onboard_limit(kw):
         Trip(ac_kw=kw)
     with pytest.raises(ValueError):
         Trip(ac_plug="j1772")
+
+
+def test_lower_eco_target_can_cross_a_gap_without_changing_normal_roads(simulate):
+    from probabling.continent.planner import Planner
+
+    net = Line([160], speed=130)
+    req = Trip(curve="leaf", battery=36, max_stops=0)
+    eco = replace(req, eco_kmh=80)
+    normal, custom = Driving(req), Driving(eco)
+    for mode in ("normal", "steady"):
+        np.testing.assert_array_equal(normal.speed[mode], custom.speed[mode])
+        np.testing.assert_array_equal(normal.energy[mode], custom.energy[mode])
+    assert np.all(custom.speed["eco"][:, 1:, :] <= 80)
+    assert np.all(custom.speed["eco"][:, 1:, :] <= np.arange(1, 151)[None, :, None])
+    assert custom.lower_weights("energy") == (0, 0)
+    assert custom.lower_weights("generalized") == normal.lower_weights("generalized")
+    planner = Planner(net, [])
+    assert not planner.solve(0, 1, req).alternatives
+    result = planner.solve(0, 1, eco)
+    option = result.as_dict(net)["alternatives"][0]
+    assert option["stops"] == 0 and option["reach"] >= 0.999
+    step = option["legs"][0]
+    assert step["profile"] == "eco" and step["modeled_kmh"] == [80]
+    assert step["posted_kmh"] == [130]
+    for v in (0, 49, 151, float("nan")):
+        with pytest.raises(ValueError):
+            replace(req, eco_kmh=v)

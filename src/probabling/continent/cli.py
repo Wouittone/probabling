@@ -60,6 +60,11 @@ def parser():
         "--capacity", type=float, help="override usable profile capacity in kWh"
     )
     p.add_argument(
+        "--eco-kmh",
+        type=float,
+        help="additional cruise ceiling for eco candidates only, in km/h",
+    )
+    p.add_argument(
         "--power-factor",
         type=float,
         default=1.0,
@@ -245,6 +250,8 @@ def show(result, seconds):
     inputs = req.connector.upper()
     if req.ac_connector:
         inputs += f" + {req.ac_connector.upper()} at up to {req.ac_kw:g} kW"
+    if req.eco_kmh is not None:
+        inputs += f" · eco target capped at {req.eco_kmh:g} km/h"
     print(
         f"{CURVES[req.curve].name} · {inputs} · {req.battery:.1f}/{req.capacity:g} kWh · {req.mode} · €{req.vot:.2f}/min"
     )

@@ -139,6 +139,15 @@ noon on Wednesday 17 June 2026. `--departure-hour` changes the time of day.
 Use explicit offsets with `--depart` and `--arrive-by`. Alternatively,
 `--deadline` gives minutes from departure.
 
+For a slower candidate on high-speed roads try `--eco-kmh 80`. This
+limits the eco target to 80 km/h wherever the ordinary eco policy would
+go faster. Normal and steady candidates are still eligible on each leg.
+The option changes the energy and driving-time tables together. It can
+make a charging gap traversable at the cost of more driving time. The
+stock landmark index may overestimate this new minimum energy, so these
+energy searches use geographic A*. This is a sensitivity test. The model
+does not check minimum speeds, safe merging or prevailing traffic.
+
 Exit code 2 signals an invalid request or that the search returned no
 recommendation. JSON distinguishes `disconnected`, `range_without_charging`,
 `range_unreachable`, `stop_limit`, `deadline`, `search_exhausted` and
@@ -327,7 +336,8 @@ uv run --locked --group continent probabling-na \
    points and entirely different corridors can be missed.
 4. **Choose speed and charge jointly.** Between stops, try the modeled
    upper speed, 91% and 82%. The lower targets have a 50 km/h floor
-   wherever the limit allows it. All targets are bounded by the recorded
+   wherever the limit allows it. An optional `--eco-kmh` ceiling further
+   limits the 82% target. All targets are bounded by the recorded
    or assumed cap and traffic can further slow progress. Each charging
    label records time, money, expected inventory, conservative inventory,
    remaining initial stock, stops and a predecessor. The first pass tries
