@@ -129,10 +129,8 @@ def open_charge_map():
         (Path(tmp) / "data").rename(target)
 
 
-if __name__ == "__main__":
-    VALIDATION.mkdir(exist_ok=True, parents=True)
-    for filename, (url, digest) in FILES.items():
-        download(VALIDATION / filename, url, digest)
+def afdc(*, level2=False):
+    RAW.mkdir(exist_ok=True, parents=True)
     params = urlencode(
         {
             "api_key": os.getenv("NLR_API_KEY", "DEMO_KEY"),
@@ -140,12 +138,19 @@ if __name__ == "__main__":
             "access": "public",
             "status": "E",
             "fuel_type": "ELEC",
-            "ev_charging_level": "dc_fast",
+            "ev_charging_level": "2" if level2 else "dc_fast",
             "limit": "all",
         }
     )
     download(
-        RAW / "afdc.json",
+        RAW / ("afdc-l2.json" if level2 else "afdc.json"),
         "https://developer.nlr.gov/api/alt-fuel-stations/v1.json?" + params,
     )
+
+
+if __name__ == "__main__":
+    VALIDATION.mkdir(exist_ok=True, parents=True)
+    for filename, (url, digest) in FILES.items():
+        download(VALIDATION / filename, url, digest)
+    afdc()
     open_charge_map()

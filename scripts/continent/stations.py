@@ -10,9 +10,18 @@ from probabling.continent.stations import prepare
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("directory", type=Path)
+    p.add_argument(
+        "--level2",
+        action="store_true",
+        help="download and build a separate public AC overlay",
+    )
     args = p.parse_args()
     network = Network(args.directory)
-    sites, unmatched = prepare(network)
+    if args.level2:
+        from observations import afdc
+
+        afdc(level2=True)
+    sites, unmatched = prepare(network, level2=args.level2)
     print(
         "Distinct matched charging sites",
         len({s.name for s in sites}),
