@@ -16,7 +16,7 @@ from .simulate import Evaluation, Simulation
 from .stations import compatible, load
 
 
-def frontier(evaluations):
+def frontier(evaluations, *, for_display=False):
     """Choose the best feasible score and representative nondominated extremes."""
     active = ("minutes", "euros", "penalty")
     distinct = {}
@@ -35,26 +35,49 @@ def frontier(evaluations):
     if not pool:
         return []
     pool.sort(key=lambda v: (v["score"], v["minutes"], v["euros"], v["stops"]))
-    chosen = [pool[0]]
-    for key in ("minutes", "euros", "penalty"):
-        item = min(pool, key=lambda v: v[key])
-        if all(item is not old for old in chosen):
-            chosen.append(item)
-    for item in pool:
-        if len(chosen) >= 3:
+    extremes = [min(pool, key=lambda v: v[key]) for key in active]
+    chosen = []
+    for item in [pool[0], *extremes, *pool]:
+        if any(item is old for old in chosen):
+            continue
+        # Preserve the exact best plan and all proposals for refinement.
+        # Skip alternatives whose displayed differences would all be zero.
+        if for_display and any(
+            abs(item["minutes"] - old["minutes"]) < 0.05
+            and abs(item["euros"] - old["euros"]) < 0.005
+            and abs(item["penalty"] - old["penalty"]) < 0.005
+            and item["stops"] == old["stops"]
+            for old in chosen
+        ):
+            continue
+        chosen.append(item)
+        if len(chosen) == 3:
             break
-        if all(item is not old for old in chosen):
-            chosen.append(item)
-    return chosen[:3]
+    return chosen
 
 
 def explain(item, winner):
     time = item["minutes"] - winner["minutes"]
     money = item["euros"] - winner["euros"]
-    text = f"{abs(time):.1f} min {'slower' if time >= 0 else 'faster'} and €{abs(money):.2f} {'more' if money >= 0 else 'less'}."
+    duration = (
+        f"{abs(time):.1f} min {'slower' if time >= 0 else 'faster'}"
+        if abs(time) >= 0.05
+        else "Almost the same time"
+    )
+    price = (
+        f"€{abs(money):.2f} {'more' if money >= 0 else 'less'}"
+        if abs(money) >= 0.005
+        else "nearly the same cash cost"
+    )
+    text = f"{duration} and {price}."
+    if item["stops"] != winner["stops"]:
+        delta = item["stops"] - winner["stops"]
+        text += f" {abs(delta)} {'more' if delta > 0 else 'fewer'} planned stop{'s' if abs(delta) != 1 else ''}."
     if time * money < 0:
         side = "below" if time > 0 else "above"
-        text += f" At neutral risk, this option wins {side} €{-money / time:.2f}/min."
+        ratio = -money / time
+        rate = f"{ratio:.2f}" if ratio >= 0.01 else f"{ratio:.2g}"
+        text += f" At neutral risk, this option beats A {side} €{rate}/min."
     if item["penalty"] or winner["penalty"]:
         text += (
             f" The risk penalty changes by €{item['penalty'] - winner['penalty']:+.2f}."
@@ -350,7 +373,7 @@ class Planner:
             if best:
                 for legs in adjacent_targets(best, driving):
                     evaluate(legs)
-        outcome.alternatives = frontier(ev for ev in cache.values() if admissible(ev))
+        outcome.alternatives = frontier(cache.values(), for_display=True)
         failures = Counter(ev["status"] for ev in cache.values())
         outcome.diagnostics = {
             **outcome.diagnostics,

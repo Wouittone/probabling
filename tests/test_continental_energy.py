@@ -229,6 +229,11 @@ def test_pareto_examples_and_break_even(simulate):
     assert results == [a, b]
     assert "below €0.20/min" in explain(b, a)
     assert "above €0.20/min" in explain(a, b)
+    almost_a = e(30.01, 11.999)
+    c = e(32, 11)
+    assert frontier([a, b, almost_a, c], for_display=True) == [a, b, c]
+    assert frontier([a, b, almost_a, c]) == [a, b, almost_a]
+    assert "€0.00/min" not in explain(e(300, 11.99), a)
 
 
 def test_one_stop_matches_enumeration(simulate):
