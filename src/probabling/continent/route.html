@@ -87,7 +87,7 @@ footer p+p{margin-top:8px}
 <nav aria-label="Map controls"><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button><button id="reset">Reset</button></nav>
 <div class="key"><span class="swatch" id="swatch"></span><b id="routeLabel"></b> · Junction paths · For research only</div></div>
 <div class="panel"><div class="row"><h2>Route options</h2><span class="badge">A ranks first</span></div>
-<p class="small">Total time includes charging and waiting.</p>
+<p class="small">Total time includes charging and waiting. Other breaks and overnight stays are excluded.</p>
 <div id="choices"></div><p id="trade" class="small" aria-live="polite"></p></div>
 </div>
 <div id="figures" class="panel" aria-live="polite"></div>
@@ -169,41 +169,53 @@ function mapDraw(){
  layer(base.roads,'#c2d0c2',.8);
  ctx.lineCap='round';ctx.lineJoin='round';
  const first=point(v.legs[0].xy[0]),last=point(v.legs.at(-1).xy.at(-1));
- const sites=v.legs.slice(1).map(l=>point(l.xy[0])),taken=[first,last];
- const marks=sites.map(([a,b])=>{
-   let label=[a,b];
-   const choices=[[0,0],[-27,0],[27,0],[0,-27],[0,27],[-25,-25],[25,25],[-25,25],[25,-25]];
-   for(const [dx,dy] of choices){
-    const x=a+dx,y=b+dy;
-    if(x>=15&&x<=w-15&&y>=15&&y<=h-54&&!taken.some(([u,t])=>Math.hypot(u-x,t-y)<28)){label=[x,y];break}
-   }
-   taken.push(label);return label;
+ const sites=v.legs.slice(1).map(l=>point(l.xy[0])),taken=[first,last],groups=[];
+ const dense=sites.length*24>w*zoom;
+ sites.forEach(([a,b],i)=>{
+   const g=groups.at(-1);
+   if(dense&&g&&Math.hypot(g.x-a,g.y-b)<42)g.end=i;
+   else groups.push({x:a,y:b,start:i,end:i});
  });
+ const marks=[];
+ for(const {start,end} of groups){
+   const [a,b]=sites[Math.floor((start+end)/2)];
+   const text=start===end?String(start+1):(start+1)+'–'+(end+1);
+   const radius=start===end?13:Math.max(20,5+text.length*3.8);
+   if(a<-radius||a>w+radius||b<-15||b>h+15)continue;
+   const choices=[[0,0],[0,-29],[0,29],[-30,0],[30,0],[-28,-28],[28,28],[-28,28],[28,-28],[0,58],[0,-58]];
+   const label=choices.map(([dx,dy])=>[a+dx,b+dy]).find(([x,y])=>
+    x>=radius+2&&x<=w-radius-2&&y>=15&&y<=h-54&&!(x>w-65-radius&&y<140)&&
+    !taken.some(([u,t,r=13])=>Math.abs(u-x)<r+radius+2&&Math.abs(t-y)<28));
+   if(!label)continue;
+   marks.push({label,site:[a,b],text,radius});
+   taken.push([...label,radius]);
+ }
  const pathPixels=v.legs.flatMap(l=>l.xy.filter((_,k)=>k%4===0).map(point));
  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='12px system-ui';
  for(const [x,y,name] of base.cities){
-   const [a,b]=point([x,y]);if(a<45||a>w-45||b<15||b>h-54||(a>w-114&&b<136)||taken.some(([u,t])=>Math.abs(u-a)<92&&Math.abs(t-b)<32))continue;
+   const [a,b]=point([x,y]);if(a<45||a>w-45||b<15||b>h-54||(a>w-114&&b<136)||taken.some(([u,t],k)=>Math.abs(u-a)<(k<2?110:92)&&Math.abs(t-b)<(k<2?48:32)))continue;
    if(pathPixels.some(([u,t])=>Math.abs(u-a)<38&&Math.abs(t-b)<13))continue;
    taken.push([a,b]);ctx.lineWidth=4;ctx.strokeStyle='#ebefe5';ctx.strokeText(name,a,b);ctx.fillStyle='#49655e';ctx.fillText(name,a,b);
  }
  plans.forEach((item,i)=>{if(i!==chosen)layer(item.legs.map(l=>l.xy),'#8998a1',3)});
  layer(v.legs.map(l=>l.xy),'#fff',8);layer(v.legs.map(l=>l.xy),c,4.2);
- function mark([a,b],text,color){
-  ctx.fillStyle=color;ctx.strokeStyle='white';ctx.lineWidth=2;ctx.beginPath();ctx.arc(a,b,13,0,Math.PI*2);ctx.fill();ctx.stroke();
+ function mark([a,b],text,color,radius=13){
+  ctx.fillStyle=color;ctx.strokeStyle='white';ctx.lineWidth=2;ctx.beginPath();
+  ctx.roundRect(a-radius,b-13,radius*2,26,13);ctx.fill();ctx.stroke();
   ctx.fillStyle='white';ctx.font='bold 12px system-ui';ctx.fillText(text,a,b);
  }
- marks.forEach((p,i)=>{
-   ctx.beginPath();ctx.moveTo(...sites[i]);ctx.lineTo(...p);ctx.strokeStyle=c;ctx.lineWidth=2;ctx.stroke();
-   mark(p,String(i+1),c);
+ marks.forEach(({label,site})=>{
+   ctx.beginPath();ctx.moveTo(...site);ctx.lineTo(...label);ctx.strokeStyle=c;ctx.lineWidth=2;ctx.stroke();
  });
+ marks.forEach(({label,text,radius})=>mark(label,text,c,radius));
  [[first,0],[last,1]].forEach(([[a,b],i])=>{
    mark([a,b],i?'E':'S','#173337');
    const name=data.places[i];ctx.font='bold 13px system-ui';
    const length=ctx.measureText(name).width+14;
-   const offsets=[[0,-26],[0,27],[-length/2-18,0],[length/2+18,0],[-length/2-12,-26],[length/2+12,-26]];
+   const offsets=[[0,-26],[0,27],[20,27],[-20,27],[-length/2-18,0],[length/2+18,0],[-length/2-12,-26],[length/2+12,-26]];
    const position=offsets.map(([dx,dy])=>[a+dx,b+dy]).find(([x,y])=>
     x>length/2&&x<w-length/2&&y>10&&y<h-54&&!(x>w-70-length/2&&y<132)&&
-    !marks.some(([u,t])=>Math.abs(u-x)<length/2+12&&Math.abs(t-y)<22));
+    !marks.some(({label:[u,t],radius})=>Math.abs(u-x)<length/2+radius&&Math.abs(t-y)<22));
    if(!position)return;
    const [x,y]=position;
    ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.strokeText(name,x,y);ctx.fillStyle='#153835';ctx.fillText(name,x,y);
@@ -237,8 +249,11 @@ function chart(id,points,limit,max,unit,xunit,fill=null){
  if(fill)s+='<rect x="'+x(fill[0])+'" y="14" width="'+(x(fill[1])-x(fill[0]))+'" height="'+(bottom-14)+'" fill="#7fd2b2" opacity=".32"/>';
  else s+='<polygon points="'+left+','+bottom+' '+d+' '+right+','+bottom+'" fill="'+colors[chosen]+'" opacity=".10"/>';
  s+='<polyline points="'+d+'" stroke="'+(fill?'#046951':colors[chosen])+'" stroke-width="2.7" fill="none" stroke-linejoin="round"/>';
+ const placed=[];
  if(!fill)for(let k=2;k<points.length;k+=2){
   const [a,b]=points[k];
+  if(placed.some(([u,t])=>Math.hypot(x(a)-u,y(b)-t)<21))continue;
+  placed.push([x(a),y(b)]);
   s+='<circle cx="'+x(a)+'" cy="'+y(b)+'" r="10" fill="'+colors[chosen]+'"/><text x="'+x(a)+'" y="'+(y(b)+4)+'" text-anchor="middle" fill="white" font-weight="bold">'+k/2+'</text>';
  }
  el.innerHTML=s+'</g>';
@@ -279,7 +294,7 @@ function choose(i){
  $('stopCount').textContent=v.stops+' stop'+(v.stops===1?'':'s');
  const sessions=v.legs.slice(1).reduce((total,leg)=>total+leg.station.probability_of_charging,0);
  $('drive').textContent='Mean arrival charge of '+pct(v.legs.at(-1).arrival_kwh/req.capacity)+'. Lines join leg endpoints. Vertical steps show mean energy added.'+
-   (v.stops?' The route visits each stop. Plug in only below the target, averaging '+sessions.toFixed(2)+' sessions across simulated trips.':'');
+   (v.stops?' The model visits each stop and charges only below the target, averaging '+sessions.toFixed(2)+' sessions across simulated trips. Select a stop below to locate it on the map.':'');
  $('timeline').replaceChildren();
  v.legs.forEach((leg,j)=>{
   if(!j)return;
