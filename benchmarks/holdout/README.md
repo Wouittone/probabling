@@ -135,3 +135,38 @@ a one-cent tie threshold. Score the winners again with seed 17819.
 Compare both runs separately against the existing independent 100-step
 battery-state Dijkstra on its own list of charging sites using landmarks.
 Report earlier losses, if revisited, as development examples only.
+
+## Whole-network energy comparison with RouteE
+
+Freeze the analysis before running the external powertrain models.
+The Michigan field outcomes and the planner's previous errors are
+already known. The external model metadata and validation report have
+been inspected.
+
+* Use RouteE-Powertrain 2.2.0 and library revision
+  `4fcbf7ddacb80a4fa7c1407d37157859887a401f`. Choose the speed and
+  grade random forests for the 2016 Leaf 24 kWh and 2022 Model 3 RWD.
+  These are the two matching model families in the catalog. Both
+  differ from the planner presets. Leave the published outputs intact,
+  including the physical ceiling and the 1.3958 adjustment factor.
+* Evaluate every directed arc including turn copies. Supply actual
+  link distance in miles, signed grade in percent and nominal mean
+  speed in mph from the planner's noon travel times, including fixed
+  delays. Compare normal and eco cruise on the same roads. Reuse an
+  output only for identical features. Keep negative net energy.
+* Report network and road-class energy per km, absolute differences
+  per km and the share of directed km where the external estimate
+  exceeds the planner's nominal 99.9% energy quantile. Also report
+  differences on the links whose cruise speed changes, their total
+  kWh change and the share of those km with opposite signs of change.
+  Keep separate counts of negative predictions. These compare two
+  models. No predicted quantity serves as measured consumption.
+* Evaluate both Leaf estimates on the same 320 Michigan fragments and
+  the same paths as the earlier field check, using the local departure
+  hour. Report mean absolute error, signed bias, p95 absolute error
+  and aggregate kWh for the 92 later fragments. Repeat the test on
+  trips within 10% of observed distance. Use all 228 earlier fragments
+  to fit one additional scale per model by total observed kWh divided
+  by total predicted kWh. Compare both scaled and unscaled models on
+  both test subsets. Retain the constant measured rate per routed km
+  from training as a reference. No refitting of the shipped presets.
