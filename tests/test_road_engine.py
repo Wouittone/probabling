@@ -248,3 +248,25 @@ def test_grade_weights_match_python_and_dijkstra(graph, tmp_path):
             assert fast.weight == pytest.approx(weights[fast.arcs].sum())
     os.utime(tmp_path / "fitted.bin", (4, 4))
     assert not Network(tmp_path).terrain
+
+
+def test_landmark_preprocessing_rounds_down_directed_costs(graph):
+    from probabling.continent.landmarks import SCALE, lower_metrics
+
+    for metric in lower_metrics().values():
+        weights = cost(metric, graph.arcs)
+        network = nx.MultiDiGraph()
+        for u in range(len(graph.coords)):
+            network.add_node(u)
+            for i in range(graph.offsets[u], graph.offsets[u + 1]):
+                network.add_edge(
+                    u, int(graph.arcs[i]["head"]), weight=int(SCALE * weights[i])
+                )
+        for source in network:
+            for reverse in (False, True):
+                oracle = network.reverse(copy=False) if reverse else network
+                expected = nx.single_source_dijkstra_path_length(oracle, source)
+                distances = graph.engine.distances(source, metric, reverse, SCALE)
+                assert [
+                    expected.get(v, 2**32 - 1) for v in range(len(network))
+                ] == distances.tolist()

@@ -212,6 +212,42 @@ public:
     }
     return {best, d};
   }
+  // Read-only, independent single-source queries for optional ALT lower
+  // bounds. Floor each arc before accumulation so the triangle inequality
+  // still holds with respect to the original real-valued metric.
+  U32 distances(Id source, const F64 &table, bool backwards, double scale) const {
+    check(source);
+    Metric metric(table);
+    if (!(scale > 0) || !std::isfinite(scale))
+      throw std::invalid_argument("Invalid landmark distance scale");
+    U32 result(n);
+    Id *d = result.mutable_data();
+    {
+      py::gil_scoped_release release;
+      std::fill_n(d, n, invalid);
+      using Element = std::pair<Id, Id>;
+      std::priority_queue<Element, std::vector<Element>, std::greater<>> heap;
+      d[source] = 0;
+      heap.emplace(0, source);
+      while (!heap.empty()) {
+        auto [cost, u] = heap.top();
+        heap.pop();
+        if (d[u] != cost)
+          continue;
+        neighbors(u, backwards, [&](Id v, Id arc) {
+          double step = metric.weight(edges[arc]) * scale;
+          if (step >= invalid)
+            return;
+          uint64_t candidate = uint64_t(cost) + Id(step);
+          if (candidate < d[v]) {
+            d[v] = Id(candidate);
+            heap.emplace(d[v], v);
+          }
+        });
+      }
+    }
+    return result;
+  }
   // Balanced bidirectional A*. The lower bound is consistent because each
   // stored length rounds up and every edge costs at least minimum per km.
   py::tuple route(Id start, Id end, const F64 &table, bool astar, double limit,
@@ -346,6 +382,7 @@ PYBIND11_MODULE(_evroads, m) {
   py::class_<Graph>(m, "Graph")
       .def(py::init<I32, U32, U32, U32, U32, U32, Id>())
       .def("route", &Graph::route)
+      .def("distances", &Graph::distances)
       .def("energy_path", &Graph::energy_path)
       .def("access", &Graph::access)
       .def("snap", &Graph::snap);
