@@ -143,19 +143,17 @@ class Corridor:
         self.branches.append(Branch(None, len(path), len(path)))
         self.inbound = {}
         self.outbound = {}
-        for mode in MODES:
-            for index, b in enumerate(self.branches):
-                approach = (
-                    driving.approach(b.station.meters) if b.station else np.zeros(6)
-                )
-                for data, ids in (
-                    (self.inbound, b.inbound),
-                    (self.outbound, b.outbound),
-                ):
-                    data[mode, index] = (
-                        driving.summarize(network.arcs[list(ids)], mode).sum(axis=0)
-                        + approach
-                    )
+        roads = [
+            np.asarray(ids, dtype=np.uint32)
+            for b in self.branches
+            for ids in (b.inbound, b.outbound)
+        ]
+        summaries = driving.path_totals(network, roads, MODES)
+        for index, b in enumerate(self.branches):
+            approach = driving.approach(b.station.meters) if b.station else np.zeros(6)
+            for col, mode in enumerate(MODES):
+                self.inbound[mode, index] = summaries[2 * index, col] + approach
+                self.outbound[mode, index] = summaries[2 * index + 1, col] + approach
         self.potential = [None] + [
             _minutes(self.req.charging(b.station)) for b in self.branches[1:-1]
         ]

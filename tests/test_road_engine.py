@@ -446,3 +446,42 @@ def test_reentry_batch_matches_bounded_point_searches(graph):
     for invalid in (-1, float("nan"), float("inf")):
         with pytest.raises(ValueError):
             graph.bounded_routes([(0, 1)], table, invalid)
+
+
+def test_native_path_sums_agree_with_scorer_for_grades_and_flags(graph, tmp_path):
+    import os
+    import shutil
+
+    from probabling.continent.connections import SPEEDS
+    from probabling.continent.driving import Driving, Trip
+
+    shutil.copytree(graph.directory, tmp_path, dirs_exist_ok=True)
+    arcs = graph.arcs.copy()
+    arcs["grade"] = np.resize([-120, -5, 0, 3, 60], len(arcs))
+    arcs["flags"] = np.resize([0, 1, 2, 4, 8, 16, 31], len(arcs))
+    arcs["dm"] = np.arange(len(arcs)) * 217 + 12
+    arcs.tofile(tmp_path / "terrain.bin")
+    arcs.tofile(tmp_path / "fitted.bin")
+    for i, name in enumerate(("arcs", "fitted", "terrain")):
+        os.utime(tmp_path / (name + ".bin"), (i + 1, i + 1))
+    net = Network(tmp_path)
+    paths = [
+        np.arange(len(arcs), dtype=np.uint32),
+        np.empty(0, dtype=np.uint32),
+        np.arange(5000, dtype=np.uint32) % len(arcs),
+    ]
+    for req in (Trip(), Trip(use_terrain=False, traffic_scale=0), Trip(eco_kmh=60)):
+        d = Driving(req)
+        d.range_metric()
+        totals = d.path_totals(net, paths, SPEEDS)
+        assert totals.shape == (len(paths), len(SPEEDS), 6)
+        for i, ids in enumerate(paths):
+            for j, mode in enumerate(SPEEDS):
+                np.testing.assert_array_equal(
+                    totals[i, j], d.summarize(arcs[ids], mode).sum(axis=0)
+                )
+        assert d.path_totals(net, [], SPEEDS).shape == (0, len(SPEEDS), 6)
+    with pytest.raises(IndexError):
+        net.path_sums([np.array([len(arcs)], dtype=np.uint32)], [distance_table()])
+    with pytest.raises(ValueError):
+        net.path_sums(paths, [np.zeros(1)])

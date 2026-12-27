@@ -16,15 +16,30 @@ using I32 = py::array_t<int32_t, py::array::c_style>;
 using F64 = py::array_t<double, py::array::c_style>;
 constexpr double inf = std::numeric_limits<double>::infinity();
 
-struct Metric {
+// A table may describe just one quantity (e.g. zero delay on a free
+// road). A search metric also needs a strictly positive lower bound.
+struct Coefficients {
   const double *table;
   int stride;
-  double minimum = inf;
-  Metric(const F64 &cost) : table(cost.data()) {
+  explicit Coefficients(const F64 &cost) : table(cost.data()) {
     constexpr int entries = 11 * 151 * 32;
     stride = cost.size() / entries;
     if ((stride != 2 && stride != 5) || cost.size() != entries * stride)
       throw std::invalid_argument("Invalid metric shape");
+  }
+  std::pair<double, double> rates(const Arc &arc) const {
+    auto i = stride * ((arc.road * 151 + arc.speed) * 32 + arc.flags);
+    double per_km = table[i];
+    if (stride == 5 && arc.grade)
+      per_km += std::max(-table[i + 4],
+                         arc.grade * table[i + (arc.grade > 0 ? 2 : 3)]);
+    return {per_km, table[i + 1]};
+  }
+};
+
+struct Metric : Coefficients {
+  double minimum = inf;
+  explicit Metric(const F64 &cost) : Coefficients(cost) {
     for (py::ssize_t i = 0; i < cost.size(); i += stride) {
       for (int j = 0; j < stride; j++)
         if (!std::isfinite(table[i + j]) || table[i + j] < 0)
@@ -37,12 +52,8 @@ struct Metric {
     }
   }
   double weight(const Arc &arc) const {
-    auto i = stride * ((arc.road * 151 + arc.speed) * 32 + arc.flags);
-    double per_km = table[i];
-    if (stride == 5 && arc.grade)
-      per_km += std::max(-table[i + 4],
-                         arc.grade * table[i + (arc.grade > 0 ? 2 : 3)]);
-    return per_km * arc.decimeters * 0.0001 + table[i + 1];
+    auto [per_km, fixed] = rates(arc);
+    return per_km * arc.decimeters * 0.0001 + fixed;
   }
 };
 
@@ -217,6 +228,41 @@ public:
     }
     return {best, d};
   }
+  // Sum each table over an arc sequence without first building a
+  // (number of arcs x number of tables) matrix. The first three columns
+  // are total, tolled and assumed-limit km. Match the Python scorer's
+  // km conversion and accumulation order even for repeated arcs.
+  F64 path_sums(const std::vector<U32> &paths,
+                const std::vector<F64> &tables) const {
+    std::vector<Coefficients> fields;
+    for (const auto &table : tables)
+      fields.emplace_back(table);
+    const auto columns = 3 + fields.size();
+    F64 result({paths.size(), columns});
+    auto *row = result.mutable_data();
+    for (const auto &path : paths) {
+      auto ids = path.unchecked<1>();
+      std::fill_n(row, columns, 0.);
+      for (py::ssize_t i = 0; i < ids.shape(0); ++i) {
+        if (ids(i) >= ptr[n])
+          throw std::out_of_range("Bad arc");
+        const auto &arc = edges[ids(i)];
+        const double km = arc.decimeters * 0.0001;
+        row[0] += km;
+        if (arc.flags & Toll)
+          row[1] += km;
+        if (arc.flags & Assumed)
+          row[2] += km;
+        for (size_t j = 0; j < fields.size(); ++j) {
+          auto [per_km, fixed] = fields[j].rates(arc);
+          row[j + 3] += per_km * km + fixed;
+        }
+      }
+      row += columns;
+    }
+    return result;
+  }
+
   // Distances to or from the cheapest reachable source, including access
   // cost at that source. This survey uses full precision, since rounding
   // down an energy debit could overstate the set of drivable roads.
@@ -483,6 +529,7 @@ PYBIND11_MODULE(_evroads, m) {
            py::arg("table"), py::arg("astar"), py::arg("limit"),
            py::arg("penalty"), py::arg("landmarks") = LandmarkInput{})
       .def("bounded_routes", &Graph::bounded_routes)
+      .def("path_sums", &Graph::path_sums)
       .def("distances", &Graph::distances)
       .def("nearest", &Graph::nearest)
       .def("energy_path", &Graph::energy_path)

@@ -266,6 +266,28 @@ class Driving:
             axis=-1,
         )
 
+    def path_totals(self, network, paths, modes):
+        """Accumulate each road path in traversal order for several speeds."""
+        totals = np.zeros((len(paths), len(modes), 6))
+        if not paths:
+            return totals
+        if hasattr(network, "path_sums"):
+            # Distances and congestion exposure do not depend on speed.
+            fields = [self.delay]
+            for mode in modes:
+                fields.extend((self.base[mode], self.energy[mode]))
+            values = network.path_sums(paths, fields)
+            totals[:, :, (KM, TOLLED, ESTIMATED, DELAY)] = values[:, None, :4]
+            totals[:, :, BASE] = values[:, 4::2]
+            totals[:, :, ENERGY] = values[:, 5::2]
+        else:
+            # Small in-memory graphs also work without the native engine.
+            groups = np.repeat(np.arange(len(paths)), [len(path) for path in paths])
+            edges = network.arcs[np.concatenate(paths)]
+            for col, mode in enumerate(modes):
+                np.add.at(totals[:, col], groups, self.summarize(edges, mode))
+        return totals
+
     def approach(self, meters):
         km = meters / 1000
         return np.array(

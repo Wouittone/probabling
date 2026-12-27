@@ -12,25 +12,15 @@ SPEEDS = (*MODES, "range")
 
 
 def _roads(network, driving, paths):
-    """Summarize directed paths in a batch, retaining empty and missing paths.
-
-    Number each arc by path and accumulate in traversal order. Keeping a
-    separate accumulator per path avoids subtracting two long prefix sums
-    when checking a short leg right at the range threshold.
-    """
+    """Keep missing routes distinct from reaching a site with zero road arcs."""
     ids = [
         None if path is None else np.asarray(path, dtype=np.uint32) for path in paths
     ]
-    valid = [path for path in ids if path is not None]
-    totals = np.zeros((len(ids), len(SPEEDS), 6))
-    if valid:
-        groups = np.repeat(
-            np.arange(len(ids)), [0 if path is None else len(path) for path in ids]
-        )
-        edges = network.arcs[np.concatenate(valid)]
-        for col, mode in enumerate(SPEEDS):
-            np.add.at(totals[:, col], groups, driving.summarize(edges, mode))
-    return list(zip(ids, totals, strict=True))
+    empty = np.empty(0, dtype=np.uint32)
+    rows = driving.path_totals(
+        network, [p if p is not None else empty for p in ids], SPEEDS
+    )
+    return list(zip(ids, rows, strict=True))
 
 
 def _segments(driving, start, end, roads):

@@ -162,6 +162,10 @@ class Network:
             path, weight, visited = self.engine.route(*args)
         return PathResult(np.asarray(path, dtype=np.uint32), weight, visited)
 
+    def path_sums(self, paths, tables):
+        """Return total, tolled and assumed km, followed by each table's sum."""
+        return self.engine.path_sums(paths, tables)
+
     def bounded_routes(self, pairs, table, limit):
         """Geographic A* for directed searches with a shared weight limit."""
         return [
