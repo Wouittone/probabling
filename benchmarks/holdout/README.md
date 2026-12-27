@@ -34,3 +34,32 @@ changes in charging visits, failures and elapsed time. Rescore the selected
 plans with the second simulation seed. Compare separately to the existing
 battery-state Dijkstra benchmark with its own station sampling, retaining
 its 100 SOC steps, direct fastest paths and three uniform speed choices.
+
+## Cabin power cross-check in Michigan
+
+This is an exploratory follow-up. The original Michigan battery results
+and overall ranges of the heater and air conditioning fields are already
+known. Fix these choices before testing a power estimate against the
+battery records.
+
+* Use the original pure-EV fragment rules and first reported outside
+  temperature. Integrate the heater and A/C fields in watts over time.
+  The alternative A/C field in kW is missing for the battery EVs.
+* Compare zero additional load to interpolation through −18, −7, 22
+  and 35 °C at 4.1, 2.2, 0 and 1.1 kW, respectively. Clamp at the
+  endpoints. These are approximate steady values from the Leaf panel in
+  Seo et al., Figure 9, with HVAC off at 22 °C. These tests used a newer
+  car in a thermal chamber. No cabin setpoint is observed here.
+* For a local estimate, group first temperatures into 5 °C bands with
+  edges at multiples of five. Give the laboratory estimate the weight of
+  ten trip averages. Use only fragments before July 2018 from the other
+  two cars. Also compute a diagnostic using the observed average cabin
+  power on the evaluated drive. This last number is unavailable to a trip
+  planner at departure.
+* Hold the road path fixed and compare cabin kW and total kWh errors,
+  bias, p95 and 99.9% battery coverage. Report all usable drives, a
+  cold subset at or below 0 °C, the previously inspected post-June test
+  period and the subset within 10% of observed distance. Pre-July figures
+  are cross-vehicle comparisons and can use observations later in time
+  than the drive being evaluated. The post-June comparison holds out both
+  time and vehicle. Keep existing defaults and all failures visible.
