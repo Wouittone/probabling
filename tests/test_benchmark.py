@@ -102,3 +102,28 @@ def test_published_road_comparisons_cover_all_weights():
             assert all(float(r["weight"]) > 0 for r in rows)
             for method in methods:
                 assert all(int(r[method + "_settled"]) > 0 for r in rows)
+
+
+def test_sensitivity_reconstructs_every_paired_contrast():
+    import csv
+    import gzip
+    import json
+    from pathlib import Path
+
+    sensitivity = runpy.run_path("scripts/continent/sensitivity.py")
+    root = Path("benchmarks/north-america")
+    data = json.loads((root / "sensitivity.json").read_bytes())
+    indexed = {label: {} for label in sensitivity["CASES"]}
+    with gzip.open(root / "sensitivity.csv.gz", "rt") as file:
+        for record in csv.DictReader(file):
+            rows = indexed[record["case"]]
+            key = record["id"], record["curve"]
+            assert key not in rows
+            rows[key] = record
+    assert len(indexed["default"]) == data["pairs"] * len(data["curves"])
+    for case, rows in indexed.items():
+        result = sensitivity["contrast"](indexed["default"], rows)
+        report = data["experiments"][case]
+        assert report == {"changes": sensitivity["CASES"][case][1], **result}
+    with pytest.raises(ValueError, match="Unpaired"):
+        sensitivity["contrast"](indexed["default"], {})

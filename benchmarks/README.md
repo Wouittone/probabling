@@ -127,3 +127,44 @@ After building the tables, reproduce the measurements with
 uv run --locked --group continent python scripts/continent/check_index.py \
     --out artifacts/landmarks.csv
 ```
+
+## Sensitivity to modeling assumptions
+
+[sensitivity.csv.gz](north-america/sensitivity.csv.gz) records 840
+planner runs. The 35 named trips and four vehicles are the same in
+each of six conditions, including the default. The
+[summary](north-america/sensitivity.json) pairs rows by trip and vehicle.
+The medians below use only trips that succeeded in both conditions.
+The last column further restricts the comparison to those that included
+a charging visit under the default. A positive change means more time.
+
+| Condition | Feasible of 140 | With charging | Changed stop count | Median kWh change | Median minutes added on default charging trips |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Default | 138 | 39 | 0 | 0% | 0 |
+| Flat terrain | 138 | 36 | 5 | −6.35% | −2.47 |
+| 62% charge acceptance | 138 | 39 | 7 | 0% | +7.78 |
+| 17:00 departure | 138 | 39 | 4 | 0% | +3.03 |
+| Risk averse | 138 | 39 | 1 | 0% | 0 |
+| 20% higher demand and log SD of 0.12 | 134 | 53 | 40 | +20% | +20.07 |
+
+The reduced-power case is a sensitivity test motivated by the
+[Argonne cold-soak results](../docs/calibration.md). It omits heating,
+extra driving demand, dynamic pack temperature and preconditioning.
+Moving the start from local noon to 17:00 added a median 7.11 minutes
+of expected time across all 138 paired successes. This reflects the old
+California prior. It does not measure actual rush-hour delays in these
+cities. Four extra Leaf journeys lost feasibility under higher demand.
+The time medians exclude those failures. Combining higher mean demand
+and dispersion tests their joint effect only.
+
+After [building the graph and optional index](../docs/north-america.md),
+run the experiment with
+
+```sh
+uv run --locked --group continent python scripts/continent/sensitivity.py \
+    --landmarks data/processed/america/landmarks --resume
+```
+
+By default this writes per-run checkpoints, CSV files and summaries to
+`artifacts/sensitivity`. Use `--collect-only` to repeat just the paired
+analysis after all six runs finish.

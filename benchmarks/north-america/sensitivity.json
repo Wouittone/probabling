@@ -1,0 +1,273 @@
+{
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "stations_sha256": "78b291da43197b7d853de54d0147414ed614f29b459dbc21f8567d6c21cb13d6",
+  "pairs": 35,
+  "curves": [
+    "ioniq5",
+    "model3",
+    "id4",
+    "leaf"
+  ],
+  "seed": 42,
+  "samples": 4096,
+  "landmark_nodes": [
+    35222959,
+    15875080,
+    42315077,
+    34030073,
+    46012560,
+    8640682,
+    47401643,
+    14293129,
+    45727066,
+    8792649,
+    48052283,
+    102266,
+    35043546,
+    30076884,
+    2016609,
+    43457253
+  ],
+  "defaults": {
+    "suite": "trips",
+    "departure_hour": 12,
+    "uses_terrain": true,
+    "power_factor": 1,
+    "consumption_factor": 1,
+    "energy_sigma": 0.08,
+    "risk": "neutral",
+    "vot": 0.8,
+    "stop_limit": null
+  },
+  "experiments": {
+    "default": {
+      "changes": {},
+      "statuses": {
+        "ok": 138,
+        "range_unreachable": 2
+      },
+      "with_charging": 39,
+      "lost": [],
+      "gained": [],
+      "paired": {
+        "count": 138,
+        "stop_count_changed": 0,
+        "median_kwh_change_pct": 0.0,
+        "median_change": {
+          "minutes": 0.0,
+          "p95": 0.0,
+          "pause": 0.0,
+          "euros": 0.0,
+          "generalized": 0.0
+        }
+      },
+      "paired_with_default_charging": {
+        "count": 39,
+        "stop_count_changed": 0,
+        "median_kwh_change_pct": 0.0,
+        "median_change": {
+          "minutes": 0.0,
+          "p95": 0.0,
+          "pause": 0.0,
+          "euros": 0.0,
+          "generalized": 0.0
+        }
+      }
+    },
+    "flat": {
+      "changes": {
+        "uses_terrain": false
+      },
+      "statuses": {
+        "ok": 138,
+        "range_unreachable": 2
+      },
+      "with_charging": 36,
+      "lost": [],
+      "gained": [],
+      "paired": {
+        "count": 138,
+        "stop_count_changed": 5,
+        "median_kwh_change_pct": -6.3535,
+        "median_change": {
+          "minutes": 0.0,
+          "p95": 0.0,
+          "pause": 0.0,
+          "euros": -0.5895,
+          "generalized": -0.8603
+        }
+      },
+      "paired_with_default_charging": {
+        "count": 39,
+        "stop_count_changed": 5,
+        "median_kwh_change_pct": -2.7172,
+        "median_change": {
+          "minutes": -2.4737,
+          "p95": -2.6514,
+          "pause": -1.6641,
+          "euros": -1.1055,
+          "generalized": -3.6051
+        }
+      }
+    },
+    "cold": {
+      "changes": {
+        "power_factor": 0.62
+      },
+      "statuses": {
+        "ok": 138,
+        "range_unreachable": 2
+      },
+      "with_charging": 39,
+      "lost": [],
+      "gained": [],
+      "paired": {
+        "count": 138,
+        "stop_count_changed": 7,
+        "median_kwh_change_pct": 0.0,
+        "median_change": {
+          "minutes": 0.0,
+          "p95": 0.0,
+          "pause": 0.0,
+          "euros": 0.0,
+          "generalized": 0.0
+        }
+      },
+      "paired_with_default_charging": {
+        "count": 39,
+        "stop_count_changed": 7,
+        "median_kwh_change_pct": 0.0,
+        "median_change": {
+          "minutes": 7.7798,
+          "p95": 9.2492,
+          "pause": 4.925,
+          "euros": 0.0,
+          "generalized": 3.5447
+        }
+      }
+    },
+    "peak": {
+      "changes": {
+        "departure_hour": 17
+      },
+      "statuses": {
+        "ok": 138,
+        "range_unreachable": 2
+      },
+      "with_charging": 39,
+      "lost": [],
+      "gained": [],
+      "paired": {
+        "count": 138,
+        "stop_count_changed": 4,
+        "median_kwh_change_pct": 0.0,
+        "median_change": {
+          "minutes": 7.1136,
+          "p95": 19.6526,
+          "pause": 0.0,
+          "euros": 0.0,
+          "generalized": 5.6909
+        }
+      },
+      "paired_with_default_charging": {
+        "count": 39,
+        "stop_count_changed": 4,
+        "median_kwh_change_pct": 0.0,
+        "median_change": {
+          "minutes": 3.0314,
+          "p95": 6.1103,
+          "pause": 0.0,
+          "euros": 0.0,
+          "generalized": 2.0608
+        }
+      }
+    },
+    "averse": {
+      "changes": {
+        "risk": "averse"
+      },
+      "statuses": {
+        "ok": 138,
+        "range_unreachable": 2
+      },
+      "with_charging": 39,
+      "lost": [],
+      "gained": [],
+      "paired": {
+        "count": 138,
+        "stop_count_changed": 1,
+        "median_kwh_change_pct": 0.0,
+        "median_change": {
+          "minutes": 0.0,
+          "p95": 0.0,
+          "pause": 0.0,
+          "euros": 0.0,
+          "generalized": 0.0
+        }
+      },
+      "paired_with_default_charging": {
+        "count": 39,
+        "stop_count_changed": 1,
+        "median_kwh_change_pct": 0.0,
+        "median_change": {
+          "minutes": 0.0,
+          "p95": 0.0,
+          "pause": 0.0,
+          "euros": 0.0,
+          "generalized": 0.0
+        }
+      }
+    },
+    "higher-demand": {
+      "changes": {
+        "consumption_factor": 1.2,
+        "energy_sigma": 0.12
+      },
+      "statuses": {
+        "ok": 134,
+        "range_unreachable": 6
+      },
+      "with_charging": 53,
+      "lost": [
+        "mexico-puebla/leaf",
+        "monterrey-saltillo/leaf",
+        "san-juan-ponce/leaf",
+        "havana-varadero/leaf"
+      ],
+      "gained": [],
+      "paired": {
+        "count": 134,
+        "stop_count_changed": 40,
+        "median_kwh_change_pct": 20.0,
+        "median_change": {
+          "minutes": 0.0,
+          "p95": 0.0,
+          "pause": 0.0,
+          "euros": 1.7117,
+          "generalized": 1.8351
+        }
+      },
+      "paired_with_default_charging": {
+        "count": 39,
+        "stop_count_changed": 26,
+        "median_kwh_change_pct": 19.9217,
+        "median_change": {
+          "minutes": 20.0677,
+          "p95": 22.7599,
+          "pause": 12.1578,
+          "euros": 7.2864,
+          "generalized": 23.3674
+        }
+      }
+    }
+  }
+}
