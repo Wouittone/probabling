@@ -96,6 +96,10 @@ def test_battery_dijkstra_matches_explicit_every_target_graph(reference):
 class RoadLine:
     coords = np.array([[0, 0], [0, 1000000], [0, 2000000], [0, 3000000]])
     arcs = np.array([(i, 100000, i, 0, 90, 0, 0) for i in range(1, 4)], dtype=ARC)
+    offsets = np.array([0, 1, 2, 3, 3])
+
+    def snap(self, position):
+        return position, 0
 
     def vertices(self, origin, ids):
         return np.r_[origin, self.arcs["head"][ids]]
@@ -145,3 +149,47 @@ def test_battery_search_replays_partial_targets(reference):
     assert ev["status"] == "ok"
     assert ev["stops"] == 1 and ev["reach"] >= req.reach
     assert 0 < ev.legs[1].target < req.capacity
+
+
+@pytest.mark.parametrize("method", ["urban", "trips"])
+def test_weather_references_adjust_charges_and_reject_infeasible_first_legs(
+    reference, method
+):
+    from dataclasses import replace
+
+    from probabling.continent.weather import Conditions
+
+    req = Trip(battery=2.8, capacity=10, samples=128)
+    network = RoadLine()
+    sites = {1: site(1)}
+    plan = reference[method]
+    legacy, _ = plan(network, 0, 3, Driving(replace(req, conditions=None)), sites)
+    current, _ = plan(network, 0, 3, Driving(req), sites)
+    assert current.legs[1].target > legacy.legs[1].target
+    assert current["reach"] == pytest.approx(req.reach)
+    windy = replace(req, conditions=Conditions(wind_east_mps=-15))
+    rejected, info = plan(network, 0, 3, Driving(windy), sites)
+    assert rejected is None
+    assert info["weather_rejected"] if method == "trips" else info["evaluations"] > 0
+
+
+def test_weather_reference_replays_frozen_route_on_new_scenarios(reference):
+    pytest.importorskip("tzfpy")
+    from dataclasses import replace
+
+    from probabling.continent.clock import localize
+    from probabling.continent.simulate import Simulation
+
+    req = Trip(battery=2.8, capacity=10, samples=128)
+    network = RoadLine()
+    sites = {1: site(1)}
+    row = reference["evaluate"](reference["trips"], network, (0, 3), req, sites)
+    req = localize(req, network.coords[0])
+    selected, _ = reference["trips"](network, 0, 3, Driving(req), sites)
+    replay = Simulation(network, Driving(replace(req, seed=req.seed + 17777)))
+    frozen = replay.run(selected.legs)
+    assert row["reference_minutes_sd"] == selected["minutes_sd"] > 0
+    assert row["reference_reach_mc_se"] == selected["reach_mc_se"] > 0
+    assert row["replay_score"] == frozen["score"]
+    assert row["replay_reach"] == frozen["reach"] != selected["reach"]
+    assert row["replay_passed"] == (frozen["status"] == "ok")

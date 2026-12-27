@@ -12,7 +12,7 @@ import json
 import math
 import sqlite3
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
 from time import perf_counter
@@ -36,6 +36,7 @@ from probabling.continent.graph import Network
 from probabling.continent.search import Leg
 from probabling.continent.simulate import Simulation
 from probabling.continent.stations import compatible, load
+from probabling.continent.weather import Conditions
 
 ROOT = Path("benchmarks/north-america")
 
@@ -77,8 +78,10 @@ def urban(network, origin, destination, driving, sites):
 
     def consider(*legs):
         nonlocal best, tested
-        ev = sim.run(legs)
+        ev = sim.run(sim.adjust_targets(legs))
         tested += 1
+        if req.conditions and ev["status"] == "range":
+            return
         if ev["status"] != "ok":
             raise ValueError("Reference violated an energy constraint")
         if best is None or ev["score"] < best["score"]:
@@ -252,7 +255,14 @@ def trips(network, origin, destination, driving, sites):
                     yield v, road
 
     legs, optimum, settled = battery_dijkstra(req, stations, outgoing)
-    best = Simulation(network, driving).run(legs) if legs else None
+    sim = Simulation(network, driving)
+    best = sim.run(sim.adjust_targets(legs)) if legs else None
+    # Dijkstra's static graph uses nominal risk-adjusted energy and a
+    # temperature-specific acceptance curve. As for the main planner, test
+    # the proposed stops and speeds with the full stochastic evaluator.
+    missed = bool(best and req.conditions and best["status"] == "range")
+    if missed:
+        best = None
     if best and best["status"] != "ok":
         raise ValueError("Infeasible battery-state path")
     return best, {
@@ -260,6 +270,7 @@ def trips(network, origin, destination, driving, sites):
         "settled": settled,
         "road_queries": fastest.cache_info().misses,
         "static_cost": optimum,
+        **({"weather_rejected": missed} if req.conditions else {}),
     }
 
 
@@ -313,13 +324,24 @@ def evaluate(method, network, positions, request, sites):
                 leg.destination.node if leg.destination else v,
                 leg.arcs,
             )
+    elapsed = 1000 * (perf_counter() - start)
+    if result and request.conditions:
+        check = replace(driving.req, seed=request.seed + 17777)
+        replay = Simulation(network, Driving(check)).run(result.legs)
+        info.update(
+            reference_minutes_sd=result["minutes_sd"],
+            reference_reach_mc_se=result["reach_mc_se"],
+            replay_reach=replay["reach"],
+            replay_score=replay["score"],
+            replay_passed=replay["status"] == "ok",
+        )
     return {
         "reference_score": round(result["score"], 6) if result else None,
         "reference_minutes": round(result["minutes"], 6) if result else None,
         "reference_cash": round(result["euros"], 6) if result else None,
         "reference_stops": result["stops"] if result else None,
         "reference_reach": round(result["reach"], 8) if result else None,
-        "reference_ms": round(1000 * (perf_counter() - start), 3),
+        "reference_ms": round(elapsed, 3),
         "stations": " ".join(leg.station.name for leg in result.legs[1:])
         if result
         else "",
@@ -363,8 +385,7 @@ def run(args):
     if metadata["suite"] != args.suite:
         raise ValueError("Reference and planner workloads differ")
     if (
-        metadata.get("conditions") is not None
-        or metadata.get("hvac_kw", 0)
+        metadata.get("hvac_kw", 0)
         or any(metadata.get(k) is not None for k in ("ac_kw", "ac_plug", "eco_kmh"))
         or any(metadata[k] != v for k, v in expected.items())
     ):
@@ -375,7 +396,11 @@ def run(args):
         raise ValueError("Missing or unexpected planner results")
     args.skip_road_check = True
     args.curves = list(CURVES)
-    cfg = identity(args, network, cases, Trip(conditions=None), sha)
+    conditions = None
+    if metadata.get("conditions") is not None:
+        expected["conditions"] = metadata["conditions"]
+        conditions = Conditions(**metadata["conditions"])
+    cfg = identity(args, network, cases, Trip(conditions=conditions), sha)
     cfg.update(soc=soc, script=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
     directory = args.output or Path("artifacts/ev-reference") / (
         "holdout" if args.holdout else ""
@@ -387,7 +412,7 @@ def run(args):
         for name, _, src, dst in cases:
             for profile, curve in CURVES.items():
                 req = Trip(
-                    conditions=None, curve=profile, battery=curve.usable_kwh * soc
+                    conditions=conditions, curve=profile, battery=curve.usable_kwh * soc
                 )
                 result = checkpoint.run(
                     f"{name}/{profile}",
@@ -440,6 +465,11 @@ def run(args):
         .round(3)
         .tolist(),
     }
+    if conditions:
+        report["weather_rejected"] = sum(bool(r.get("weather_rejected")) for r in rows)
+        report["replay_below_reach"] = sum(
+            r.get("replay_passed") is False for r in rows
+        )
     if network.shortcuts:
         report["shortcuts"] = {
             k: network.shortcuts.info[k]
