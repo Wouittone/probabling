@@ -25,6 +25,7 @@ class Trip(Request):
     eco_kmh: float | None = None
     adaptive_speed: bool = False
     station_links: bool = False
+    charge_step: int | None = None
     charger_kw: float = 350
     ac_kw: float | None = None
     ac_plug: str | None = None
@@ -57,6 +58,12 @@ class Trip(Request):
         if self.battery is None:
             object.__setattr__(self, "battery", self.capacity * 0.8)
         super().__post_init__()
+        if self.charge_step is not None and (
+            type(self.charge_step) is not int or not 1 <= self.charge_step <= 100
+        ):
+            raise ValueError(
+                "Charge step must be an integer from 1 to 100 percentage points"
+            )
         if self.deadline_validation is not None and (
             self.mode != "deadline" or not 0 < self.deadline_validation < 1
         ):

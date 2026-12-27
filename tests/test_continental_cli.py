@@ -36,6 +36,8 @@ def test_defaults_and_overrides():
     assert not first.adaptive_speed
     assert request(p.parse_args(["--adaptive-speed"])).adaptive_speed
     assert not first.station_links
+    assert first.charge_step is None
+    assert request(p.parse_args(["--charge-step", "1"])).charge_step == 1
     assert request(p.parse_args(["--station-links"])).station_links
     assert request(p.parse_args(["--shortcuts", "precomputed"])) == first
     changed = request(

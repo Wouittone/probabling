@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
+from .charge_grid import joint_targets
 from .clock import localize
 from .connections import one_stop, reconnect
 from .driving import MODES, Driving, Trip
@@ -495,6 +496,21 @@ class Planner:
                 "sites": len(links.branches) - 2 if links else 0,
                 "road_searches": links.searches if links else 0,
                 "direct_legs": len(links.paths) if links else 0,
+                "extra_evaluations": len(cache) - previous,
+            }
+        if req.charge_step is not None:
+            previous = len(cache)
+            best_before = min(
+                (ev["score"] for ev in cache.values() if admissible(ev)), default=None
+            )
+            visits, _ = _refinement_candidates(
+                [ev for ev in cache.values() if ev["stops"]], req
+            )
+            for ev in visits:
+                evaluate(joint_targets(n, driving, ev.legs))
+            outcome.diagnostics["charge_grid"] = {
+                "original_score": best_before,
+                "seeds": len(visits),
                 "extra_evaluations": len(cache) - previous,
             }
         if req.deadline_validation is not None and any(map(admissible, cache.values())):

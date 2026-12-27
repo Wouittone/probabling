@@ -80,6 +80,12 @@ def parser():
         help="also compare direct road connections between alternative chargers",
     )
     p.add_argument(
+        "--charge-step",
+        type=int,
+        metavar="PERCENT",
+        help="optimize charge targets jointly at this SOC spacing in percentage points (1 to 100)",
+    )
+    p.add_argument(
         "--power-factor",
         type=float,
         default=1.0,
@@ -276,6 +282,10 @@ def show(result, seconds):
         inputs += f" · eco target capped at {req.eco_kmh:g} km/h"
     if req.adaptive_speed:
         inputs += " · per-link speed optimization"
+    if req.station_links:
+        inputs += " · direct charger connections"
+    if req.charge_step is not None:
+        inputs += f" · joint charging on a {req.charge_step}% grid"
     print(
         f"{CURVES[req.curve].name} · {inputs} · {req.battery:.1f}/{req.capacity:g} kWh · {req.mode} · €{req.vot:.2f}/min"
     )
