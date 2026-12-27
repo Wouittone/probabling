@@ -116,108 +116,19 @@ def _branches(network, vertices, sites, driving, budget):
     return selected
 
 
-class Corridor:
-    def __init__(
-        self, network, origin, path, driving, sites, budget=12.0, approaches=None
-    ):
-        self.network = network
-        self.driving = driving
-        self.req = driving.req
-        self.origin = origin
-        self.path = path
-        self.vertices = network.vertices(origin, path)
-        self.prefix = {}
-        for mode in MODES:
-            summaries = driving.summarize(network.arcs[path], mode)
-            self.prefix[mode] = np.vstack([np.zeros(6), summaries.cumsum(axis=0)])
-        distance = self.prefix["normal"][:, KM]
-        options = (
-            _branches(network, self.vertices, sites, driving, budget)
-            if sites and len(path)
-            else []
-        )
-        # Retain short access and high power options every few km. Short packs
-        # get a finer grid. This bounds labels on long, dense corridors.
-        # A site eliminated by the power/access ranking can still be a
-        # good low-detour visit if plugging in is rarely necessary.
-        self.nearby = tuple(b.station.node for _, b in options)
-        self.available = len(options)
-        self.branches = [Branch(None, 0, 0)]
-        spacing = min(12, max(0.5, self.req.capacity / 5))
-        buckets = {}
-        for _, branch in sorted(options, key=lambda x: x[0]):
-            cell = int(distance[branch.enter] / spacing)
-            # A replacement may be much nearer by a side street than by
-            # following this corridor and doubling back. Keep the directed
-            # return onto the corridor, even for a multi-stop continuation.
-            if approaches and branch.station.node in approaches:
-                for ids in approaches[branch.station.node]:
-                    self.branches.append(
-                        Branch(
-                            branch.station, 0, branch.leave, ids, branch.outbound, True
-                        )
-                    )
-            if buckets.get(cell, 0) >= 2:
-                continue
-            buckets[cell] = buckets.get(cell, 0) + 1
-            self.branches.append(branch)
-        self.branches.sort(key=lambda b: (b.leave, b.enter))
-        self.branches.append(Branch(None, len(path), len(path)))
-        self.predecessors = self._windows()
-        self.inbound = {}
-        self.outbound = {}
-        roads = [
-            np.asarray(ids, dtype=np.uint32)
-            for b in self.branches
-            for ids in (b.inbound, b.outbound)
-        ]
-        summaries = driving.path_totals(network, roads, MODES)
-        for index, b in enumerate(self.branches):
-            approach = driving.approach(b.station.meters) if b.station else np.zeros(6)
-            for col, mode in enumerate(MODES):
-                self.inbound[mode, index] = summaries[2 * index, col] + approach
-                self.outbound[mode, index] = summaries[2 * index + 1, col] + approach
-        self.potential = [None] + [
-            _minutes(self.req.charging(b.station)) for b in self.branches[1:-1]
-        ]
+class OrderedStops:
+    """Search charging labels on a directed acyclic graph of candidate visits.
 
-    def _windows(self):
-        """Bound each incoming leg by its unavoidable corridor energy.
-
-        Branches are sorted by re-entry position. For a fixed next exit,
-        moving the re-entry forward can only decrease the corridor energy.
-        Discard a predecessor only if even a full pack fails at every speed,
-        ignoring both access paths and any deviation reserve.
-        """
-        leaves = [b.leave for b in self.branches]
-        factor = self.driving.factor
-        threshold = -(self.req.capacity + 1e-10)
-        costs = [self.prefix[mode][:, ENERGY] for mode in MODES]
-        starts = [c[leaves].tolist() for c in costs]
-        windows = []
-        for j, b in enumerate(self.branches):
-            stop = bisect_right(leaves, b.enter, hi=1 if b.first_only else j)
-            first = stop
-            for cost, start in zip(costs, starts, strict=True):
-                end = float(cost[b.enter])
-                # Match the order of subtraction and scaling in leg_cost
-                # and required, including the tolerance for an exact fit.
-                first = bisect_left(
-                    start, threshold, hi=first, key=lambda x, e=end: (x - e) * factor
-                )
-                if first == 0:
-                    break
-            windows.append(range(first, stop))
-        return windows
+    Each subclass prepares an ordered list of branches, their possible
+    predecessors and the charging-time tables. Only the road geometry and
+    its additive summary depend on how the sites are connected.
+    """
 
     def leg_cost(self, i, j, mode):
-        a, b = self.branches[i], self.branches[j]
-        return (
-            self.outbound[mode, i]
-            + self.prefix[mode][b.enter]
-            - self.prefix[mode][a.leave]
-            + self.inbound[mode, j]
-        )
+        raise NotImplementedError
+
+    def leg_path(self, i, j):
+        raise NotImplementedError
 
     def _plan(self, last):
         j = len(self.branches) - 1
@@ -225,19 +136,10 @@ class Corridor:
         while last.previous is not None:
             i = last.source
             a, b = self.branches[i], self.branches[j]
-            ids = np.concatenate(
-                [
-                    np.asarray(a.outbound, dtype=np.uint32),
-                    self.path[a.leave : b.enter],
-                    np.asarray(b.inbound, dtype=np.uint32),
-                ]
-            )
+            ids = self.leg_path(i, j)
             legs.append(Leg(a.station, last.target, last.mode, ids, b.station))
             last, j = last.previous, i
         return tuple(reversed(legs))
-
-    def direct(self, mode):
-        return (Leg(None, self.req.battery, mode, self.path, None),)
 
     def solve(self, policy="mixed"):
         """Return candidate legs, or an empty list when no label can finish."""
@@ -407,3 +309,120 @@ class Corridor:
                 ]
             states.append(keep)
         return [self._plan(label) for label in states[-1][:3]]
+
+
+class Corridor(OrderedStops):
+    def __init__(
+        self, network, origin, path, driving, sites, budget=12.0, approaches=None
+    ):
+        self.network = network
+        self.driving = driving
+        self.req = driving.req
+        self.origin = origin
+        self.path = path
+        self.vertices = network.vertices(origin, path)
+        self.prefix = {}
+        for mode in MODES:
+            summaries = driving.summarize(network.arcs[path], mode)
+            self.prefix[mode] = np.vstack([np.zeros(6), summaries.cumsum(axis=0)])
+        distance = self.prefix["normal"][:, KM]
+        options = (
+            _branches(network, self.vertices, sites, driving, budget)
+            if sites and len(path)
+            else []
+        )
+        # Retain short access and high power options every few km. Short packs
+        # get a finer grid. This bounds labels on long, dense corridors.
+        # A site eliminated by the power/access ranking can still be a
+        # good low-detour visit if plugging in is rarely necessary.
+        self.nearby = tuple(b.station.node for _, b in options)
+        self.available = len(options)
+        self.branches = [Branch(None, 0, 0)]
+        spacing = min(12, max(0.5, self.req.capacity / 5))
+        buckets = {}
+        for _, branch in sorted(options, key=lambda x: x[0]):
+            cell = int(distance[branch.enter] / spacing)
+            # A replacement may be much nearer by a side street than by
+            # following this corridor and doubling back. Keep the directed
+            # return onto the corridor, even for a multi-stop continuation.
+            if approaches and branch.station.node in approaches:
+                for ids in approaches[branch.station.node]:
+                    self.branches.append(
+                        Branch(
+                            branch.station, 0, branch.leave, ids, branch.outbound, True
+                        )
+                    )
+            if buckets.get(cell, 0) >= 2:
+                continue
+            buckets[cell] = buckets.get(cell, 0) + 1
+            self.branches.append(branch)
+        self.branches.sort(key=lambda b: (b.leave, b.enter))
+        self.branches.append(Branch(None, len(path), len(path)))
+        self.predecessors = self._windows()
+        self.inbound = {}
+        self.outbound = {}
+        roads = [
+            np.asarray(ids, dtype=np.uint32)
+            for b in self.branches
+            for ids in (b.inbound, b.outbound)
+        ]
+        summaries = driving.path_totals(network, roads, MODES)
+        for index, b in enumerate(self.branches):
+            approach = driving.approach(b.station.meters) if b.station else np.zeros(6)
+            for col, mode in enumerate(MODES):
+                self.inbound[mode, index] = summaries[2 * index, col] + approach
+                self.outbound[mode, index] = summaries[2 * index + 1, col] + approach
+        self.potential = [None] + [
+            _minutes(self.req.charging(b.station)) for b in self.branches[1:-1]
+        ]
+
+    def _windows(self):
+        """Bound each incoming leg by its unavoidable corridor energy.
+
+        Branches are sorted by re-entry position. For a fixed next exit,
+        moving the re-entry forward can only decrease the corridor energy.
+        Discard a predecessor only if even a full pack fails at every speed,
+        ignoring both access paths and any deviation reserve.
+        """
+        leaves = [b.leave for b in self.branches]
+        factor = self.driving.factor
+        threshold = -(self.req.capacity + 1e-10)
+        costs = [self.prefix[mode][:, ENERGY] for mode in MODES]
+        starts = [c[leaves].tolist() for c in costs]
+        windows = []
+        for j, b in enumerate(self.branches):
+            stop = bisect_right(leaves, b.enter, hi=1 if b.first_only else j)
+            first = stop
+            for cost, start in zip(costs, starts, strict=True):
+                end = float(cost[b.enter])
+                # Match the order of subtraction and scaling in leg_cost
+                # and required, including the tolerance for an exact fit.
+                first = bisect_left(
+                    start, threshold, hi=first, key=lambda x, e=end: (x - e) * factor
+                )
+                if first == 0:
+                    break
+            windows.append(range(first, stop))
+        return windows
+
+    def leg_cost(self, i, j, mode):
+        a, b = self.branches[i], self.branches[j]
+        return (
+            self.outbound[mode, i]
+            + self.prefix[mode][b.enter]
+            - self.prefix[mode][a.leave]
+            + self.inbound[mode, j]
+        )
+
+    def leg_path(self, i, j):
+        a, b = self.branches[i], self.branches[j]
+        return np.concatenate(
+            [
+                np.asarray(a.outbound, dtype=np.uint32),
+                self.path[a.leave : b.enter],
+                np.asarray(b.inbound, dtype=np.uint32),
+            ]
+        )
+
+    def direct(self, mode):
+        return (Leg(None, self.req.battery, mode, self.path, None),)
