@@ -142,6 +142,9 @@ def check_summary(summary, rows):
         "weather/trips",
         "weather/holdout/trips",
         "weather/long",
+        "weather/guard/urban",
+        "weather/guard/holdout/urban",
+        "weather/guard/low-soc/urban",
     ],
 )
 def test_results_match_each_measurement_and_endpoint(suite):
@@ -161,6 +164,9 @@ def test_results_match_each_measurement_and_endpoint(suite):
         assert meta["conditions"] == asdict(Conditions())
         assert "weather" in meta
         suite = suite.removeprefix("weather/")
+        if suite.startswith("guard/"):
+            assert meta["reach_margin_se"] == 3
+            suite = suite.removeprefix("guard/")
     held_out = suite.startswith("holdout/")
     assert meta.get("holdout", False) == held_out
     assert meta.get("initial_soc", 0.8) == (0.03 if "low-soc" in suite else 0.8)
@@ -191,6 +197,8 @@ def test_results_match_each_measurement_and_endpoint(suite):
         assert 1 <= int(r["frontier"]) <= 3
         assert 0.999 <= float(r["reach"]) <= 1
         if weather:
+            if meta.get("reach_margin_se"):
+                assert 0.999 <= float(r["reach_after_margin"]) <= float(r["reach"])
             assert r["replay_passed"] in ("True", "False")
             if float(r["replay_reach"]) != 0.999:  # CSV rounds to six decimals.
                 assert (float(r["replay_reach"]) > 0.999) == (
@@ -275,6 +283,7 @@ def verify_reference_scores(rows, report):
         ("", "battery-dijkstra"),
         ("holdout", "battery-dijkstra"),
         ("weather", "battery-dijkstra"),
+        ("weather", "one-stop"),
         ("weather/holdout", "battery-dijkstra"),
     ],
 )

@@ -72,6 +72,11 @@ in expected generalized cost, including time.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Named trips](battery-dijkstra.json) | 43 | 83 | 3 | 9 | 0 | 2 |
 | [Other named trips](holdout/battery-dijkstra.json) | 39 | 18 | 6 | 13 | 0 | 4 |
+| [Urban at 3%, one-stop enumeration](one-stop.json) | 1 | 66 | 0 | 0 | 0 | 13 |
+
+The urban reference enumerates at most one stop at reachable charging
+junctions, comparing nominal fast and low-energy roads. The separate
+urban reference run was interrupted before completion.
 
 ## Numerical margin experiment
 
@@ -89,3 +94,14 @@ Three SE is a sensitivity setting. This experiment makes no Gaussian
 assumption about battery demand and gives no formal confidence guarantee
 after searching over many plans. A numerical margin cannot fix biased
 energy forecasts or missing observations.
+
+### Completed comparisons
+
+The [urban](guard/urban.json) and [other urban](guard/holdout/urban.json)
+panels kept all 160 routes, with no replay misses in either treatment.
+The [3% urban panel](guard/low-soc/urban.json) kept the same 67 feasible
+requests and stop counts. Replay misses dropped from five to zero.
+The median increase in generalized cost was €0.0054. All three used
+`--weather --reach-margin-se 3` at commit `af22f45`. These results
+predate the weather-adjusted retry in `996e00b`. The remaining margin
+panels, third stream and full coast-to-coast retry are unfinished.
