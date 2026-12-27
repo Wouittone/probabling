@@ -1,0 +1,410 @@
+{
+  "suite": "trips",
+  "holdout": false,
+  "pairs": 35,
+  "curves": [
+    "ioniq5",
+    "model3",
+    "id4",
+    "leaf"
+  ],
+  "samples": 4096,
+  "seed": 42,
+  "departure_hour": 12,
+  "initial_soc": 0.8,
+  "ac_kw": null,
+  "ac_plug": null,
+  "eco_kmh": null,
+  "adaptive_speed": false,
+  "station_links": false,
+  "charge_step": null,
+  "via_minutes": null,
+  "stations_ac_sha256": null,
+  "power_factor": 1.0,
+  "consumption_factor": 1.0,
+  "hvac_kw": 0.0,
+  "energy_sigma": 0.08,
+  "stop_limit": null,
+  "risk": "neutral",
+  "vot": 0.8,
+  "uses_terrain": true,
+  "landmark_nodes": [
+    35222959,
+    15875080,
+    42315077,
+    34030073,
+    46012560,
+    8640682,
+    47401643,
+    14293129,
+    45727066,
+    8792649,
+    48052283,
+    102266,
+    35043546,
+    30076884,
+    2016609,
+    43457253
+  ],
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "stations_sha256": "78b291da43197b7d853de54d0147414ed614f29b459dbc21f8567d6c21cb13d6",
+  "python": "3.14.11",
+  "numpy": "2.5.5",
+  "machine": "x86_64",
+  "latency_scope": "loaded graph to ranked alternatives and explanations, excluding geometry and file exports",
+  "load_seconds": 1.705,
+  "wall_seconds": 118.219,
+  "reused_measurements": 0,
+  "first_request_ms": 1106.119,
+  "requests": 140,
+  "statuses": {
+    "ok": 138,
+    "search_exhausted": 2
+  },
+  "range_search": {
+    "exhausted": 2
+  },
+  "ms_p50_p95_max_including_failures": [
+    382.27,
+    2403.46,
+    3569.462
+  ],
+  "with_charging": 40,
+  "max_stops": 7,
+  "recovered_beyond_direct_range": 47,
+  "stopped_for_range": 40,
+  "comparisons": {
+    "full": {
+      "jointly_feasible_beyond_direct_range": 36,
+      "lower_by_over_one_cent": 36,
+      "median_eur_saved": 44.679
+    },
+    "fixed80": {
+      "jointly_feasible_beyond_direct_range": 37,
+      "lower_by_over_one_cent": 37,
+      "median_eur_saved": 19.394
+    },
+    "normal": {
+      "jointly_feasible_beyond_direct_range": 40,
+      "lower_by_over_one_cent": 27,
+      "median_eur_saved": 0.761
+    }
+  },
+  "road_checks": {
+    "equal": 35
+  },
+  "indexed_ms_p50_p95_max": [
+    4.796,
+    24.902,
+    37.774
+  ],
+  "dijkstra_ms_p50_p95_max": [
+    34.569,
+    1092.125,
+    1480.99
+  ],
+  "mean_replay_on_time_at_p95": 0.949463,
+  "replay_score_abs_delta_p50_p95_max": [
+    0.041,
+    0.378,
+    0.832
+  ],
+  "weather": {
+    "independent_replays": 138,
+    "below_requested_reach_on_replay": 8,
+    "lowest_replay_reach": 0.9989675286424661,
+    "mean_replay_reach": 0.9997152196061639,
+    "kwh_sd_p50_p95_max": [
+      2.157,
+      7.977,
+      13.204
+    ],
+    "minutes_sd_p50_p95_max": [
+      4.811,
+      19.115,
+      36.711
+    ]
+  },
+  "profiles": {
+    "ioniq5": {
+      "requests": 35,
+      "statuses": {
+        "ok": 35
+      },
+      "range_search": {},
+      "ms_p50_p95_max_including_failures": [
+        473.765,
+        2991.383,
+        3569.462
+      ],
+      "with_charging": 11,
+      "max_stops": 3,
+      "recovered_beyond_direct_range": 12,
+      "stopped_for_range": 11,
+      "comparisons": {
+        "full": {
+          "jointly_feasible_beyond_direct_range": 11,
+          "lower_by_over_one_cent": 11,
+          "median_eur_saved": 30.523
+        },
+        "fixed80": {
+          "jointly_feasible_beyond_direct_range": 11,
+          "lower_by_over_one_cent": 11,
+          "median_eur_saved": 9.085
+        },
+        "normal": {
+          "jointly_feasible_beyond_direct_range": 11,
+          "lower_by_over_one_cent": 6,
+          "median_eur_saved": 0.427
+        }
+      },
+      "mean_replay_on_time_at_p95": 0.949515,
+      "replay_score_abs_delta_p50_p95_max": [
+        0.039,
+        0.318,
+        0.381
+      ],
+      "weather": {
+        "independent_replays": 35,
+        "below_requested_reach_on_replay": 0,
+        "lowest_replay_reach": 0.999015082907446,
+        "mean_replay_reach": 0.9997216632076829,
+        "kwh_sd_p50_p95_max": [
+          2.394,
+          8.818,
+          13.204
+        ],
+        "minutes_sd_p50_p95_max": [
+          4.796,
+          17.22,
+          21.563
+        ]
+      }
+    },
+    "model3": {
+      "requests": 35,
+      "statuses": {
+        "ok": 35
+      },
+      "range_search": {},
+      "ms_p50_p95_max_including_failures": [
+        300.456,
+        2017.936,
+        3064.818
+      ],
+      "with_charging": 7,
+      "max_stops": 3,
+      "recovered_beyond_direct_range": 7,
+      "stopped_for_range": 7,
+      "comparisons": {
+        "full": {
+          "jointly_feasible_beyond_direct_range": 7,
+          "lower_by_over_one_cent": 7,
+          "median_eur_saved": 48.471
+        },
+        "fixed80": {
+          "jointly_feasible_beyond_direct_range": 7,
+          "lower_by_over_one_cent": 7,
+          "median_eur_saved": 22.665
+        },
+        "normal": {
+          "jointly_feasible_beyond_direct_range": 7,
+          "lower_by_over_one_cent": 3,
+          "median_eur_saved": 0.0
+        }
+      },
+      "mean_replay_on_time_at_p95": 0.949611,
+      "replay_score_abs_delta_p50_p95_max": [
+        0.04,
+        0.331,
+        0.411
+      ],
+      "weather": {
+        "independent_replays": 35,
+        "below_requested_reach_on_replay": 3,
+        "lowest_replay_reach": 0.9989737420672589,
+        "mean_replay_reach": 0.999808633781693,
+        "kwh_sd_p50_p95_max": [
+          1.95,
+          6.629,
+          10.096
+        ],
+        "minutes_sd_p50_p95_max": [
+          4.796,
+          17.213,
+          20.955
+        ]
+      }
+    },
+    "id4": {
+      "requests": 35,
+      "statuses": {
+        "ok": 35
+      },
+      "range_search": {},
+      "ms_p50_p95_max_including_failures": [
+        312.523,
+        2325.451,
+        2891.102
+      ],
+      "with_charging": 7,
+      "max_stops": 4,
+      "recovered_beyond_direct_range": 9,
+      "stopped_for_range": 7,
+      "comparisons": {
+        "full": {
+          "jointly_feasible_beyond_direct_range": 8,
+          "lower_by_over_one_cent": 8,
+          "median_eur_saved": 41.734
+        },
+        "fixed80": {
+          "jointly_feasible_beyond_direct_range": 8,
+          "lower_by_over_one_cent": 8,
+          "median_eur_saved": 13.791
+        },
+        "normal": {
+          "jointly_feasible_beyond_direct_range": 8,
+          "lower_by_over_one_cent": 5,
+          "median_eur_saved": 0.67
+        }
+      },
+      "mean_replay_on_time_at_p95": 0.949534,
+      "replay_score_abs_delta_p50_p95_max": [
+        0.041,
+        0.31,
+        0.377
+      ],
+      "weather": {
+        "independent_replays": 35,
+        "below_requested_reach_on_replay": 2,
+        "lowest_replay_reach": 0.9989732276339217,
+        "mean_replay_reach": 0.9997857583550248,
+        "kwh_sd_p50_p95_max": [
+          2.209,
+          7.466,
+          11.855
+        ],
+        "minutes_sd_p50_p95_max": [
+          4.796,
+          17.268,
+          21.735
+        ]
+      }
+    },
+    "leaf": {
+      "requests": 35,
+      "statuses": {
+        "ok": 33,
+        "search_exhausted": 2
+      },
+      "range_search": {
+        "exhausted": 2
+      },
+      "ms_p50_p95_max_including_failures": [
+        582.741,
+        2248.371,
+        2493.731
+      ],
+      "with_charging": 15,
+      "max_stops": 7,
+      "recovered_beyond_direct_range": 19,
+      "stopped_for_range": 15,
+      "comparisons": {
+        "full": {
+          "jointly_feasible_beyond_direct_range": 10,
+          "lower_by_over_one_cent": 10,
+          "median_eur_saved": 213.622
+        },
+        "fixed80": {
+          "jointly_feasible_beyond_direct_range": 11,
+          "lower_by_over_one_cent": 11,
+          "median_eur_saved": 43.994
+        },
+        "normal": {
+          "jointly_feasible_beyond_direct_range": 14,
+          "lower_by_over_one_cent": 13,
+          "median_eur_saved": 3.162
+        }
+      },
+      "mean_replay_on_time_at_p95": 0.949174,
+      "replay_score_abs_delta_p50_p95_max": [
+        0.046,
+        0.529,
+        0.832
+      ],
+      "weather": {
+        "independent_replays": 33,
+        "below_requested_reach_on_replay": 3,
+        "lowest_replay_reach": 0.9989675286424661,
+        "mean_replay_reach": 0.9995344960180783,
+        "kwh_sd_p50_p95_max": [
+          1.867,
+          6.931,
+          10.925
+        ],
+        "minutes_sd_p50_p95_max": [
+          5.08,
+          22.067,
+          36.711
+        ]
+      }
+    }
+  },
+  "conditions": {
+    "temperature_c": 15.0,
+    "temperature_sd_c": 1.0,
+    "pack_warming_c": 0.0,
+    "pressure_kpa": 101.325,
+    "pressure_sd_kpa": 0.6,
+    "wind_east_mps": 0.0,
+    "wind_north_mps": 0.0,
+    "wind_sd_mps": 1.5,
+    "rolling_relative_sd": 0.07,
+    "power_relative_sd": 0.03
+  },
+  "shortcuts": {
+    "degree": 24,
+    "vertices": 715152,
+    "heads": 21832932,
+    "tables": {
+      "ef7029197dd9b7716ed6ed511b7ec6362aabd6997abbe2051dfc30077961dca5": "time",
+      "61595c49206cbb60aaad465420e169514133396acf93c8b3a7b52cc295f5b55c": "avoid_tolls",
+      "8722186aa120de5f0ba6031ce9c6d21b06f8aea9e9c9f9fc1174294c75777bdb": "ioniq5-energy",
+      "54148ae70376374e20df63ad6e94beca545f7cea90191cf71d84f770fba0b6c7": "ioniq5-generalized",
+      "3d5edf11051c44166ff3858664093187367854c787a0acbd9af18fea202b3ce3": "ioniq5-range",
+      "45b2a58c8937ca7fb57e9d49eedcb2927bdb3b2732b365059f722934c51ba00e": "model3-energy",
+      "bb3415a9108930ebf8dfb1026281255cc060d573c026e451abfd50ef3d0696a7": "model3-generalized",
+      "8a54308d6f30a31383558ff252bd2a896cd06d4f6db547c4704d70a84cc60ae8": "model3-range",
+      "929dffd29c81c97f67789894b1f484181f41b57298e0443e30ef33f09383b3d8": "id4-energy",
+      "db81176e7c3aa498de4a85c9e8c627f471135c83d092d98d2828b9a9edf2da84": "id4-generalized",
+      "e61031f7bbcef24e3f6d1fec91e081a2999a3034bd35bdb2aad548d69c5069c2": "id4-range",
+      "54432466b2102ca94c96434a328eb5f033ea743c3aaa3ea36951d41f2ba8190c": "leaf-energy",
+      "69bece4dddc0385ece9f93bcd9480b4ed5b3407de889854a335ab3df3f8372cb": "leaf-generalized",
+      "a4a94efd8c9906bd3b8df11c7074697f2ff9c179143c1c81087511fa0df97454": "leaf-range"
+    },
+    "planner_queries": 726,
+    "road_checks": 35
+  },
+  "osrm_pairs": 35,
+  "road_km_absolute_pct_p50_p95_max": [
+    0.608,
+    4.725,
+    8.318
+  ],
+  "road_km_median_signed_pct": 0.439,
+  "road_minutes_absolute_pct_p50_p95_max": [
+    9.217,
+    15.87,
+    37.255
+  ],
+  "road_minutes_median_signed_pct": -7.874
+}

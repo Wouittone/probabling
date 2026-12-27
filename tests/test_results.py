@@ -88,6 +88,22 @@ def check_summary(summary, rows):
         assert replay == pytest.approx(
             summary["mean_replay_on_time_at_p95"], abs=1.1e-6
         )
+    if "weather" in summary:
+        stats = summary["weather"]
+        assert stats["independent_replays"] == len(ok)
+        p = [float(r["replay_reach"]) for r in ok]
+        assert min(p) == pytest.approx(stats["lowest_replay_reach"], abs=5.1e-7)
+        assert np.mean(p) == pytest.approx(stats["mean_replay_reach"], abs=5.1e-7)
+        assert stats["below_requested_reach_on_replay"] == sum(
+            r["replay_passed"] == "False" for r in ok
+        )
+        for field in ("minutes_sd", "kwh_sd"):
+            np.testing.assert_allclose(
+                np.percentile([float(r[field]) for r in ok], [50, 95, 100]),
+                stats[field + "_p50_p95_max"],
+                atol=0.000501,
+                rtol=0,
+            )
     for name in ("normal", "full", "fixed80"):
         result = summary["comparisons"][name]
         col = name + "_score"
@@ -118,6 +134,11 @@ def check_summary(summary, rows):
         "long",
         "holdout/low-soc/urban",
         "holdout/trips",
+        "weather/grid",
+        "weather/urban",
+        "weather/holdout/urban",
+        "weather/trips",
+        "weather/holdout/trips",
     ],
 )
 def test_results_match_each_measurement_and_endpoint(suite):
@@ -128,6 +149,15 @@ def test_results_match_each_measurement_and_endpoint(suite):
     assert meta["graph"] == load(DATA / "audit.json")["graph"]
     assert meta["stations_sha256"] == load(DATA / "urban.json")["stations_sha256"]
     assert meta["samples"] == 4096 and meta["seed"] == 42
+    weather = suite.startswith("weather/")
+    if weather:
+        from dataclasses import asdict
+
+        from probabling.continent.weather import Conditions
+
+        assert meta["conditions"] == asdict(Conditions())
+        assert "weather" in meta
+        suite = suite.removeprefix("weather/")
     held_out = suite.startswith("holdout/")
     assert meta.get("holdout", False) == held_out
     assert meta.get("initial_soc", 0.8) == (0.03 if "low-soc" in suite else 0.8)
@@ -157,6 +187,25 @@ def test_results_match_each_measurement_and_endpoint(suite):
             continue
         assert 1 <= int(r["frontier"]) <= 3
         assert 0.999 <= float(r["reach"]) <= 1
+        if weather:
+            assert r["replay_passed"] in ("True", "False")
+            if float(r["replay_reach"]) != 0.999:  # CSV rounds to six decimals.
+                assert (float(r["replay_reach"]) > 0.999) == (
+                    r["replay_passed"] == "True"
+                )
+            for name in (
+                "reach_mc_se",
+                "replay_reach_mc_se",
+                "minutes_sd",
+                "kwh_sd",
+                "generalized_sd",
+                "euros_sd",
+            ):
+                assert 0 <= float(r[name]) < np.inf
+            drive, pause, total = (
+                float(r[key]) for key in ("drive_sd", "pause_sd", "minutes_sd")
+            )
+            assert abs(drive - pause) - 2e-6 <= total <= drive + pause + 2e-6
         assert 0 <= float(r["p50"]) <= float(r["p95"])
         assert 0 <= float(r["assumed_limit_km"]) <= float(r["km"]) + 1e-6
         if r.get("minimum_stops"):
