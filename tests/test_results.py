@@ -180,3 +180,95 @@ def test_results_match_each_measurement_and_endpoint(suite):
         assert total + float(r["penalty"]) == pytest.approx(float(r["score"]), abs=3e-6)
         if int(r["stops"]) == 0:
             assert float(r["pause"]) == float(r["charge"]) == 0
+
+
+def verify_reference_scores(rows, report):
+    assert report["requests"] == len(rows)
+    outcomes = Counter(
+        (bool(r["planner_score"]), bool(r["reference_score"])) for r in rows
+    )
+    for key, name in [
+        ((True, True), "both"),
+        ((False, False), "neither"),
+        ((True, False), "planner_only"),
+        ((False, True), "reference_only"),
+    ]:
+        assert outcomes[key] == report[name]
+    deltas, gaps = [], []
+    for r in rows:
+        if not (r["planner_score"] and r["reference_score"]):
+            continue
+        left, right = float(r["planner_score"]), float(r["reference_score"])
+        deltas.append(round(left - right, 6))
+        gaps.append(100 * (left / right - 1))
+    assert sum(x < -0.01 for x in deltas) == report["planner_lower_over_one_cent"]
+    assert sum(x > 0.01 for x in deltas) == report["reference_lower_over_one_cent"]
+    assert sum(abs(x) <= 0.01 for x in deltas) == report["within_one_cent"]
+    if gaps:
+        np.testing.assert_allclose(
+            np.percentile(gaps, [0, 50, 95, 100]),
+            report["planner_gap_pct_p0_p50_p95_max"],
+            atol=0.000051,
+            rtol=0,
+        )
+    else:
+        assert report["planner_gap_pct_p0_p50_p95_max"] is None
+
+
+@pytest.mark.parametrize(
+    ("folder", "method"),
+    [
+        ("", "one-stop"),
+        ("holdout", "one-stop"),
+        ("", "battery-dijkstra"),
+    ],
+)
+def test_independent_ev_references_match_frozen_requests(folder, method):
+    root = DATA / folder
+    source = "low-soc/urban" if method == "one-stop" else "trips"
+    meta = load(root / f"{source}.json")
+    report = load(root / f"{method}.json")
+    rows = read(root / f"{method}.csv")
+    planned = {(r["id"], r["curve"]): r for r in read(root / f"{source}.csv")}
+    assert report["method"] == method
+    for key in (
+        "holdout",
+        "graph",
+        "stations_sha256",
+        "initial_soc",
+        "samples",
+        "curves",
+        "seed",
+        "vot",
+        "departure_hour",
+        "risk",
+        "uses_terrain",
+        "stop_limit",
+        "power_factor",
+        "consumption_factor",
+        "energy_sigma",
+    ):
+        assert report[key] == meta[key]
+    assert len(rows) == len(planned) == meta["requests"]
+    assert {(r["id"], r["curve"]) for r in rows} == set(planned)
+    for r in rows:
+        original = planned[r["id"], r["curve"]]
+        assert original["score"] == r["planner_score"]
+        assert original["direct_status"] == r["direct_status"]
+        if not r["reference_score"]:
+            assert not r["reference_reach"] and not r["stations"]
+            continue
+        assert int(r["reference_stops"]) == len(r["stations"].split())
+        if method == "one-stop":
+            assert int(r["reference_stops"]) <= 1
+        assert 0.999 <= float(r["reference_reach"]) <= 1
+        generalized = float(r["reference_cash"]) + meta["vot"] * float(
+            r["reference_minutes"]
+        )
+        assert abs(float(r["reference_score"]) - generalized) <= 1.5e-6
+    verify_reference_scores(rows, report["all"])
+    verify_reference_scores(
+        [r for r in rows if r["direct_status"] == "range"],
+        report["beyond_direct_range"],
+    )
+    assert report["total_sites"] == sum(int(r["sites"]) for r in rows)
