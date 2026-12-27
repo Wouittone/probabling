@@ -22,7 +22,11 @@ section p{margin-top:7px}
 label{font-weight:600;display:grid;gap:6px;max-width:100%}
 [hidden]{display:none!important}
 .filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:18px}
-.filters label{flex:1;min-width:min(100%,230px)}
+.filters label{flex:1;min-width:min(100%,200px)}
+#measurePicker{flex:1.55;min-width:min(100%,296px)}
+#vehiclePicker{flex:1.25;min-width:min(100%,245px)}
+#cabinPicker{min-width:min(100%,162px)}
+#supplyPicker{min-width:min(100%,156px)}
 .filters select{width:100%}
 button,select{font:inherit;background:white;color:var(--ink);border:1px solid #aebfbd;border-radius:8px;cursor:pointer;padding:9px 11px;max-width:100%}
 select{font-weight:500;min-width:0}
@@ -69,22 +73,25 @@ a{color:inherit}
 <div class="filters">
 <label id="measurePicker" hidden>Map measure<select id="measure">
 <option value="trip">Local journey outcomes</option>
-<optgroup label="Junctions within reach of a DC charger">
+<optgroup label="Junctions within reach of a compatible charger">
 <option value="reach_3">Access at 3% charge</option>
 <option value="reach_20">Access at 20% charge</option>
 <option value="reach_80">Access at 80% charge</option>
 <option value="reach_100">Access at full charge</option>
-<option value="reach_80_deviation">Access at 80% with 10 km allowance</option>
+<option value="reach_80_deviation">80% with 10 km reserved</option>
 </optgroup>
-<optgroup label="Drivable between two DC charging visits">
+<optgroup label="Drivable between two charging visits">
 <option value="full_dm">Share of directed road length</option>
-<option value="deviation_dm">Road length with 10 km allowance</option>
+<option value="deviation_dm">Road km with 10 km reserved</option>
 <option value="full_arcs">Share of directed links</option>
-<option value="deviation_arcs">Links with 10 km allowance</option>
+<option value="deviation_arcs">Links with 10 km reserved</option>
 </optgroup></select></label>
-<label>Vehicle<select id="vehicle"></select></label>
+<label id="vehiclePicker">Vehicle<select id="vehicle"></select></label>
+<label id="supplyPicker" hidden>Charger types<select id="supply">
+<option value="dc">DC only</option>
+<option value="ac">DC + Level 2</option></select></label>
 <label id="speedPicker" hidden>Cruising policy<select id="speed">
-<option value="range">Lowest energy on each link</option>
+<option value="range">Minimum energy</option>
 <option value="normal">Normal speed</option></select></label>
 <label id="cabinPicker" hidden>Extra cabin power<select id="cabin"></select></label>
 </div>
@@ -121,7 +128,7 @@ a{color:inherit}
 "use strict";
 const $=id=>document.getElementById(id);
 const data=JSON.parse($('results').textContent);
-let survey=data.charging;
+let inventory=data.charging, survey=inventory, dc=inventory;
 const byPlace=new Map(data.cells.map(c=>[c[0]+'/'+c[1],c]));
 const allCells=Array.from(data.cells);
 if(survey){
@@ -230,10 +237,12 @@ function inspectAccess(c){
  $('selected').textContent=pct(valid/total)+' in range';
  table(['Profile','Normal','Min. energy'],car=>['normal','range'].map(speed=>pct(share(c,car,speed))));
  const gain=countIn(c,vehicle,'range',measure)-countIn(c,vehicle,'normal',measure);
- const loss=countIn(c,vehicle,mode,measure,data.charging)-valid;
+ const loss=countIn(c,vehicle,mode,measure,inventory)-valid;
+ const added=valid-countIn(c,vehicle,mode,measure,dc);
  $('note').innerHTML='<b>'+amount(valid)+' of '+amount(total)+' '+noun+'</b>'+
-  'Choosing the lowest energy on each link brings '+amount(gain)+' additional '+noun+' within range in this cell.'+
-  (survey===data.charging?'':' Heating takes '+amount(loss)+' '+noun+' out of range at the selected speeds.');
+  (gain?'Choosing the lowest energy on each link brings '+amount(gain)+' additional '+noun+' within range in this cell.':'Both speed policies give the same coverage in this cell.')+
+  (survey===dc?'':added?' Level 2 adds '+amount(added)+' '+noun+' at the selected cabin load.':' Level 2 leaves coverage unchanged.')+
+  (survey===inventory?'':loss?' Heating takes '+amount(loss)+' '+noun+' out of range with these charger types.':' Heating leaves coverage unchanged.');
 }
 function inspect(i){
  selected=i;$('cell').value=i;
@@ -256,11 +265,14 @@ function tripInfo(){
 function accessInfo(){
  const junctions=unit==='junctions';
  const allowance=measure.includes('deviation')?' An extra '+survey.deviation_km+' km of energy is held for a possible deviation.':'';
- $('subtitle').textContent=junctions?'Share of junctions from which a compatible DC charger is reachable.':'Share of the directed road network that fits between two compatible DC charging visits.';
+ const supply=survey.ac_kw?'DC or Level 2':'DC';
+ const plug=survey.ac_connectors?.[vehicle]==='nacs-ac'?'NACS AC':'J1772';
+ $('subtitle').textContent=junctions?'Share of junctions with a compatible '+supply+' charger in range.':'Share of the directed road network that fits between two '+supply+' charging visits.';
  $('testLabel').textContent='Charger access';
  $('roadCheck').textContent=(junctions?'A reverse search measures the energy needed from every junction to reach a compatible site.':'Start with a full pack, approach a directed road from a charger and continue to a charger. The two visits can use the same site.')+allowance;
  $('meaning').textContent='Each marker shows a cell’s share in range. Overall figures weight every '+(junctions?'junction':unit==='dm'?'metre':'link')+' equally.'+(junctions?' Only junctions on a road count. Turn states are excluded.':' Each direction and turn copy counts separately in the cell where the link ends.');
- $('scope').textContent='The calculation uses '+pct(survey.confidence)+' modeled energy confidence and static DC records. It cannot verify driveways, outages, wait times or whether a particular trip is possible.'+
+ $('scope').textContent='The calculation uses '+pct(survey.confidence)+' modeled energy confidence and static records. It cannot verify driveways, outages, wait times or whether a particular trip is possible.'+
+  (survey.ac_kw?' Level 2 includes '+plug+' at up to '+survey.ac_kw+' kW. A stop can take hours.':'')+
   (survey.hvac_kw?' The '+survey.hvac_kw+' kW load applies during modeled driving. Battery capacity and charger power stay fixed.':'');
 }
 function update(){
@@ -274,16 +286,14 @@ function update(){
  if(journey){
   figures=[['Cells tested',num(cells.length)],['Feasible plans',num(ok)],['With charging',num(count('stop'))],['No plan',num(missing)]];
  }else{
-  const sum=field=>cells.reduce((n,c)=>n+countIn(c,vehicle,mode,field),0);
+  const sum=(field,source=survey)=>cells.reduce((n,c)=>n+countIn(c,vehicle,mode,field,source),0);
   const total=sum(unit), valid=sum(measure);
   const noun=unit==='dm'?'Directed km':unit==='arcs'?'Directed links':'Junctions';
   const scale=unit==='dm'?10000:1;
   figures=[[noun,num(total/scale)],['In range',num(valid/scale)],['Share in range',pct(valid/total)],['Cells below 90%',num(missing)]];
   accessInfo();
-  if(survey!==data.charging){
-   const base=cells.reduce((n,c)=>n+countIn(c,vehicle,mode,measure,data.charging),0);
-   $('subtitle').textContent+=' Heating reduces the share in range from '+pct(base/total)+' to '+pct(valid/total)+'.';
-  }
+  if(survey!==dc)$('subtitle').textContent+=' With DC alone the share is '+pct(sum(measure,dc)/total)+'.';
+  if(survey!==inventory)$('subtitle').textContent+=' Without heating the selected chargers cover '+pct(sum(measure,inventory)/total)+'.';
  }
  $('stats').innerHTML=figures.map(([label,value])=>'<div><div class="label">'+label+'</div><strong>'+value+'</strong></div>').join('');
  $('next').disabled=!missing;
@@ -292,16 +302,23 @@ function update(){
 }
 function setup(){
  const keep=id(cells[selected]);
+ const previous=measure;
  measure=$('measure').value;
  const journey=measure==='trip';
- survey=journey||$('cabin').value!=='heating'?data.charging:data.charging.heating;
- unit=measure.startsWith('reach')?'junctions':measure.endsWith('_dm')?'dm':'arcs';
- cells=journey?data.cells:allCells.filter(c=>countIn(c,vehicles[0],'normal',unit)>0);
- selected=Math.max(0,cells.findIndex(c=>id(c)===keep));
- dots=cells.map(([y,x])=>project(x+.5,y+.5));
- $('cell').replaceChildren(...cells.map((c,i)=>new Option(where(c)+(journey?' · '+(c[2]==='arc'?'edge':'pair'):''),i)));
+ inventory=!journey&&$('supply').value==='ac'?data.charging.ac:data.charging;
+ survey=!journey&&$('cabin').value==='heating'&&inventory.heating?inventory.heating:inventory;
+ dc=survey===inventory?data.charging:data.charging.heating;
+ const nextUnit=measure.startsWith('reach')?'junctions':measure.endsWith('_dm')?'dm':'arcs';
+ if(!dots.length||journey!==(previous==='trip')||unit!==nextUnit){
+  unit=nextUnit;
+  cells=journey?data.cells:allCells.filter(c=>countIn(c,vehicles[0],'normal',unit)>0);
+  selected=Math.max(0,cells.findIndex(c=>id(c)===keep));
+  dots=cells.map(([y,x])=>project(x+.5,y+.5));
+  $('cell').replaceChildren(...cells.map((c,i)=>new Option(where(c)+(journey?' · '+(c[2]==='arc'?'edge':'pair'):''),i)));
+ }
  $('speedPicker').hidden=journey;
- $('cabinPicker').hidden=journey||!data.charging?.heating;
+ $('supplyPicker').hidden=journey||!data.charging?.ac;
+ $('cabinPicker').hidden=journey||!inventory?.heating;
  $('journeyKey').hidden=!journey;
  $('accessKey').hidden=journey;
  $('inspectTitle').textContent=journey?'Inspect a journey':'Inspect charger access';
@@ -313,6 +330,7 @@ function setup(){
 for(const [k,name] of Object.entries(data.curves))$('vehicle').add(new Option(name,k));
 $('vehicle').onchange=update;
 $('speed').onchange=update;
+$('supply').onchange=setup;
 $('cabin').onchange=setup;
 $('measure').onchange=setup;
 $('cell').onchange=()=>inspect(+$('cell').value);

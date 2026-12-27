@@ -211,6 +211,37 @@ def test_access_can_have_junctions_with_no_incoming_roads(tmp_path, monkeypatch)
         for records in less.values():
             records["40/-100"][field] = node[field]
     writer(heated, less, dict(meta, hvac_kw=2.2))
+    ac = tmp_path / "ac"
+    ac_heating = tmp_path / "ac-heating"
+    ac.mkdir()
+    ac_heating.mkdir()
+    plugs = {k: "nacs-ac" if k == "model3" else "j1772" for k in CURVES}
+    supply = dict(meta, ac_kw=6.6, stations_ac_sha256="ac-digest", ac_connectors=plugs)
+    more = {
+        key: {k: dict(v, reach_3=1) for k, v in records.items()}
+        for key, records in rows.items()
+    }
+    writer(ac, more, supply)
+    writer(ac_heating, rows, dict(supply, hvac_kw=2.2))
+    combined = collect(tmp_path, summary, {})["ac"]
+    assert combined["ac_connectors"] == plugs == combined["heating"]["ac_connectors"]
+    for data, n in [(combined, 1), (combined["heating"], 0)]:
+        assert data["ac_kw"] == 6.6
+        assert data["cells"]["40/-100"]["leaf"]["range"][fields["reach_3"]] == n
+    for change in (
+        {"ac_kw": 8},
+        {"ac_connectors": {}},
+        {"stations_ac_sha256": "wrong"},
+        {"hvac_kw": 3},
+    ):
+        writer(ac_heating, rows, {**supply, "hvac_kw": 2.2, **change})
+        with pytest.raises(ValueError, match="matching inputs"):
+            collect(tmp_path, summary, {})
+    writer(ac_heating, rows, dict(supply, hvac_kw=2.2))
+    writer(ac, less, supply)
+    with pytest.raises(ValueError, match="Level 2 coverage"):
+        collect(tmp_path, summary, {})
+    writer(ac, more, supply)
     with pytest.raises(ValueError, match="different inputs"):
         collect(tmp_path, dict(summary, stations_sha256="changed"), {})
     with pytest.raises(ValueError, match="missing grid cells"):

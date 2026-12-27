@@ -35,38 +35,74 @@ def metrics(row):
 
 def charging(folder, summary, cells):
     """Keep junction-only cells separate from the sampled journey grid."""
-    path = folder / "charger-access.json"
-    if not path.exists():
+    if not (folder / "charger-access.json").exists():
         return None
-    meta = json.loads(path.read_text())
-    base = _access(folder, meta, summary, cells)
-    heating = folder / "heating" / path.name
-    if not heating.exists():
-        return base
-    warm = json.loads(heating.read_text())
-    kw = warm.get("hvac_kw", 0)
-    if not base["hvac_kw"] < kw < math.inf or any(
-        meta.get(k) != warm.get(k)
-        for k in (meta.keys() | warm.keys()) - {"profiles", "hvac_kw"}
-    ):
-        raise ValueError(
-            "Heating comparison requires matching inputs except cabin load"
-        )
-    other = _access(heating.parent, warm, summary, cells)
-    if other["cells"].keys() != base["cells"].keys():
-        raise ValueError("Heating comparison requires the same cells")
-    for key, records in other["cells"].items():
+    metadata = {}
+    layers = {}
+    for label in ("", "heating", "ac", "ac-heating"):
+        path = folder / label / "charger-access.json"
+        if path.exists():
+            metadata[label] = json.loads(path.read_text())
+            layers[label] = _access(path.parent, metadata[label], summary, cells)
+
+    def verify(left, right, *, heat=False):
+        if right not in layers:
+            return
+        if left not in layers:
+            raise ValueError(f"{right} requires a matching {left} comparison")
+        first, second = metadata[left], metadata[right]
+        if heat:
+            changes = {"profiles", "hvac_kw"}
+            valid = first.get("hvac_kw", 0) < second.get("hvac_kw", 0) < math.inf
+            label = "Heating"
+        else:
+            changes = {"profiles", "ac_kw", "ac_connectors", "stations_ac_sha256"}
+            plugs = second.get("ac_connectors", {})
+            valid = (
+                first.get("ac_kw") is None
+                and 0 < second.get("ac_kw", 0) <= 19.2
+                and second.get("stations_ac_sha256")
+                and set(plugs) == set(summary["curves"])
+                and set(plugs.values()) <= {"j1772", "nacs-ac"}
+            )
+            label = "Level 2"
+        if not valid or any(
+            first.get(k) != second.get(k)
+            for k in (first.keys() | second.keys()) - changes
+        ):
+            raise ValueError(f"{label} comparison requires matching inputs")
+        # Heating may only lower counts. Additional charging sites may
+        # only raise counts, including the reachable connected components.
+        small, large = (right, left) if heat else (left, right)
+        _compare_cells(layers[small], layers[large], label, same_sites=heat)
+
+    verify("", "heating", heat=True)
+    verify("", "ac")
+    verify("ac", "ac-heating", heat=True)
+    verify("heating", "ac-heating")
+    if "ac-heating" in layers:
+        layers["ac"]["heating"] = layers["ac-heating"]
+    for key in ("ac", "heating"):
+        if key in layers:
+            layers[""][key] = layers[key]
+    return layers[""]
+
+
+def _compare_cells(small, large, label, *, same_sites):
+    if small["cells"].keys() != large["cells"].keys():
+        raise ValueError(f"{label} comparison requires the same cells")
+    fixed = {"junctions", "arcs", "dm"}
+    if same_sites:
+        fixed.add("connected")
+    for key, records in small["cells"].items():
         for curve, values in records.items():
             for mode, counts in values.items():
-                control = base["cells"][key][curve][mode]
-                for field, i in base["fields"].items():
-                    if field in {"junctions", "arcs", "dm", "connected"}:
-                        if counts[i] != control[i]:
-                            raise ValueError(f"Heating changed connectivity in {key}")
-                    elif not 0 <= counts[i] <= control[i]:
-                        raise ValueError(f"Invalid heating coverage in {key}")
-    base["heating"] = other
-    return base
+                upper = large["cells"][key][curve][mode]
+                for field, i in small["fields"].items():
+                    if field in fixed and counts[i] != upper[i]:
+                        raise ValueError(f"{label} changed connectivity in {key}")
+                    if counts[i] > upper[i]:
+                        raise ValueError(f"Invalid {label} coverage in {key}")
 
 
 def _access(folder, meta, summary, cells):
@@ -103,6 +139,8 @@ def _access(folder, meta, summary, cells):
         if mode in entry:
             raise ValueError(f"Duplicate charger survey in {key}")
         values = [int(row[name]) for name in fields]
+        if min(values) < 0:
+            raise ValueError(f"Negative coverage in {key}")
         entry[mode] = values
         total = totals[curve, mode]
         for i, count in enumerate(values):
@@ -124,6 +162,8 @@ def _access(folder, meta, summary, cells):
         "confidence": meta["confidence"],
         "deviation_km": meta["deviation_km"],
         "hvac_kw": meta.get("hvac_kw", 0),
+        "ac_kw": meta.get("ac_kw"),
+        "ac_connectors": meta.get("ac_connectors"),
     }
 
 
