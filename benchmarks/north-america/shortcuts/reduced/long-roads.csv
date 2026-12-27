@@ -1,0 +1,7 @@
+id,used_shortcut,indexed_ms,indexed_settled,dijkstra_ms,dijkstra_settled,road_check
+ny-chicago,True,460.237,201869,21268.197,10928393,equal
+toronto-montreal,True,35.252,31364,727.367,1099146,equal
+vancouver-calgary,True,49.473,37616,1981.685,1212165,equal
+mexico-monterrey,True,114.824,94054,4838.781,3678348,equal
+portland-san-diego,True,383.13,113381,7382.824,5168450,equal
+sf-new-york,True,1739.854,559631,89720.648,30861895,equal

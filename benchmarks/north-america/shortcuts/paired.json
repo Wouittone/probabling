@@ -42,5 +42,157 @@
       546.582,
       16142.191
     ]
+  },
+  "urban": {
+    "requests": 80,
+    "both": 80,
+    "statuses": {
+      "ok": 80
+    },
+    "differences": {},
+    "reference_differences": {},
+    "original_draws": {
+      "lower": 0,
+      "tied": 80,
+      "higher": 0,
+      "best_saving": 0.0,
+      "worst_saving": 0.0
+    },
+    "replay": {
+      "lower": 0,
+      "tied": 80,
+      "higher": 0,
+      "best_saving": 0.0,
+      "worst_saving": 0.0
+    },
+    "road_checks": {
+      "equal": 20
+    },
+    "planner_queries": 244,
+    "road_settled": {
+      "indexed": 47105,
+      "dijkstra": 312731
+    },
+    "ms_p50_p95_max_including_failures": [
+      62.25,
+      607.741,
+      2425.97
+    ]
+  },
+  "depleted": {
+    "requests": 80,
+    "both": 68,
+    "statuses": {
+      "ok": 68,
+      "range_unreachable": 12
+    },
+    "differences": {
+      "minutes": 1,
+      "score": 1,
+      "kwh": 1,
+      "euros": 1
+    },
+    "reference_differences": {},
+    "original_draws": {
+      "lower": 0,
+      "tied": 68,
+      "higher": 0,
+      "best_saving": 0.0,
+      "worst_saving": -0.000279
+    },
+    "replay": {
+      "lower": 0,
+      "tied": 68,
+      "higher": 0,
+      "best_saving": 0.0,
+      "worst_saving": -0.000282
+    },
+    "road_checks": {
+      "equal": 20
+    },
+    "planner_queries": 687,
+    "road_settled": {
+      "indexed": 47105,
+      "dijkstra": 312731
+    },
+    "ms_p50_p95_max_including_failures": [
+      304.578,
+      1040.169,
+      3264.181
+    ]
+  },
+  "named": {
+    "requests": 140,
+    "both": 138,
+    "statuses": {
+      "ok": 138,
+      "range_unreachable": 2
+    },
+    "differences": {},
+    "reference_differences": {},
+    "original_draws": {
+      "lower": 0,
+      "tied": 138,
+      "higher": 0,
+      "best_saving": 0.0,
+      "worst_saving": 0.0
+    },
+    "replay": {
+      "lower": 0,
+      "tied": 138,
+      "higher": 0,
+      "best_saving": 0.0,
+      "worst_saving": 0.0
+    },
+    "road_checks": {
+      "equal": 35
+    },
+    "planner_queries": 715,
+    "road_settled": {
+      "indexed": 584715,
+      "dijkstra": 12451176
+    },
+    "ms_p50_p95_max_including_failures": [
+      129.705,
+      2200.582,
+      3452.668
+    ]
+  },
+  "long": {
+    "requests": 24,
+    "both": 23,
+    "statuses": {
+      "ok": 23,
+      "range_unreachable": 1
+    },
+    "differences": {},
+    "reference_differences": {},
+    "original_draws": {
+      "lower": 0,
+      "tied": 23,
+      "higher": 0,
+      "best_saving": 0.0,
+      "worst_saving": 0.0
+    },
+    "replay": {
+      "lower": 0,
+      "tied": 23,
+      "higher": 0,
+      "best_saving": 0.0,
+      "worst_saving": 0.0
+    },
+    "road_checks": {
+      "equal": 6
+    },
+    "planner_queries": 692,
+    "road_settled": {
+      "indexed": 1037915,
+      "dijkstra": 52948397
+    },
+    "ms_p50_p95_max_including_failures": [
+      8612.883,
+      28973.968,
+      55423.21
+    ]
   }
 }

@@ -581,6 +581,50 @@ def test_indexed_grid_preserves_ev_choices_including_the_repeat_simulation(monke
     assert changed == {"56/-121", "64/-166"}
 
 
+@pytest.mark.parametrize("name", ["urban", "depleted", "named", "long"])
+def test_indexed_journeys_match_baseline_to_one_cent(name, monkeypatch):
+    import runpy
+
+    monkeypatch.syspath_prepend("scripts/continent")
+    compare = runpy.run_path("scripts/continent/shortcut_trials.py")
+    root = DATA / "shortcuts"
+    original, indexed = compare["PANELS"][name]
+    result = compare["panel"](root, DATA, name)
+    assert result == load(root / "paired.json")[name]
+    assert not result["reference_differences"]
+    assert result["both"] == result["statuses"]["ok"]
+    assert (
+        result["original_draws"]["tied"] == result["replay"]["tied"] == result["both"]
+    )
+    baseline = read(DATA / f"{original}.csv")
+    rows = read(root / f"{indexed}.csv")
+    meta = load(root / f"{indexed}.json")
+    check_summary(meta, rows)
+    for curve in CURVES:
+        check_summary(meta["profiles"][curve], [r for r in rows if r["curve"] == curve])
+    changed = set()
+    for first, second in zip(baseline, rows, strict=True):
+        diff = {k for k in first if first[k] != second[k]} - {"ms", "range_settled"}
+        if diff:
+            changed.add((first["id"], first["curve"]))
+            assert diff <= {
+                "minutes",
+                "p95",
+                "pause",
+                "kwh",
+                "charge",
+                "euros",
+                "generalized",
+                "score",
+                "ascent_m",
+                "descent_m",
+                "replay_score_delta",
+            }
+            for key in diff - {"ascent_m", "descent_m"}:
+                assert abs(float(first[key]) - float(second[key])) < 0.001
+    assert changed == ({("sf-sunset", "id4")} if name == "depleted" else set())
+
+
 @pytest.mark.parametrize("cap", [41, 42])
 def test_indexed_coast_to_coast_stop_limit_matches_full_search(cap):
     prefix = DATA / f"shortcuts/ceiling{cap}/long"

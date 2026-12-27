@@ -217,6 +217,29 @@ and network scans. It resumed from 5,268 completed individual road and
 EV measurements after an interruption. Neither figure estimates
 uncontended acceleration from the index.
 
+We also repeated the urban, named and long-distance panels with the same
+index and no changes to the charging search. All 81 road checks matched
+Dijkstra, counting the two urban battery levels separately. Across 324 EV
+requests, 309 were feasible in both runs and the same 15 failed. Stop
+counts, distances and the three charging reference scores were unchanged.
+
+| Indexed panel | Feasible / tested | p95 on loaded graph | Earlier p95 |
+| --- | ---: | ---: | ---: |
+| [Urban](shortcuts/reduced/urban.json) | 80 / 80 | 0.608 s | 0.115 s |
+| [Urban at 3%](shortcuts/depleted/urban.json) | 68 / 80 | 1.040 s | 0.789 s |
+| [Named trips](shortcuts/reduced/trips.json) | 138 / 140 | 2.201 s | 6.062 s |
+| [Long distance](shortcuts/reduced/long.json) | 23 / 24 | 28.974 s | 147.997 s |
+
+One winning score changed. At 3% charge on the San Francisco Sunset
+trip, the ID.4 took a path with the same length and driving time and
+slightly different elevation. Nominal energy rose by 0.000753 kWh and
+the score rose by €0.000279. On the second seed the difference was
+€0.000282. All other scores matched to six decimal places, including
+the replay. The results are [paired by request](shortcuts/paired.json).
+Timings include occasional index verification, and the two sets of
+measurements ran under different loads. They do not measure an isolated
+speedup. The slowest of the 24 indexed long trips took 55.4 seconds.
+
 For the Leaf from San Francisco to New York, the indexed energy search
 reported [no solution with 41 visits](shortcuts/ceiling41/long.csv) and
 [a 42-visit minimum](shortcuts/ceiling42/long.csv). The accepted trip
@@ -233,9 +256,14 @@ and both indexes built, run
 index=data/processed/america/shortcuts
 landmarks=data/processed/america/landmarks
 out=artifacts/shortcuts
-python scripts/continent/benchmark.py grid --shortcuts "$index" \
-    --landmarks "$landmarks" --resume --output "$out/reduced"
-python scripts/continent/shortcut_trials.py --runs "$out" --panels grid
+for suite in grid urban trips long
+do
+    python scripts/continent/benchmark.py "$suite" --shortcuts "$index" \
+        --landmarks "$landmarks" --resume --output "$out/reduced"
+done
+python scripts/continent/benchmark.py urban --soc 0.03 --shortcuts "$index" \
+    --landmarks "$landmarks" --resume --output "$out/depleted"
+python scripts/continent/shortcut_trials.py --runs "$out"
 for cap in 41 42
 do
     python scripts/continent/benchmark.py long --ids sf-new-york --curves leaf \
