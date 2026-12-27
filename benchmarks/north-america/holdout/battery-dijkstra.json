@@ -1,0 +1,72 @@
+{
+  "method": "battery-dijkstra",
+  "suite": "trips",
+  "holdout": true,
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "stations_sha256": "78b291da43197b7d853de54d0147414ed614f29b459dbc21f8567d6c21cb13d6",
+  "initial_soc": 0.8,
+  "seed": 42,
+  "samples": 4096,
+  "curves": [
+    "ioniq5",
+    "model3",
+    "id4",
+    "leaf"
+  ],
+  "uses_terrain": true,
+  "departure_hour": 12,
+  "risk": "neutral",
+  "vot": 0.8,
+  "energy_sigma": 0.08,
+  "power_factor": 1,
+  "consumption_factor": 1,
+  "stop_limit": null,
+  "all": {
+    "requests": 80,
+    "both": 74,
+    "neither": 3,
+    "reference_only": 0,
+    "planner_only": 3,
+    "planner_lower_over_one_cent": 60,
+    "reference_lower_over_one_cent": 4,
+    "within_one_cent": 10,
+    "planner_gap_pct_p0_p50_p95_max": [
+      -5.2912,
+      -0.4528,
+      0.1441,
+      3.2779
+    ]
+  },
+  "beyond_direct_range": {
+    "requests": 69,
+    "both": 63,
+    "neither": 3,
+    "reference_only": 0,
+    "planner_only": 3,
+    "planner_lower_over_one_cent": 57,
+    "reference_lower_over_one_cent": 4,
+    "within_one_cent": 2,
+    "planner_gap_pct_p0_p50_p95_max": [
+      -5.2912,
+      -0.6641,
+      0.3705,
+      3.2779
+    ]
+  },
+  "total_sites": 1171,
+  "road_queries": 20062,
+  "reference_ms_p50_p95_max": [
+    4352.594,
+    18879.505,
+    31035.969
+  ]
+}

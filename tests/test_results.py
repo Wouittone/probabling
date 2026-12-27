@@ -221,6 +221,7 @@ def verify_reference_scores(rows, report):
         ("", "one-stop"),
         ("holdout", "one-stop"),
         ("", "battery-dijkstra"),
+        ("holdout", "battery-dijkstra"),
     ],
 )
 def test_independent_ev_references_match_frozen_requests(folder, method):
