@@ -1570,3 +1570,20 @@ def test_outage_study_keeps_cost_losses_and_unusable_continuations(
     assert counts["continuations"] == {"range": 1}
     assert counts["mixed_higher"] == counts["dc_only"] == counts["mixed_only"] == 1
     assert counts["within_cent"] == counts["neither"] == 0
+
+
+def test_incident_replay_crosses_midnight_and_a_time_zone(simulate, monkeypatch):
+    import runpy
+
+    from probabling.continent.clock import instant
+
+    monkeypatch.syspath_prepend("scripts/continent")
+    trial = runpy.run_path("scripts/continent/incident_trials.py")
+    vegas = Trip(departure="2026-06-17T22:30:00-07:00", departure_hour=22.5)
+    salt_lake = (407608000, -1118910000)
+    current = trial["at_junction"](vegas, salt_lake, 5, 6 * 60)
+    assert current.departure_hour == 5.5
+    assert current.departure == "2026-06-18T05:30:00-06:00"
+    assert (
+        instant(current.departure) - instant(vegas.departure)
+    ).total_seconds() == 21600

@@ -8,6 +8,7 @@ import sqlite3
 from collections import Counter
 from contextlib import closing
 from dataclasses import asdict, replace
+from datetime import timedelta
 from pathlib import Path
 from time import perf_counter
 
@@ -15,12 +16,30 @@ import numpy as np
 from benchmark import Checkpoint, inputs, model_identity
 
 from probabling.charging import CURVES
+from probabling.continent.clock import instant, localize
 from probabling.continent.driving import BASE, ENERGY, Driving, Trip
 from probabling.continent.graph import Network
 from probabling.continent.planner import Planner
 from probabling.continent.recovery import Incident, recover
 from probabling.continent.search import Leg
 from probabling.continent.simulate import Simulation
+
+
+def at_junction(req, coords, battery, elapsed):
+    """Advance the original instant, resolving the local hour at the outage."""
+    if req.departure:
+        when = instant(req.departure) + timedelta(minutes=elapsed)
+        return localize(
+            replace(req, battery=battery, departure=when.isoformat()), coords
+        )
+    return localize(
+        replace(
+            req,
+            battery=battery,
+            departure_hour=(req.departure_hour + elapsed / 60) % 24,
+        ),
+        coords,
+    )
 
 
 def conditions(network, req, winner):
@@ -34,9 +53,7 @@ def conditions(network, req, winner):
         raise ValueError("Invalid progress before the first driveway")
     elapsed = max(0.0, elapsed)
     battery = min(req.battery, max(0.0, battery))
-    continuation = replace(
-        req, battery=battery, departure_hour=(req.departure_hour + elapsed / 60) % 24
-    )
+    continuation = at_junction(req, network.coords[failed.node], battery, elapsed)
     driveway = Leg(None, battery, "normal", np.empty(0, dtype=np.uint32), failed)
     remaining = Simulation(network, Driving(continuation)).run(
         (driveway, *winner.legs[1:])
@@ -124,14 +141,15 @@ def attempt(planner, origin, dest, req, event):
         ):
             raise ValueError("Unexpected alert reason")
         return []
+    expected = at_junction(
+        req, planner.network.coords[origin], event.battery, event.elapsed_minutes
+    )
     if (
         result.status != "ok"
         or result.request.battery != event.battery
         or event.failed_site not in result.request.unavailable
-        or not math.isclose(
-            result.request.departure_hour,
-            (req.departure_hour + event.elapsed_minutes / 60) % 24,
-        )
+        or result.request.departure_hour != expected.departure_hour
+        or result.request.departure != expected.departure
     ):
         raise ValueError("Mismatched incident state")
     sites = planner._sites(result.request)
