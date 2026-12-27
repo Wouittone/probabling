@@ -82,6 +82,57 @@ The factor multiplies pack acceptance before applying the station cap.
 This sensitivity test does not model battery heating or automatically
 predict a vehicle's response to −7 °C.
 
+### El Prix charging tests by vehicle family
+
+The Norwegian Automobile Federation (NAF) publishes summer and winter
+charging tests with readings at specified SOC values. We compared the
+four **unchanged** presets to the structured measurements on these model
+pages through 2025. The comparison covers 15 sessions in Norway, including
+14 with an elapsed time and 224 positive power readings. These cars are
+from the same families. Model year, pack, thermal state, connector,
+market, drivetrain and charging hardware can differ.
+
+| NAF vehicle family | Timed tests | Constant peak MAE (min) | Preset MAE (min) | Preset bias (min) | Preset power MAE (kW) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Ioniq 5 LR](https://www.naf.no/bilguiden/bilmodell/hyundai-ioniq-5) | 4 | 9.31 | 7.03 | −7.03 | 56.44 |
+| [Model 3 Long Range](https://www.naf.no/bilguiden/bilmodell/tesla-model-3) | 6 | 17.93 | 1.54 | +1.26 | 18.47 |
+| [ID.4 77 kWh](https://www.naf.no/bilguiden/bilmodell/volkswagen-id-4) | 2 | 10.68 | 7.29 | −7.29 | 23.08 |
+| [Leaf 40 kWh](https://www.naf.no/bilguiden/bilmodell/nissan-leaf) | 2 | 11.91 | 9.31 | +9.31 | 8.64 |
+| All | 14 | 13.57 | 5.04 | −1.18 | 27.94 |
+
+Use the starting SOC and final 80% in each structured record, the preset
+capacity and a nonbinding 350 kW cap. Bias is predicted minus recorded
+minutes. The curve gave a smaller absolute timing error in 13 of 14
+sessions. On the eight with a reported 10–80% window, MAE was 5.40
+minutes against 13.54 at constant peak. Over the common 5% SOC samples
+from 10% through 80%, power MAE fell from 86.06 to 27.94 kW. One Model 3
+test lacked elapsed minutes and had one zero reading. Its other 14
+readings enter the power comparison.
+
+The largest time error was the January 2020 Leaf test. The model
+predicted 56.28 minutes against 41 for 9–80%. The page's prose also
+describes 40 minutes from 9 to 79%. Some other pages round times
+differently or describe different start levels. We consistently use the
+structured fields. The January 2022 Ioniq 5 showed the largest
+underestimate, 16.29 minutes against 29. A warm battery at high power
+cannot be assumed.
+
+Ten sessions had at least one earlier timed test from the same
+family. For each of them we calculated the median predicted-to-observed
+time ratio on strictly earlier dates, capped it at one and applied it
+through `--power-factor`. On these ten, MAE fell from 4.01 to 2.48
+minutes, with a worst error of 10.02 minutes. Only four predictions
+used a factor below one. This exploratory result does not justify
+changing the defaults. The Norwegian measurements cannot establish
+accuracy at North American chargers.
+
+See the [selection rules](../benchmarks/holdout/README.md#vehicle-specific-charging-cross-check),
+[measurements and errors](../benchmarks/elprix.json) and
+[calculation](../scripts/continent/elprix.py). The script verifies a
+digest of the selected numerical records and identifiers. It caches
+the four source pages locally. Changes to live pages may require a new
+review.
+
 ## Speed and energy
 
 For speed v in km/h and u = v / 1.609344 in mph, the flat-road model is
@@ -632,6 +683,7 @@ root, run
 uv run --group continent python scripts/continent/observations.py
 uv run --group continent python scripts/continent/calibrate.py
 uv run --group continent python scripts/continent/laboratory.py
+uv run --group continent python scripts/continent/elprix.py
 # The next check requires 7z and the compiled North America graph.
 uv run --group continent python scripts/continent/field.py
 uv run --group continent python scripts/continent/cabin.py

@@ -1,0 +1,536 @@
+{
+  "measurements_sha256": "31c52ad6e7f4668968e9663170929ddfc83317db10a68a953e4ef0f79ccaa70d",
+  "sources": {
+    "ioniq5": "https://www.naf.no/bilguiden/bilmodell/hyundai-ioniq-5",
+    "model3": "https://www.naf.no/bilguiden/bilmodell/tesla-model-3",
+    "id4": "https://www.naf.no/bilguiden/bilmodell/volkswagen-id-4",
+    "leaf": "https://www.naf.no/bilguiden/bilmodell/nissan-leaf"
+  },
+  "all": {
+    "sessions": 15,
+    "missing_time": 1,
+    "minutes": {
+      "peak": {
+        "n": 14,
+        "mae": 13.5716,
+        "bias": -13.5716,
+        "max_abs": 19.6836
+      },
+      "curve": {
+        "n": 14,
+        "mae": 5.0402,
+        "bias": -1.179,
+        "max_abs": 15.2842
+      }
+    },
+    "expected_points": 225,
+    "power_kw": {
+      "peak": {
+        "n": 224,
+        "mae": 86.0625,
+        "bias": 85.2411,
+        "max_abs": 204.0
+      },
+      "curve": {
+        "n": 224,
+        "mae": 27.9402,
+        "bias": 20.2793,
+        "max_abs": 153.0
+      }
+    }
+  },
+  "families": {
+    "ioniq5": {
+      "sessions": 4,
+      "missing_time": 0,
+      "minutes": {
+        "peak": {
+          "n": 4,
+          "mae": 9.3077,
+          "bias": -9.3077,
+          "max_abs": 14.9589
+        },
+        "curve": {
+          "n": 4,
+          "mae": 7.0274,
+          "bias": -7.0274,
+          "max_abs": 12.7097
+        }
+      },
+      "expected_points": 60,
+      "power_kw": {
+        "peak": {
+          "n": 60,
+          "mae": 82.5833,
+          "bias": 79.5167,
+          "max_abs": 166.0
+        },
+        "curve": {
+          "n": 60,
+          "mae": 56.4384,
+          "bias": 50.2935,
+          "max_abs": 153.0
+        }
+      }
+    },
+    "model3": {
+      "sessions": 7,
+      "missing_time": 1,
+      "minutes": {
+        "peak": {
+          "n": 6,
+          "mae": 17.9299,
+          "bias": -17.9299,
+          "max_abs": 19.6836
+        },
+        "curve": {
+          "n": 6,
+          "mae": 1.5421,
+          "bias": 1.2634,
+          "max_abs": 4.8738
+        }
+      },
+      "expected_points": 105,
+      "power_kw": {
+        "peak": {
+          "n": 104,
+          "mae": 122.8173,
+          "bias": 122.8173,
+          "max_abs": 204.0
+        },
+        "curve": {
+          "n": 104,
+          "mae": 18.4663,
+          "bias": 7.6875,
+          "max_abs": 116.0
+        }
+      }
+    },
+    "id4": {
+      "sessions": 2,
+      "missing_time": 0,
+      "minutes": {
+        "peak": {
+          "n": 2,
+          "mae": 10.6842,
+          "bias": -10.6842,
+          "max_abs": 10.6842
+        },
+        "curve": {
+          "n": 2,
+          "mae": 7.2944,
+          "bias": -7.2944,
+          "max_abs": 7.2944
+        }
+      },
+      "expected_points": 30,
+      "power_kw": {
+        "peak": {
+          "n": 30,
+          "mae": 39.4,
+          "bias": 39.4,
+          "max_abs": 76.0
+        },
+        "curve": {
+          "n": 30,
+          "mae": 23.0821,
+          "bias": 23.0821,
+          "max_abs": 48.0
+        }
+      }
+    },
+    "leaf": {
+      "sessions": 2,
+      "missing_time": 0,
+      "minutes": {
+        "peak": {
+          "n": 2,
+          "mae": 11.9119,
+          "bias": -11.9119,
+          "max_abs": 17.9176
+        },
+        "curve": {
+          "n": 2,
+          "mae": 9.3059,
+          "bias": 9.3059,
+          "max_abs": 15.2842
+        }
+      },
+      "expected_points": 30,
+      "power_kw": {
+        "peak": {
+          "n": 30,
+          "mae": 12.2667,
+          "bias": 12.2667,
+          "max_abs": 29.0
+        },
+        "curve": {
+          "n": 30,
+          "mae": 8.6444,
+          "bias": 1.1,
+          "max_abs": 17.0
+        }
+      }
+    }
+  },
+  "exact_10_to_80": {
+    "sessions": 9,
+    "missing_time": 1,
+    "minutes": {
+      "peak": {
+        "n": 8,
+        "mae": 13.537,
+        "bias": -13.537,
+        "max_abs": 19.6836
+      },
+      "curve": {
+        "n": 8,
+        "mae": 5.4005,
+        "bias": -4.6575,
+        "max_abs": 12.7097
+      }
+    },
+    "expected_points": 135,
+    "power_kw": {
+      "peak": {
+        "n": 134,
+        "mae": 96.2985,
+        "bias": 94.9254,
+        "max_abs": 204.0
+      },
+      "curve": {
+        "n": 134,
+        "mae": 36.8218,
+        "bias": 30.3987,
+        "max_abs": 153.0
+      }
+    }
+  },
+  "with_prior_minutes": {
+    "peak": {
+      "n": 10,
+      "mae": 15.3755,
+      "bias": -15.3755,
+      "max_abs": 19.6836
+    },
+    "curve": {
+      "n": 10,
+      "mae": 4.013,
+      "bias": -2.6389,
+      "max_abs": 12.7097
+    },
+    "adjusted": {
+      "n": 10,
+      "mae": 2.4775,
+      "bias": -0.1034,
+      "max_abs": 10.0155
+    }
+  },
+  "sessions": [
+    {
+      "date": "2020-01-29",
+      "id": "59247fcd-9e1d-4130-b2b1-6383208ace26",
+      "season": "winter",
+      "variant": "Nissan Leaf 40kWh N-Connecta 2020",
+      "curve": "leaf",
+      "from_pct": 9,
+      "to_pct": 80,
+      "observed_minutes": 41,
+      "expected_points": 15,
+      "peak_minutes": 35.09382,
+      "curve_minutes": 56.28425,
+      "curve_kw": {
+        "n": 15,
+        "mae": 6.5889,
+        "bias": -4.7667,
+        "max_abs": 17.0
+      }
+    },
+    {
+      "date": "2020-01-29",
+      "id": "042dd1e2-e7cc-4086-b169-f29a40057ef8",
+      "season": "winter",
+      "variant": "Tesla Model 3 Long Range AWD 2020",
+      "curve": "model3",
+      "from_pct": 8,
+      "to_pct": 80,
+      "observed_minutes": 28,
+      "expected_points": 15,
+      "peak_minutes": 13.69689,
+      "curve_minutes": 32.87384,
+      "curve_kw": {
+        "n": 15,
+        "mae": 16.7,
+        "bias": -7.7667,
+        "max_abs": 64.0
+      }
+    },
+    {
+      "date": "2020-06-10",
+      "id": "216bf9a9-11f0-437f-9ec6-97ad55a405fe",
+      "season": "summer",
+      "variant": "Nissan Leaf 40kWh N-Connecta 2020",
+      "curve": "leaf",
+      "from_pct": 7,
+      "to_pct": 80,
+      "observed_minutes": 54,
+      "expected_points": 15,
+      "peak_minutes": 36.08238,
+      "curve_minutes": 57.32748,
+      "adjusted_minutes": 57.32748,
+      "prior_power_factor": 1.0,
+      "curve_kw": {
+        "n": 15,
+        "mae": 10.7,
+        "bias": 6.9667,
+        "max_abs": 16.0
+      }
+    },
+    {
+      "date": "2021-03-03",
+      "id": "0f65d093-c3ad-44a8-9cd7-36242d82692a",
+      "season": "winter",
+      "variant": "Tesla Model 3 Long Range AWD 2021",
+      "curve": "model3",
+      "from_pct": 10,
+      "to_pct": 80,
+      "observed_minutes": 30,
+      "expected_points": 15,
+      "peak_minutes": 13.31642,
+      "curve_minutes": 32.48592,
+      "adjusted_minutes": 32.48592,
+      "prior_power_factor": 1.0,
+      "curve_kw": {
+        "n": 15,
+        "mae": 32.0333,
+        "bias": 17.8333,
+        "max_abs": 116.0
+      }
+    },
+    {
+      "date": "2021-06-02",
+      "id": "e15e5264-ccbf-4156-bec1-a2c1bd0a2152",
+      "season": "summer",
+      "variant": "Volkswagen ID.4 77kWh 204hk 1st Max 2021",
+      "curve": "id4",
+      "from_pct": 10,
+      "to_pct": 80,
+      "observed_minutes": 35,
+      "expected_points": 15,
+      "peak_minutes": 24.31579,
+      "curve_minutes": 27.70559,
+      "curve_kw": {
+        "n": 15,
+        "mae": 21.0821,
+        "bias": 21.0821,
+        "max_abs": 44.0
+      }
+    },
+    {
+      "date": "2021-06-02",
+      "id": "5e7cabcd-d2ab-40b9-949c-94777e624ab7",
+      "season": "summer",
+      "variant": "Hyundai IONIQ 5 LR AWD Premium 2021",
+      "curve": "ioniq5",
+      "from_pct": 2,
+      "to_pct": 80,
+      "observed_minutes": 21,
+      "expected_points": 15,
+      "peak_minutes": 15.64581,
+      "curve_minutes": 18.01969,
+      "curve_kw": {
+        "n": 15,
+        "mae": 24.5768,
+        "bias": 24.5768,
+        "max_abs": 78.0
+      }
+    },
+    {
+      "date": "2021-06-02",
+      "id": "0c525d67-7216-4df1-8131-223f5e895f0c",
+      "season": "summer",
+      "variant": "Tesla Model 3 Long Range AWD 2021",
+      "curve": "model3",
+      "from_pct": 9,
+      "to_pct": 80,
+      "observed_minutes": 33,
+      "expected_points": 15,
+      "peak_minutes": 13.50666,
+      "curve_minutes": 32.67799,
+      "adjusted_minutes": 32.67799,
+      "prior_power_factor": 1.0,
+      "curve_kw": {
+        "n": 15,
+        "mae": 9.1,
+        "bias": 2.5,
+        "max_abs": 19.0
+      }
+    },
+    {
+      "date": "2022-01-26",
+      "id": "f09c82f6-cecf-49b8-80f8-a225671c92fb",
+      "season": "winter",
+      "variant": "Volkswagen ID.4 Pro 77kWh 204hk 2022",
+      "curve": "id4",
+      "from_pct": 10,
+      "to_pct": 80,
+      "observed_minutes": 35,
+      "expected_points": 15,
+      "peak_minutes": 24.31579,
+      "curve_minutes": 27.70559,
+      "adjusted_minutes": 35.0,
+      "prior_power_factor": 0.79159,
+      "curve_kw": {
+        "n": 15,
+        "mae": 25.0821,
+        "bias": 25.0821,
+        "max_abs": 48.0
+      }
+    },
+    {
+      "date": "2022-01-26",
+      "id": "107c7504-9a30-475b-91f5-6745fcb89e62",
+      "season": "winter",
+      "variant": "Hyundai IONIQ 5 LR AWD Premium 2021",
+      "curve": "ioniq5",
+      "from_pct": 10,
+      "to_pct": 80,
+      "observed_minutes": 29,
+      "expected_points": 15,
+      "peak_minutes": 14.04111,
+      "curve_minutes": 16.29027,
+      "adjusted_minutes": 18.98455,
+      "prior_power_factor": 0.85808,
+      "curve_kw": {
+        "n": 15,
+        "mae": 92.1768,
+        "bias": 92.1768,
+        "max_abs": 153.0
+      }
+    },
+    {
+      "date": "2022-01-26",
+      "id": "45e1051f-d19b-4465-a6d9-30260f707a2f",
+      "season": "winter",
+      "variant": "Tesla Model 3 Long Range AWD 2021",
+      "curve": "model3",
+      "from_pct": 5,
+      "to_pct": 80,
+      "observed_minutes": 33,
+      "expected_points": 15,
+      "peak_minutes": 14.2676,
+      "curve_minutes": 33.57097,
+      "adjusted_minutes": 33.57097,
+      "prior_power_factor": 1.0,
+      "curve_kw": {
+        "n": 15,
+        "mae": 20.6333,
+        "bias": 9.7667,
+        "max_abs": 48.0
+      }
+    },
+    {
+      "date": "2022-06-01",
+      "id": "732eedb4-b2cf-43cb-898f-f9130301fcdc",
+      "season": "summer",
+      "variant": "Hyundai IONIQ 5 LR RWD Premium 2021",
+      "curve": "ioniq5",
+      "from_pct": 10,
+      "to_pct": 80,
+      "observed_minutes": 25,
+      "expected_points": 15,
+      "peak_minutes": 14.04111,
+      "curve_minutes": 16.29027,
+      "adjusted_minutes": 22.94705,
+      "prior_power_factor": 0.70991,
+      "curve_kw": {
+        "n": 15,
+        "mae": 73.9102,
+        "bias": 73.9102,
+        "max_abs": 145.0
+      }
+    },
+    {
+      "date": "2024-01-31",
+      "id": "7cb5d28e-4d54-4c8a-b4ad-6099c9ba905a",
+      "season": "winter",
+      "variant": "Tesla Model 3 Long Range AWD 2024",
+      "curve": "model3",
+      "from_pct": 10,
+      "to_pct": 80,
+      "observed_minutes": 33,
+      "expected_points": 15,
+      "peak_minutes": 13.31642,
+      "curve_minutes": 32.48592,
+      "adjusted_minutes": 32.48592,
+      "prior_power_factor": 1.0,
+      "curve_kw": {
+        "n": 15,
+        "mae": 21.9667,
+        "bias": 15.5,
+        "max_abs": 69.0
+      }
+    },
+    {
+      "date": "2025-01-15",
+      "id": "193483f1-a5d8-4128-a8f1-bd9101e95bd8",
+      "season": "winter",
+      "variant": "Hyundai IONIQ 5 LR AWD Premium 2024",
+      "curve": "ioniq5",
+      "from_pct": 10,
+      "to_pct": 80,
+      "observed_minutes": 20,
+      "expected_points": 15,
+      "peak_minutes": 14.04111,
+      "curve_minutes": 16.29027,
+      "adjusted_minutes": 25.0,
+      "prior_power_factor": 0.65161,
+      "curve_kw": {
+        "n": 15,
+        "mae": 35.0898,
+        "bias": 10.5102,
+        "max_abs": 69.7647
+      }
+    },
+    {
+      "date": "2025-01-15",
+      "id": "78090860-2853-442b-a3b6-c94a8fed0cdd",
+      "season": "winter",
+      "variant": "Tesla Model 3 Long Range RWD 320hk 2024",
+      "curve": "model3",
+      "from_pct": 10,
+      "to_pct": 80,
+      "observed_minutes": 32,
+      "expected_points": 15,
+      "peak_minutes": 13.31642,
+      "curve_minutes": 32.48592,
+      "adjusted_minutes": 32.48592,
+      "prior_power_factor": 1.0,
+      "curve_kw": {
+        "n": 15,
+        "mae": 16.1,
+        "bias": 6.8333,
+        "max_abs": 38.0
+      }
+    },
+    {
+      "date": "2025-06-04",
+      "id": "f1c357c2-8313-4f17-b490-67ee17840def",
+      "season": "summer",
+      "variant": "Tesla Model 3 Long Range RWD 320hk 2024",
+      "curve": "model3",
+      "from_pct": 10,
+      "to_pct": 80,
+      "observed_minutes": null,
+      "expected_points": 15,
+      "peak_minutes": 13.31642,
+      "curve_minutes": 32.48592,
+      "curve_kw": {
+        "n": 14,
+        "mae": 12.3214,
+        "bias": 9.25,
+        "max_abs": 39.0
+      }
+    }
+  ]
+}
