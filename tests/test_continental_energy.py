@@ -743,6 +743,13 @@ def test_rejoin_can_skip_a_return_to_the_main_road(simulate):
         def departures(self, destination, sites, table, limit):
             return {3: [4]}
 
+        def route(self, origin, destination, table, **kwargs):
+            from probabling.continent.graph import PathResult, cost
+
+            paths = {(0, 2): [0, 1], (0, 3): [0, 2], (3, 2): [4]}
+            ids = np.asarray(paths[origin, destination], dtype=np.uint32)
+            return PathResult(ids, float(cost(table, self.arcs[ids]).sum()), len(ids))
+
         def check_path(self, origin, destination, path):
             current = origin
             for arc in path:
@@ -792,3 +799,31 @@ def test_conditional_charging_keeps_sites_outside_power_shortlist(simulate):
     assert ev["status"] == "ok"
     assert ev["legs"][1]["station"]["probability_of_charging"] < 0.5
     assert not one_stop(network, 0, 2, d, sites, baseline, [])[0]
+
+
+def test_reconnect_respects_energy_and_does_not_change_visit_count(simulate):
+    from probabling.continent.connections import reconnect
+    from probabling.continent.search import Leg
+
+    # A slow direct access street is preferable to the motorway when the
+    # latter's extra distance requires more than the available charge.
+    req = Trip(battery=2, capacity=10, samples=128)
+    drive = Driving(req)
+    net = Line([60, 10, 5, 4, 14])
+    net.arcs["head"][3:] = [1, 2]
+    net.arcs["speed"][3:] = 5
+    first, second = station(1), station(2)
+    legs = (
+        Leg(None, 2, "normal", np.array([3]), first),
+        Leg(first, 6, "steady", np.array([4]), second),
+        Leg(second, 6, "normal", np.array([2]), None),
+    )
+    variants = list(reconnect(net, 0, 3, drive, legs))
+    assert variants
+    for route in variants:
+        assert route[0] is legs[0] and route[-1] is legs[-1]
+        assert route[1].arcs.tolist() == [1]
+        assert route[1].target < 6
+        ev = simulate(net, drive).run(route)
+        assert ev["status"] == "ok"
+        assert ev["stops"] == 2

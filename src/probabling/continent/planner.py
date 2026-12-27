@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, field
 import numpy as np
 
 from .clock import localize
-from .connections import one_stop
+from .connections import one_stop, reconnect
 from .driving import MODES, Driving, Trip
 from .feasibility import find_witness, witness_plans
 from .graph import ASSUMED, TOLL
@@ -410,6 +410,19 @@ class Planner:
             if best:
                 for legs in adjacent_targets(best, driving):
                     evaluate(legs)
+        # Direct connections can remove unnecessary travel between two
+        # branches of a corridor. Never replace the original feasible plan.
+        if diversion is None:
+            best = min(
+                (ev for ev in cache.values() if admissible(ev)),
+                key=lambda ev: ev["score"],
+                default=None,
+            )
+            if best and best["stops"]:
+                for legs in reconnect(n, origin, destination, driving, best.legs):
+                    alternative = evaluate(legs)
+                    if alternative["stops"] >= 2:
+                        evaluate(refine_targets(alternative, driving))
         outcome.alternatives = frontier(cache.values(), for_display=True)
         failures = Counter(ev["status"] for ev in cache.values())
         outcome.diagnostics = {

@@ -10,11 +10,11 @@ from .driving import AC_EFFICIENCY, BASE, DELAY, ENERGY, KM, MODES, TOLLED
 from .search import Leg
 
 
-def _segments(network, driving, site, paths, *, outbound):
+def _segments(network, driving, start, end, paths):
     """Deduplicate equivalent speeds and discard over-budget legs."""
     req = driving.req
-    supply = req.capacity if outbound else req.battery
-    access = driving.approach(site.meters)
+    supply = req.capacity if start else req.battery
+    access = driving.approach(sum(s.meters for s in (start, end) if s))
     seen = set()
     for path in paths:
         if path is None:
@@ -30,10 +30,8 @@ def _segments(network, driving, site, paths, *, outbound):
             needed = driving.required(row[ENERGY], row[KM])
             if needed > supply + 1e-10:
                 continue
-            if outbound:
-                leg = Leg(site, float(min(supply, needed)), mode, ids, None)
-            else:
-                leg = Leg(None, supply, mode, ids, site)
+            target = float(min(supply, needed)) if start else supply
+            leg = Leg(start, target, mode, ids, end)
             yield leg, row
 
 
@@ -117,9 +115,7 @@ def one_stop(network, origin, destination, driving, sites, fastest, nearby):
     used = 0
     for v, path in inbound.items():
         site = sites[v]
-        first = list(
-            _segments(network, driving, site, (quick_in.get(v), path), outbound=False)
-        )
+        first = list(_segments(network, driving, None, site, (quick_in.get(v), path)))
         if not first:
             continue
         last = list(
@@ -127,8 +123,8 @@ def one_stop(network, origin, destination, driving, sites, fastest, nearby):
                 network,
                 driving,
                 site,
+                None,
                 (quick_out.get(v), outbound.get(v)),
-                outbound=True,
             )
         )
         if last:
@@ -140,3 +136,39 @@ def one_stop(network, origin, destination, driving, sites, fastest, nearby):
             [min(choices, key=lambda x: x[1]), min(choices, key=lambda x: x[2])]
         )
     return [item[-1] for item in best], {"sites": used, "options": len(choices)}
+
+
+def reconnect(network, origin, destination, driving, legs):
+    """Test direct connections between successive stops of a complete plan.
+
+    Two individually short branches can combine into an expensive detour.
+    Keep the sequence and try a fresh road search on each leg. The original
+    plan stays in the scorer even when every shortcut is energy-feasible.
+    """
+    driving.range_metric()
+    same, fast = [], []
+    changed = False
+    for leg in legs:
+        start, end = leg.station, leg.destination
+        u = start.node if start else origin
+        v = end.node if end else destination
+        road = network.route(u, v, driving.time, bounds=(1, 0))
+        keep = quick = leg
+        if np.isfinite(road.weight) and not np.array_equal(road.arcs, leg.arcs):
+            options = [
+                candidate
+                for candidate, _ in _segments(
+                    network, driving, start, end, (road.arcs,)
+                )
+            ]
+            if options:
+                # Modes are ordered from fastest to most conservative.
+                quick = options[0]
+                keep = next((x for x in options if x.mode == leg.mode), quick)
+                changed = True
+        same.append(keep)
+        fast.append(quick)
+    if changed:
+        yield tuple(same)
+        if any(a is not b for a, b in zip(same, fast, strict=True)):
+            yield tuple(fast)

@@ -322,7 +322,14 @@ uv run --locked --group continent probabling-na \
    purchasing now and at the next charger in 1% SOC steps using 32
    consumption quantiles. Reconsider speeds between chargers. Check
    adjacent values around the largest discretionary charge with the
-   full simulator. Keep earlier feasible candidates, including baselines.
+   full simulator. On the leading itinerary with stops, search again
+   for the fastest directed road between each pair of successive visits,
+   including the first and last legs. A shortcut must fit the energy
+   budget. Compare retaining the original cruising policies where
+   feasible with using the fastest feasible policy on changed legs.
+   Refine the resulting partial charges and score the entire trip.
+   Active diversions keep their separate approach and tolerance checks.
+   Keep earlier feasible candidates, including baselines.
    This construction limits regression against those baselines. It does
    not establish optimality against all possible routes.
 7. **Return a frontier.** Rank by expected euros plus the value of time,
