@@ -117,7 +117,7 @@ def test_weighted_timing_energy_and_power_with_independent_validation():
     assert result["kwh_sd"] ** 2 > sum(step["kwh_sd"] ** 2 for step in result["legs"])
     assert result["reach_mc_se"] > 0
     stop = result["legs"][1]["station"]
-    assert 34 < stop["power_50_kw"] < 37 and 0.85 < stop["power_50_kw_sd"] < 1.5
+    assert 33 < stop["power_50_kw"] < 35 and 0.85 < stop["power_50_kw_sd"] < 1.5
     assert 0 < stop["session_kw"] <= stop["kw"]
     assert stop["minutes_sd"] > stop["plug_minutes_sd"] > 0
     assert result["pause_sd"] == stop["minutes_sd"]

@@ -19,8 +19,8 @@ COLD_RATIO = 81 / 130
 
 
 def acceptance(temperature_c):
-    """Illustrative cold-pack response, normalized at 20 C and above."""
-    return COLD_RATIO ** (np.maximum(0, 20 - np.asarray(temperature_c)) / 27)
+    """Illustrative cold-pack response, normalized at 23 C and above."""
+    return COLD_RATIO ** (np.maximum(0, 23 - np.asarray(temperature_c)) / 30)
 
 
 def mean_one(z, relative_sd):

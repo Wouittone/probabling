@@ -108,10 +108,10 @@ def test_reference_temperature_and_paired_cold_tests():
         ]
     assert len(values) == 7
     assert acceptance(-7) == pytest.approx(np.median(values))
-    assert acceptance(20) == acceptance(27) == 1
-    warm = field(replace(CALM, temperature_c=20))
+    assert acceptance(23) == acceptance(27) == 1
+    warm = field(replace(CALM, temperature_c=23))
     cold = field(replace(CALM, temperature_c=-7))
-    preheated = field(replace(CALM, temperature_c=-7, pack_warming_c=27))
+    preheated = field(replace(CALM, temperature_c=-7, pack_warming_c=30))
     s = station(1, 350)
     assert warm.session(s).power_kw(0.5)[0] == preheated.session(s).power_kw(0.5)[0]
     assert warm.session(s).minutes(10, 50, 77)[0] == pytest.approx(
@@ -121,7 +121,7 @@ def test_reference_temperature_and_paired_cold_tests():
 
 def test_power_sd_is_relative_to_the_conditional_arithmetic_mean():
     f = field(
-        replace(CALM, temperature_c=20, power_relative_sd=0.03),
+        replace(CALM, temperature_c=23, power_relative_sd=0.03),
         curve="leaf",
         samples=32768,
     )
