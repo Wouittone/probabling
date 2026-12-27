@@ -42,8 +42,13 @@ def key(year, make, name):
     return int(year), clean(make), clean(name)
 
 
-def road_loads(sources=SOURCES, *, include_mass=False):
+def road_loads(sources=SOURCES, *, include_mass=False, paired_tests=False):
     loads = defaultdict(set)
+    if paired_tests:
+        procedures = {"Charge Depleting UDDS", "Charge Depleting Highway"}
+    else:
+        procedures = {"Multi-Cycle Test (MCT)"}
+    available = defaultdict(set)
     for name in sources:
         if not name.endswith(".xlsx"):
             continue
@@ -55,10 +60,10 @@ def road_loads(sources=SOURCES, *, include_mass=False):
             if include_mass:
                 columns.append(names.index("Equivalent Test Weight (lbs.)"))
             for row in rows:
+                procedure = row[names.index("Test Procedure Description")]
                 if (
                     row[names.index("Test Fuel Type Description")] == "Electricity"
-                    and row[names.index("Test Procedure Description")]
-                    == "Multi-Cycle Test (MCT)"
+                    and procedure in procedures
                     and row[names.index("Analytically Derived FE?")] == "No"
                 ):
                     k = key(
@@ -67,9 +72,10 @@ def road_loads(sources=SOURCES, *, include_mass=False):
                         row[names.index("Represented Test Veh Model")],
                     )
                     loads[k].add(tuple(row[i] for i in columns))
+                    available[k].add(procedure)
         finally:
             wb.close()
-    return loads
+    return {k: values for k, values in loads.items() if available[k] == procedures}
 
 
 def labels(years=("2025", "2026")):

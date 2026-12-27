@@ -60,3 +60,46 @@ def test_test_weight_is_part_of_cycle_match(cycles):
     (row,) = match(*args, {k: {(*abc, 4000)}}, {k: [rating]})
     assert row["kg"] == pytest.approx(4000 * 0.45359237)
     assert row["adjusted_city"] == pytest.approx(row["raw_city"] * 0.95)
+
+
+def test_published_cycle_groups_and_scales(cycles):
+    import csv
+    import json
+    from pathlib import Path
+
+    from probabling.continent.calibration import model
+
+    result = json.loads(Path("benchmarks/cycles.json").read_text())
+    with Path("benchmarks/cycles.csv").open() as stream:
+        values = list(csv.DictReader(stream))
+    assert result["cycle_seconds"] == [1369, 765]
+    np.testing.assert_allclose(result["cycle_km"], [11.99024, 16.50655], atol=1e-5)
+    fit = model()["energy"]
+    reference = result["calibration_2024"]
+    ratios = [
+        np.divide(reference["labels"][car], reference["raw"][car]) for car in fit["abc"]
+    ]
+    np.testing.assert_allclose(np.mean(ratios, axis=0), reference["scale"])
+    seen = set()
+    for row in values:
+        name = cycles["key"](row["year"], row["make"], row["model"])
+        assert name not in seen and name[0] != 2024
+        seen.add(name)
+        for key in row:
+            if key not in ("year", "make", "model"):
+                row[key] = float(row[key])
+        proxy = cycles["predict"]([row[k] for k in ("a", "b", "c")], fit)
+        for col, label in enumerate(("city", "highway")):
+            assert row["proxy_" + label] == pytest.approx(proxy[col], abs=5.1e-7)
+            assert row["adjusted_" + label] == pytest.approx(
+                row["raw_" + label] * reference["scale"][col], abs=1.2e-6
+            )
+    metrics = cycles["metrics"]
+    for year, group in result["by_year"].items():
+        assert metrics([r for r in values if r["year"] == year]) == group
+    for years, group in [
+        ({"2022", "2023"}, "earlier_paired_tests"),
+        ({"2025", "2026"}, "previously_evaluated_years"),
+        ({"2027"}, "additional_years"),
+    ]:
+        assert metrics([r for r in values if r["year"] in years]) == result[group]

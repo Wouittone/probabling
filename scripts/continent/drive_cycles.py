@@ -23,7 +23,7 @@ SCHEDULES = {
         "e48e278a40312dfe84d31b5f448b601e7046c72487a6a20d3db1d4f85fb3e10a",
     ),
 }
-UNSEEN = {
+PAIRED = {
     "2022.xlsx": (
         "https://www.epa.gov/system/files/documents/2023-06/22-testcar-2023-06-13.xlsx",
         "857edfa5d344660f9f401afbe68d9007f0102bd3292a735d2ba3b0750ad62111",
@@ -32,6 +32,8 @@ UNSEEN = {
         "https://www.epa.gov/system/files/documents/2024-05/23-testcar-2024-05-17_0.xlsx",
         "985fc3090c1e913168ab8147b9173735e25b7bc5b086ea4df60dd659de9c030e",
     ),
+}
+UNSEEN = {
     "2027.xlsx": (
         "https://www.epa.gov/system/files/documents/2026-11/27-testcar-2026-11-24.xlsx",
         "7269b6bae4ca58bddd2d805a46408d034e70523ca81257d5daa065bbdc69e454",
@@ -180,17 +182,19 @@ def metrics(rows):
 
 def run(output):
     VALIDATION.mkdir(exist_ok=True, parents=True)
-    for name, (url, digest) in (SOURCES | UNSEEN | SCHEDULES).items():
+    for name, (url, digest) in (SOURCES | UNSEEN | PAIRED | SCHEDULES).items():
         download(VALIDATION / name, url, digest)
     cycles = [schedule(VALIDATION / path) for path in SCHEDULES]
     fit = model()["energy"]
     calibration = calibrate(cycles, fit)
     fresh_years = {int(Path(f).stem) for f in UNSEEN}
-    years = fresh_years | {2025, 2026}
+    earlier = {int(Path(f).stem) for f in PAIRED}
+    years = fresh_years | {2025, 2026} | earlier
     loads = road_loads(SOURCES | UNSEEN, include_mass=True)
+    loads.update(road_loads(PAIRED, include_mass=True, paired_tests=True))
     ratings = labels({str(y) for y in years})
     rows = match(cycles, fit, calibration["scale"], loads, ratings)
-    old = [r for r in rows if r["year"] not in fresh_years]
+    old = [r for r in rows if r["year"] in (2025, 2026)]
     fresh = [r for r in rows if r["year"] in fresh_years]
     familiar = {key(r["year"], r["make"], r["model"])[1:] for r in old}
     for group in labels(("2024",)).values():
@@ -209,6 +213,7 @@ def run(output):
         "previously_evaluated_years": metrics(old),
         "additional_years": metrics(fresh),
         "additional_years_excluding_familiar_names": metrics(other),
+        "earlier_paired_tests": metrics([r for r in rows if r["year"] in earlier]),
         "by_year": {
             year: metrics([r for r in rows if r["year"] == year])
             for year in sorted(years)

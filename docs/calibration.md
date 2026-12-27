@@ -162,6 +162,64 @@ errors](../benchmarks/transfer.json) can be regenerated with
 Contains information licensed under the
 [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
 
+### Acceleration and braking on EPA schedules
+
+The city bias prompted an additional check of how well road load and
+mass transfer to other vehicles. [Fiori, Ahn and Rakha (2016)](https://doi.org/10.1016/j.apenergy.2016.01.097)
+motivate a power-based model that accounts for braking. We use a
+simplified work balance with the EPA's one-second [urban and highway
+speed traces](https://www.epa.gov/vehicle-and-fuel-emissions-testing/dynamometer-drive-schedules).
+The UDDS covers 11.99 km in 1,369 seconds and the highway schedule
+covers 16.51 km in 765 seconds.
+
+On each interval interpolate speed linearly. Integrate road-load force
+times speed with Simpson's rule, then add the change in kinetic energy
+using the equivalent test weight. Divide positive wheel work by 0.90
+and multiply negative work by 0.60. Add 700 J of auxiliary load for
+every second, including stops. Convert pack energy to grid energy using
+90% efficiency. These two schedules alone omit other test conditions
+and adjustments used for published ratings.
+
+For each schedule, estimate one correction by averaging the four 2024
+ratios of published rating to calculated consumption. The multipliers
+are 1.084 city and 1.322 highway. With each of those four cars withheld
+in turn, mean absolute percentage error was 4.25% and 3.47% respectively.
+The [calculation](../scripts/continent/drive_cycles.py) and the model
+year 2027 comparison were fixed in commit `f2b011a` before computing
+the additional results.
+
+The new comparison requires an unambiguous test weight as well as a
+single set of road-load coefficients. The 2027 workbook includes models
+already present in earlier years. The unfamiliar-name subset excludes
+the names in the four-car calibration and in the 2025–26 comparison.
+The 2022–23 [EPA workbooks](https://www.epa.gov/compliance-and-fuel-economy-data/data-cars-used-testing-fuel-economy)
+had no Multi-Cycle Test rows. A separate analysis required both electric
+charge-depleting UDDS and highway records with the same coefficients and
+weight, matched to a unique Canadian battery EV rating.
+
+| Model years | Labels | Fixed-speed error, city / highway | Unadjusted cycle error | Adjusted cycle error |
+| --- | ---: | ---: | ---: | ---: |
+| 2025–26, previously inspected | 44 | 13.48% / 4.09% | 14.21% / 24.69% | 7.61% / 2.96% |
+| 2027 | 26 | 15.40% / 5.60% | 15.62% / 25.07% | 9.66% / 3.23% |
+| 2027, unfamiliar names only | 15 | 17.65% / 6.65% | 16.98% / 25.35% | 10.84% / 3.34% |
+| 2022–23, paired tests | 69 | 16.14% / 7.92% | 17.95% / 25.97% | 12.26% / 7.16% |
+
+Errors are mean absolute percentages across model years. The comparison
+changes the correction method as well as the speed trace. It cannot
+isolate the effect of braking. For 2027 the adjusted predictions were
+closer on 24 of 26 city labels and 18 of 26 highway labels. Resampling
+make/model names with replacement 10,000 times gave a 95% percentile
+range for the city error change of −7.49 to −3.84 percentage points.
+For the earlier paired tests, the highway range included zero
+(−2.73 to +0.34 points). These ranges describe variability within the
+matched panel. Selection and trim mismatches remain possible.
+
+The planner retains speed-dependent road costs. A prescribed speed trace
+cannot directly predict a driver's future acceleration on each road.
+The test also does not establish real-world battery reliability. See
+[per-vehicle results](../benchmarks/cycles.csv) and [grouped errors](../benchmarks/cycles.json).
+Reproduce both with `uv run --locked --group continent python scripts/continent/drive_cycles.py`.
+
 ### Terrain sensitivity
 
 The optional [NOAA ETOPO 2022 surface grid](https://doi.org/10.25921/fd45-gt74)
