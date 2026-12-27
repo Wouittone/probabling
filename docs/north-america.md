@@ -301,6 +301,16 @@ Its simultaneous lower bounds can tighten when the candidate count grows.
 See the [earlier combined search](../benchmarks/north-america/multileg/README.md#adding-level-2-sites)
 for examples of missed DC routes.
 
+For the same road path and search budget, the second pass can filter
+the first pass's unpruned detours to DC sites. If the fastest road takes
+at most an hour, the two inventories can also share the four directed
+road sweeps used to evaluate a single stop. The planner ranks the DC
+options separately **before** it discards slower candidates. These
+results are local to the current request. It repeats searches when the
+station order differs, an outage is active or the shortcut index covers
+only part of the inventory. This preserves the handling of equal-cost
+routes and site exclusions.
+
 The [US Department of Energy's equipment guide](https://afdc.energy.gov/fuels/electricity-stations)
 gives a Level 2 range of 2.9–19.2 kW. The importer keeps public,
 in-service, unrestricted sites with a positive port count and a reported

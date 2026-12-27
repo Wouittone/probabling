@@ -8,6 +8,41 @@ from time import perf_counter
 import pytest
 
 
+def test_inventory_experiment_requires_identical_alternative_paths(monkeypatch):
+    from types import SimpleNamespace
+
+    pytest.importorskip("scipy")
+    monkeypatch.syspath_prepend("scripts/continent")
+    trial = runpy.run_path("scripts/continent/inventory_trials.py")
+    log = []
+
+    class Case:
+        def __init__(self, arc):
+            self.network = SimpleNamespace()
+            self.arc = arc
+
+        def plan(self, *args):
+            log.append(self.arc)
+            self.network.sweeps += 1
+            return SimpleNamespace(
+                status="ok",
+                alternatives=[{"score": 5}],
+                as_dict=lambda net, paths=True: {"arcs": [self.arc] if paths else []},
+            )
+
+    planners = {"shared": Case(2), "separate": Case(2)}
+    order = ["separate", "shared"]
+    row = trial["compare"](planners, 0, 3, object(), order)
+    assert row["shared_sweeps"] == row["separate_sweeps"] == 1
+    assert row["score"] == 5 and len(row["sha256"]) == 64
+    report = trial["summarize"]([row])
+    assert report["statuses"] == {"ok": 1}
+    planners["shared"].arc = 1
+    with pytest.raises(ValueError, match="changed a recommendation"):
+        trial["compare"](planners, 0, 3, object(), reversed(order))
+    assert log == [2, 2, 1, 2]
+
+
 @pytest.mark.parametrize(
     "extra", [{"via_minutes": 0}, {"charge_step": 1}, {"station_links": True}]
 )
