@@ -10,11 +10,11 @@ from .driving import BASE, ENERGY, KM, Driving
 from .energy import (
     Inventory,
     cdf,
+    conditional_se,
     limit,
     moments,
     probability,
     quantile,
-    standard_error,
 )
 from .search import Leg
 from .simulate import Simulation
@@ -254,12 +254,8 @@ class Comparison:
                     full_reach=full,
                 )
                 if self.sim.weather:
-                    # Delta-method SE for a ratio with the same weather draws.
-                    error = standard_error(
-                        per_state - row["reach"] * cdf(prefix.safe, sigma)
-                    )
-                    row["reach_mc_se"] = (
-                        error / prefix_chance if error is not None else None
+                    row["reach_mc_se"] = conditional_se(
+                        cdf(prefix.safe, sigma), per_state
                     )
                 if j != self.last:
                     row["direct_finish_full"] = self.chance(

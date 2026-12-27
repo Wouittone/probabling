@@ -56,6 +56,36 @@ def quantile(demand, sigma, q):
     return brentq(residual, 0, upper, xtol=1e-10)
 
 
+def leg_budget(demand, extra, floor, sigma, q):
+    """Compare a departure floor and a marginal quantile in the same SD units.
+
+    Both include the unused diversion allowance. The shared multiplier
+    applies to demand and allowance together. The driver may have surplus
+    from an earlier charge, so this is not the conditional reach calculation.
+    """
+    exposure = demand + extra
+    mean, sd = moments(exposure, sigma)
+    needed = quantile(exposure, sigma, q)
+    return {
+        "mean_kwh": mean,
+        "sd_kwh": sd,
+        "allowance_mean_kwh": extra,
+        "floor_margin_sd": (floor - mean) / sd if sd else None,
+        "standalone_required_kwh": needed,
+        "standalone_required_sd": (needed - mean) / sd if sd else None,
+    }
+
+
+def conditional_se(prefix, current):
+    """Delta-method SE of a conditional reach estimate on paired draws."""
+    denominator = float(np.mean(prefix))
+    if not denominator:
+        return None
+    conditional = float(np.mean(current)) / denominator
+    se = standard_error(current - conditional * prefix)
+    return se / denominator if se is not None else None
+
+
 @dataclass(frozen=True)
 class Inventory:
     """For each past departure, retain its floor and demand since then.

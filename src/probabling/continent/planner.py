@@ -372,6 +372,9 @@ class Planner:
                 cache.values()
             )
         outcome.alternatives = frontier(cache.values(), for_display=True)
+        if sim.weather:
+            for option in outcome.alternatives:
+                sim.describe_energy(option)
         failures = Counter(ev["status"] for ev in cache.values())
         outcome.diagnostics = {
             **outcome.diagnostics,

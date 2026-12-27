@@ -14,7 +14,15 @@ from .aggregates import STALE_DAYS
 from .calibration import model
 from .clock import Clock
 from .driving import AC_EFFICIENCY, BASE, DELAY, ENERGY, ESTIMATED, KM, TOLLED
-from .energy import Inventory, cdf, joint_floors, moments, probability, standard_error
+from .energy import (
+    Inventory,
+    cdf,
+    conditional_se,
+    joint_floors,
+    leg_budget,
+    moments,
+    standard_error,
+)
 from .graph import cost
 from .weather import Weather
 
@@ -237,18 +245,37 @@ class Simulation:
             for leg, target in zip(legs, amounts, strict=True)
         )
 
-    def _weather_reliability(self, legs):
+    def _prefixes(self, legs):
         state = Inventory()
-        chances = []
         prefix = 1.0
         for leg in legs:
             demand, extra = self.exposure(leg)
             state = state.advance(leg.target, demand, extra)
-            reach = probability(state.safe, self.sigma)
+            current = cdf(state.safe, self.sigma)
+            yield state, demand, extra, prefix, current
+            prefix = current
+
+    def describe_energy(self, ev):
+        """Solve marginal energy quantiles only for the displayed alternatives."""
+        for leg, step, row in zip(
+            ev.legs, ev["legs"], self._prefixes(ev.legs), strict=True
+        ):
+            _, demand, extra, previous, current = row
+            step["energy_budget"] = leg_budget(
+                demand, extra, leg.target, self.sigma, self.req.reach
+            )
+            step["reach_mc_se"] = conditional_se(previous, current)
+            step["cumulative_reach"] = float(np.mean(current))
+
+    def _weather_reliability(self, legs):
+        chances = []
+        prefix = 1.0
+        for state, demand, extra, _, current in self._prefixes(legs):
+            reach = float(np.mean(current))
             conditional = reach / prefix if prefix else 0.0
             chances.append((conditional, extra, demand))
             prefix = reach
-        return cdf(state.arrival, self.sigma), cdf(state.safe, self.sigma), chances
+        return cdf(state.arrival, self.sigma), current, chances
 
     def _reliability(self, legs):
         if self.weather:

@@ -11,6 +11,8 @@ pytest.importorskip("scipy")
 from probabling.continent.energy import (
     Inventory,
     cdf,
+    conditional_se,
+    leg_budget,
     limit,
     moments,
     probability,
@@ -34,6 +36,30 @@ def test_quantile_is_not_a_gaussian_sd_rule_for_a_skew_mixture():
     assert probability(limit(need, d), 0.08) == pytest.approx(0.999, abs=1e-12)
     assert abs((need - mu) / sd - 3.09) > 0.2
     assert quantile(d, 0.08, 0.95) < need
+
+
+def test_floor_and_required_margin_use_the_same_distribution_with_diversion():
+    demand = np.array([4.0, 5, 6, 9])
+    budget = leg_budget(demand, 2, 10, 0.08, 0.999)
+    mu, sd = moments(demand + 2, 0.08)
+    assert budget["mean_kwh"] == mu
+    assert budget["sd_kwh"] == sd
+    assert budget["allowance_mean_kwh"] == 2
+    assert budget["floor_margin_sd"] == pytest.approx((10 - mu) / sd)
+    kwh = budget["standalone_required_kwh"]
+    assert probability(limit(kwh, demand + 2), 0.08) == pytest.approx(0.999)
+    assert budget["standalone_required_sd"] == pytest.approx((kwh - mu) / sd)
+    empty = leg_budget(demand * 0, 0, 10, 0.08, 0.999)
+    assert empty["standalone_required_kwh"] == 0
+    assert empty["standalone_required_sd"] is empty["floor_margin_sd"] is None
+
+
+def test_conditional_reach_se_uses_paired_prefix_probabilities():
+    prefix = np.array([0.75, 0.95, 0.80, 0.60])
+    assert conditional_se(prefix, 0.5 * prefix) == pytest.approx(0)
+    assert conditional_se(1.0, prefix) == pytest.approx(prefix.std(ddof=1) / 2)
+    assert conditional_se(prefix * 0, prefix * 0) is None
+    assert conditional_se(1.0, prefix[:1]) is None
 
 
 def test_preserve_carry_and_joint_events_even_for_opposing_winds():
@@ -225,6 +251,17 @@ def test_planner_increases_targets_and_respects_maximum_stops_with_conditions():
     assert best["minutes_sd"] > 0
     assert all(leg["kwh_sd"] > 0 for leg in best["legs"])
     assert all(leg["station"]["power_50_kw_sd"] > 0 for leg in best["legs"][1:])
+    for option in result.alternatives:
+        prefix = 1.0
+        for leg in option["legs"]:
+            prefix *= leg["energy_confidence"]
+            assert leg["cumulative_reach"] == pytest.approx(prefix)
+            assert leg["reach_mc_se"] >= 0
+            budget = leg["energy_budget"]
+            assert budget["floor_margin_sd"] == pytest.approx(
+                (leg["target_kwh"] - leg["kwh"]) / leg["kwh_sd"]
+            )
+        assert prefix == pytest.approx(option["reach"])
     fixed = result.baselines["fixed80"]
     if fixed:
         assert all(leg.target == 0.8 * req.capacity for leg in fixed.legs[1:])
