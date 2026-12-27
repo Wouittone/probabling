@@ -53,3 +53,46 @@ def test_fit_does_not_read_future_observations(field):
     assert b["battery_kwh"]["default"]["q999_coverage"] == 0
     assert a["minutes"]["default"]["p95_coverage"] == 1
     assert b["minutes"]["default"]["p95_coverage"] == 0
+
+
+@pytest.fixture
+def climate(field, monkeypatch):
+    monkeypatch.syspath_prepend("scripts/continent")
+    return runpy.run_path("scripts/continent/cabin.py")
+
+
+def test_time_weighted_heating_and_cooling_power(climate):
+    records = [
+        (2, t, 42, -83, 60, 10, -1, 400, ac, heat)
+        for t, ac, heat in [(0, 100, 500), (1000, 200, 2000), (5000, 100, 1500)]
+    ]
+    assert climate["power"](records) == pytest.approx((1.4 + 4 * 1.9) / 5)
+    assert climate["power"]([records[0][:-1] + (float("nan"),), *records[1:]]) is None
+    with pytest.raises(ValueError):
+        climate["power"](records[::-1])
+
+
+def test_local_cabin_estimate_holds_out_vehicle_and_time(climate):
+    from dataclasses import replace
+
+    import numpy as np
+
+    target = climate["Drive"](b"A", False, -7, 5, 1, 5, 5, 12, np.array([]))
+    others = [
+        replace(target, early=True, cabin_kw=7),
+        replace(target, vehicle=b"B", early=True, temperature=-9, cabin_kw=0.5),
+        replace(target, vehicle=b"B", early=True, temperature=-4, cabin_kw=6),
+        replace(target, vehicle=b"C", early=False, temperature=-7, cabin_kw=1.5),
+    ]
+    result = climate["estimate"](target, others)
+    assert result["laboratory"] == 2.2
+    assert result["other_vehicles"] == pytest.approx(22.5 / 11)
+    assert result["observed_after_trip"] == 5
+    assert (
+        climate["estimate"](replace(target, temperature=-20), others)["other_vehicles"]
+        == 4.1
+    )
+    assert (
+        climate["estimate"](replace(target, temperature=40), others)["laboratory"]
+        == 1.1
+    )

@@ -58,7 +58,7 @@ class Fragment:
 def integrate(records):
     # VED logs voltage in V, charging current positive in A and time in ms.
     # Use net battery energy including regenerative braking and accessories.
-    day, stamp, y, x, speed, temp, current, voltage = np.asarray(records).T
+    day, stamp, y, x, speed, temp, current, voltage = np.asarray(records).T[:8]
     if len(day) < 2:
         return "singleton"
     if not all(
@@ -88,7 +88,8 @@ def integrate(records):
     )
 
 
-def fragments():
+def battery_records():
+    """Keep grouping keys and measurements in memory for local evaluation."""
     book = load_workbook(FOLDER / "cars.xlsx", read_only=True)
     ids = {str(r[0]).encode() for r in book.active.values if r[1] == "EV"}
     book.close()
@@ -105,14 +106,19 @@ def fragments():
                     continue
                 row = line.split(b",")
                 trips[row[1], row[2]].append(
-                    tuple(float(row[j]) for j in (0, 3, 4, 5, 6, 10, 15, 17))
+                    tuple(float(row[j]) for j in (0, 3, 4, 5, 6, 10, 15, 17, 13, 14))
                 )
             if process.wait():
                 raise RuntimeError(f"Unable to decode {archive}")
+    for (vehicle, _), group in trips.items():
+        yield vehicle, sorted(group, key=lambda x: x[1])
+
+
+def fragments():
     count = Counter()
     usable = []
-    for group in trips.values():
-        reading = integrate(sorted(group, key=lambda x: x[1]))
+    for _, group in battery_records():
+        reading = integrate(group)
         if isinstance(reading, str):
             count[reading] += 1
         else:
@@ -129,7 +135,7 @@ def sources():
         download(FOLDER / file, link, digest)
 
 
-def predict(network, fragment):
+def route(network, fragment):
     try:
         u, d1 = network.snap(fragment.origin, radius=250)
         v, d2 = network.snap(fragment.destination, radius=250)
@@ -151,11 +157,20 @@ def predict(network, fragment):
     if not math.isfinite(path.weight):
         return "disconnected"
     network.check_path(u, v, path.arcs)
-    leg = Leg(None, req.battery, "normal", path.arcs, None)
+    return driving, path.arcs, max(d1, d2)
+
+
+def predict(network, fragment):
+    match = route(network, fragment)
+    if isinstance(match, str):
+        return match
+    driving, arcs, snap = match
+    req = driving.req
+    leg = Leg(None, req.battery, "normal", arcs, None)
     ev = Simulation(network, driving).run((leg,))
     return {
-        "train": t < CUTOFF,
-        "max_snap_m": max(d1, d2),
+        "train": fragment.when < CUTOFF,
+        "max_snap_m": snap,
         "temp": fragment.temp,
         "obs_min": fragment.minutes,
         "obs_km": fragment.km,
