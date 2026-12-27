@@ -1,0 +1,17 @@
+id,used_shortcut,indexed_ms,indexed_settled,dijkstra_ms,dijkstra_settled,road_check
+san-jose-carson-city,True,41.578,29326,1134.907,791880,equal
+riverside-fresno,True,151.696,44458,10267.445,1804676,equal
+santa-fe-durango,True,23.37,14432,206.981,127836,equal
+cheyenne-salt-lake,True,20.885,21544,1441.714,828138,equal
+tulsa-shreveport,True,66.163,45086,15405.82,1875326,equal
+birmingham-cincinnati,True,98.53,58645,6310.615,3888943,equal
+madison-grand-rapids,True,57.682,55056,2822.706,2278992,equal
+bangor-providence,True,13.774,15517,392.368,670174,equal
+vancouver-kelowna,True,17.717,9062,69.197,159584,equal
+medicine-hat-banff,True,12.535,14526,179.658,146967,equal
+prince-albert-regina,True,7.554,11673,61.791,106710,equal
+ottawa-trois-rivieres,True,9.075,13540,123.965,269366,equal
+san-luis-potosi-mexico,True,51.568,37872,1100.892,1583712,equal
+guadalajara-mazatlan,True,16.228,36871,200.893,380496,equal
+bellingham-kamloops,True,7.876,12426,38.918,120470,equal
+el-paso-chihuahua,True,12.242,18631,173.216,324712,equal

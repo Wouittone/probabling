@@ -8,6 +8,7 @@ classes of restricted access. The [audit](audit.json) counts 30,849
 unsupported turn rules. This is a fixed research network as of 25 December
 2026. Station status, traffic, weather, local regulations and travel costs
 can differ from the model.
+See the [curve-aware station search](taper/) for a paired comparison on 160 requests.
 
 **Try the results offline.** Run the following in the repository root with
 Python 3. No network connection, external Python packages or road database

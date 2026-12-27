@@ -1180,3 +1180,31 @@ def test_reruns_preserve_every_recommendation(first, second):
                     assert int(a[field]) >= int(b[field])
                 elif field != "ms" and not field.endswith("_ms"):
                     assert a[field] == b[field]
+
+
+def test_curve_selection_matches_prior_shortlist_and_frozen_reference(monkeypatch):
+    import runpy
+
+    monkeypatch.syspath_prepend("scripts/continent")
+    compare = runpy.run_path("scripts/continent/taper_trials.py")["compare"]
+    root = DATA / "taper"
+    for name in ("taper", "via"):
+        assert compare(DATA, name) == load(root / "paired.json")[name]
+        keys = {r["id"] for r in read(DATA.parent / f"{name}.csv")}
+        for folder in ["control", "expanded"] if name == "taper" else ["expanded"]:
+            rows = read(root / folder / f"{name}.csv")
+            meta = load(root / folder / f"{name}.json")
+            assert meta["graph"] == load(DATA / "grid.json")["graph"]
+            assert {(r["id"], r["curve"]) for r in rows} == set(product(keys, CURVES))
+            check_summary(meta, rows)
+            assert all(float(r["reach"]) >= 0.999 for r in rows if r["status"] == "ok")
+            assert {r["id"] for r in read(root / folder / f"{name}-roads.csv")} == keys
+    ref = root / "reference/taper-battery-dijkstra"
+    verify_reference_scores(
+        read(ref.with_suffix(".csv")), load(ref.with_suffix(".json"))["all"]
+    )
+    for a, b in zip(
+        read(DATA / "via/development.csv"), read(root / "development.csv"), strict=True
+    ):
+        assert all(a[k] == b[k] for k in ("panel", "id", "curve", "reference_score"))
+        assert float(b["score"]) < float(a["reference_score"])
