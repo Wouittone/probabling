@@ -17,7 +17,7 @@ from pathlib import Path
 from time import perf_counter
 
 import numpy as np
-from audit import require, spans
+from audit import isolated_vertices, junction_census, require, spans
 
 from probabling.charging import CURVES
 from probabling.continent.driving import ENERGY, Driving, Trip
@@ -65,7 +65,13 @@ def coverage(net, metric, access, capacity, rate):
     for i in range(0, net.stats["junctions"], 500000):
         stop = min(i + 500000, net.stats["junctions"])
         key = cells(net.coords[i:stop])
-        remaining = onward[i:stop]
+        isolated = isolated_vertices(net, i, stop)
+        # A filtered road can leave its declared restriction or barrier
+        # junction in the index. It has no road access in either direction.
+        require(np.isinf(onward[i:stop][isolated]).all(), "isolated charger")
+        add("isolated_slots", key[isolated])
+        key = key[~isolated]
+        remaining = onward[i:stop][~isolated]
         add("junctions", key)
         add("connected", key[np.isfinite(remaining)])
         for soc in LEVELS:
@@ -102,8 +108,14 @@ def coverage(net, metric, access, capacity, rate):
     require(np.all(tight_in | np.isinf(incoming)), "forward path certificate")
     require(np.all(tight_out | np.isinf(onward)), "reverse path certificate")
     require(totals["arcs"].sum() == net.stats["arcs"], "arc total")
-    require(totals["junctions"].sum() == net.stats["junctions"], "junction total")
-    keys = np.flatnonzero(totals["junctions"] + totals["arcs"])
+    require(
+        totals["junctions"].sum() + totals["isolated_slots"].sum()
+        == net.stats["junctions"],
+        "junction total",
+    )
+    keys = np.flatnonzero(
+        totals["junctions"] + totals["arcs"] + totals["isolated_slots"]
+    )
     return {
         cell_name(k): {name: int(row[k]) for name, row in totals.items()} for k in keys
     }
@@ -128,14 +140,34 @@ def write_results(dest, data, settings):
     buf = io.StringIO()
     writer = None
     profiles = {}
+    outside = None
     for curve in CURVES:
         info = profiles[curve] = {}
         for mode in MODES:
-            records = data[curve, mode]
+            records = {}
+            excluded = {}
+            for key, row in data[curve, mode].items():
+                if row["junctions"] or row["arcs"]:
+                    records[key] = row
+                else:
+                    excluded[key] = row["isolated_slots"]
+            if outside is None:
+                outside = excluded
+            require(outside == excluded, "same unused slots outside road cells")
             info[mode] = {
                 k: sum(r[k] for r in records.values())
                 for k in next(iter(records.values()))
             }
+            if "census" in settings:
+                require(
+                    info[mode]["isolated_slots"] + sum(excluded.values())
+                    == settings["census"]["isolated_junction_slots"],
+                    "all isolated junction slots counted",
+                )
+                require(
+                    info[mode]["junctions"] == settings["census"]["road_junctions"],
+                    "all road junctions counted",
+                )
             if writer is None:
                 writer = csv.DictWriter(
                     buf, ["curve", "mode", "id", *info[mode]], lineterminator="\n"
@@ -153,6 +185,7 @@ def write_results(dest, data, settings):
                 )
                 if field in (
                     "junctions",
+                    "isolated_slots",
                     "connected",
                     "arcs",
                     "dm",
@@ -160,13 +193,12 @@ def write_results(dest, data, settings):
                     "connected_dm",
                 ):
                     require(improved == value, "connectivity invariant")
+    report = {**settings, "outside_road_cells": outside, "profiles": profiles}
+    summary = json.dumps(report, indent=2, allow_nan=False) + "\n"
     (dest / "charger-access.csv.gz").write_bytes(
         gzip.compress(buf.getvalue().encode(), mtime=0)
     )
-    report = {**settings, "profiles": profiles}
-    (dest / "charger-access.json").write_text(
-        json.dumps(report, indent=2, allow_nan=False) + "\n"
-    )
+    (dest / "charger-access.json").write_text(summary)
     return report
 
 
@@ -176,6 +208,7 @@ def run(graph, output, workers):
     req = Trip()
     settings = {
         "graph": net.stats,
+        "census": junction_census(net),
         "terrain": net.terrain,
         "calibrated_limits": net.calibrated,
         "stations_sha256": hashlib.sha256(

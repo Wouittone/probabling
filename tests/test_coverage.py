@@ -6,7 +6,9 @@ import runpy
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 
@@ -26,6 +28,42 @@ def test_offline_grid_preview_from_outside_checkout(tmp_path):
     assert data["arcs"] == summary["graph"]["arcs"]
     assert set(data["curves"]) == set(summary["curves"])
     assert data["cities"] and all(data["map"][k] for k in ("land", "lakes", "borders"))
+
+
+def test_survey_keeps_one_way_sources_and_sinks_without_counting_unused_slots(
+    monkeypatch,
+):
+    from probabling.continent.graph import ARC, distance_table
+
+    monkeypatch.syspath_prepend("scripts/continent")
+    survey = runpy.run_path("scripts/continent/charger_access.py")
+    # One directed link, two unused junction slots and an isolated turn state.
+    graph = SimpleNamespace(
+        stats={"junctions": 4, "arcs": 1},
+        coords=np.array([[40, -100], [40, -101], [40, -100], [0, 0], [40, -101]])
+        * 10_000_000,
+        offsets=np.array([0, 1, 1, 1, 1, 1]),
+        reverse_offsets=np.array([0, 0, 1, 1, 1, 1]),
+        arcs=np.array([(1, 10000, 1, 0, 60, 0, 0)], dtype=ARC),
+    )
+    graph.nearest = lambda access, metric, backwards=False: np.array(
+        [1 if backwards else np.inf, 0, np.inf, np.inf, np.inf]
+    )
+    census = survey["junction_census"](graph)
+    assert json.loads(json.dumps(census)) == {
+        "road_junctions": 2,
+        "isolated_junction_slots": 2,
+        "isolated_zero_coordinates": 1,
+        "isolated_turn_states": 1,
+    }
+    counts = survey["coverage"](graph, distance_table(), {1: 0}, 10, 0.1)
+    assert counts["40/-100"]["isolated_slots"] == counts["0/0"]["isolated_slots"] == 1
+    assert counts["40/-100"]["reach_20"] == counts["40/-101"]["reach_20"] == 1
+    assert counts["40/-100"]["junctions"] == counts["40/-101"]["junctions"] == 1
+    assert counts["0/0"]["junctions"] == 0
+    graph.nearest = lambda *a, **k: np.array([np.inf, np.inf, 0, np.inf, np.inf])
+    with pytest.raises(ValueError, match="isolated charger"):
+        survey["coverage"](graph, distance_table(), {2: 0}, 10, 0.1)
 
 
 def test_results_join_and_compressed_inputs(tmp_path):

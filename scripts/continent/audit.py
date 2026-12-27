@@ -37,6 +37,33 @@ def spans(ptr, step=150_000):
         yield slice(p[0], p[-1]), ids
 
 
+def isolated_vertices(net, first, stop):
+    """Include sources and sinks. Only entirely unused graph slots are isolated."""
+    forward = net.offsets[first : stop + 1]
+    reverse = net.reverse_offsets[first : stop + 1]
+    return (forward[:-1] == forward[1:]) & (reverse[:-1] == reverse[1:])
+
+
+def junction_census(net):
+    """Count turn states separately from physical road junctions."""
+    count = net.stats["junctions"]
+    isolated = 0
+    missing = 0
+    for i in range(0, count, 500_000):
+        j = min(i + 500_000, count)
+        mask = isolated_vertices(net, i, j)
+        isolated += int(np.count_nonzero(mask))
+        missing += int(np.count_nonzero(~net.coords[i:j][mask].any(axis=1)))
+    return {
+        "road_junctions": count - isolated,
+        "isolated_junction_slots": isolated,
+        "isolated_zero_coordinates": missing,
+        "isolated_turn_states": int(
+            np.count_nonzero(isolated_vertices(net, count, len(net.coords)))
+        ),
+    }
+
+
 def tiles(network, output, first_edges):
     # For each occupied cell, use the biggest strongly connected network
     # represented there. Take the 25th and 75th percentiles in the compiler's
@@ -212,6 +239,7 @@ def audit(n):
     }
     return {
         "checked_vertices": len(n.coords),
+        **junction_census(n),
         "terrain": n.terrain,
         "checked_arcs": count,
         "max_strong_component": int(n.sizes.max()),
