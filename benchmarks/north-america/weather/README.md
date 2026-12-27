@@ -25,6 +25,7 @@ exports and the independent replay are outside this timing.
 | [Other urban at 3%](holdout/low-soc/urban.json) | 71 / 80 | 1.635 | 2.71 | 0.27 | 12 |
 | [Named trips](trips.json) | 138 / 140 | 2.403 | 4.81 | 2.16 | 8 |
 | [Other named trips](holdout/trips.json) | 76 / 80 | 3.851 | 17.28 | 7.28 | 5 |
+| [Long distance](long.json) | 22 / 24 | 28.964 | 30.88 | 20.44 | 2 |
 
 All panels start at 80% except where labeled. A geographical holdout
 changes the origins and destinations. A simulation replay changes only
@@ -33,6 +34,13 @@ in a shared Linux environment, with terrain, 16 landmarks and the
 [shortcut index](../../../docs/north-america.md#optional-shortcut-index).
 The low-battery tests deliberately force charging on short trips.
 Their latency can exceed the two-second urban target.
+
+The long-distance search failed twice with the Leaf. The nominal graph
+found no path via Mexico's compatible DC stations between Mexico City and
+Monterrey. For San Francisco to New York the nominal search found a
+42-stop path, but no evaluated plan cleared the joint weather constraint.
+The Model 3 found a 33-stop plan for that pair. Both replays that missed
+the target were on Portland to San Diego.
 
 For the grid, five disconnected road pairs account for 20 requests.
 The other 92 failures are exhausted searches. Neither nominal energy

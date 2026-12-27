@@ -141,6 +141,7 @@ def check_summary(summary, rows):
         "weather/holdout/low-soc/urban",
         "weather/trips",
         "weather/holdout/trips",
+        "weather/long",
     ],
 )
 def test_results_match_each_measurement_and_endpoint(suite):
