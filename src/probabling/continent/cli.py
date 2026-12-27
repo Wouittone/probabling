@@ -217,6 +217,19 @@ def describe_charge(stop):
     )
 
 
+def distance_context(plan, fastest):
+    """Compare distances without implying the driving reference is feasible."""
+    extra = plan["km"] - fastest["km"]
+    if extra < 0.05:
+        return ""
+    text = f"{extra:,.1f} km longer than the {fastest['km']:,.1f} km driving-only reference."
+    if fastest["status"] == "range":
+        text += " The reference exceeds the modeled range."
+    if fastest["km"] and extra >= fastest["km"]:
+        text += " Check for gaps in charger coverage before considering this detour."
+    return text
+
+
 def show(result, seconds):
     req = result.request
     print(
@@ -246,6 +259,9 @@ def show(result, seconds):
         from .planner import explain
 
         winner = result.alternatives[0]
+        comparison = distance_context(winner, result.baselines["fastest_road"])
+        if comparison:
+            print(f"A is {comparison}")
         if "deviation" in winner.data:
             extra = winner["deviation"]
             print(

@@ -2,7 +2,19 @@
 
 import pytest
 
-from probabling.continent.cli import describe_charge, parser, request
+from probabling.continent.cli import describe_charge, distance_context, parser, request
+
+
+def test_distance_context_reports_long_detours_and_reference_feasibility():
+    road = {"km": 680, "status": "range"}
+    text = distance_context({"km": 3000}, road)
+    assert "2,320.0 km longer" in text
+    assert "exceeds" in text and "charger coverage" in text
+    assert not distance_context({"km": 678}, road)
+    assert not distance_context({"km": 680.001}, road)
+    text = distance_context({"km": 700}, dict(road, status="ok"))
+    assert "20.0 km" in text
+    assert "exceeds" not in text and "charger coverage" not in text
 
 
 def test_conditional_charges_are_reported_per_session():

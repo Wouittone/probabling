@@ -119,7 +119,8 @@ footer p+p{margin-top:8px}
 <div class="key"><span class="swatch" id="swatch"></span><b id="routeLabel"></b> · Junction paths · For research only</div></div>
 <div class="panel"><div class="row"><h2>Route options</h2><span class="badge">A ranks first</span></div>
 <p class="small">Total time includes charging and waiting. Other breaks and overnight stays are excluded.</p>
-<div id="choices"></div><p id="trade" class="small" aria-live="polite"></p></div>
+<div id="choices"></div><p id="trade" class="small" aria-live="polite"></p>
+<p id="distance" hidden aria-live="polite" style="margin-top:10px"></p></div>
 </div>
 <div id="figures" class="panel" aria-live="polite"></div>
 <section class="layout">
@@ -325,6 +326,14 @@ function choose(i){
  [...$('choices').children].forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)));
  $('routeLabel').textContent='Route '+letter(i);$('swatch').style.color=c;
  $('trade').textContent=v.trade_off||'Lowest feasible score at '+eur(req.vot)+'/min. The score includes energy, tolls, time and any risk penalty.';
+ const road=data.baselines.fastest_road, extra=v.km-road.km;
+ const km=x=>x.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1})+' km';
+ const large=road.km>0&&extra>=road.km;
+ $('distance').hidden=extra<.05;
+ $('distance').className=large?'note':'small';
+ $('distance').textContent=km(extra)+' longer than the '+km(road.km)+' driving-only reference.'+
+   (road.status==='range'?' The reference exceeds the modeled range.':'')+
+   (large?' Check for gaps in charger coverage before considering this detour.':'');
  if(v.deviation){
   const d=v.deviation;
   const cash=eur(d.added_euros)+(req.deviation_euros===null?'':' of '+eur(req.deviation_euros));
