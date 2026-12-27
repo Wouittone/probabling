@@ -14,12 +14,17 @@ with DC alone and again with Level 2 enabled.
 
 **Try the results offline.** Run the following in the repository root with
 Python 3. No network connection, external Python packages or road database
-is needed for these two commands.
+is needed for these commands.
 
 ```sh
 python3 scripts/preview.py
 python3 scripts/preview.py --coverage
+python3 scripts/preview.py --cruise
 ```
+
+Open `artifacts/cruise.html` for the [weather-aware Leaf speed study](cruise/)
+and [ID.4 trip](sf-la/). The first two reports use the earlier
+energy and charging model.
 
 Open `artifacts/compare.html` to explore how vehicle, charging limits and
 value of time affect San Francisco–Los Angeles. Open `artifacts/coverage.html`

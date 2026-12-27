@@ -11,6 +11,24 @@ Do not use these estimates for navigation or battery safety decisions.
 
 ## Try the EV comparison offline
 
+Compare speed and charging decisions with Python 3.10 or later.
+
+```sh
+python3 scripts/preview.py --cruise
+```
+
+Open `artifacts/cruise.html` to see why a Nissan Leaf driving from
+Tucson to Phoenix under a 60 mph ceiling arrives **24.43 ± 3.16 min
+earlier** in paired simulations than under a 70 mph ceiling. The lower
+energy demand lets the car skip an early charge. Compare the
+[station choices and modeled reach](benchmarks/north-america/cruise/),
+change the departure battery, and overlay recorded OSRM and Valhalla
+driving paths. The Oklahoma and California tabs show a second Leaf
+example and a two-stop ID.4 trip. The accompanying CSV has 334
+next-waypoint decisions. All ± values are one standard deviation.
+
+### Earlier search and coverage studies
+
 From a checkout, run this command with Python 3. No package installation
 or map download is needed.
 
