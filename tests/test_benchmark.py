@@ -54,6 +54,25 @@ def test_published_requests_and_outage_results():
     assert cases["toronto"]["on_time"] >= 0.95
     assert cases["toronto-tight"]["status"] == "deadline"
     assert cases["toronto-tight"]["range_search"]["status"] == "ok"
+    small = cases["toronto-409-small"]
+    uncertain = cases["toronto-409-small-checked"]
+    assert small["on_time"] >= 0.95 and uncertain["status"] == "deadline_uncertain"
+    assert "sites" not in uncertain
+    bounds = uncertain["deadline_validation"]
+    assert bounds["samples"] == 256 and bounds["best_lower"] < 0.95
+    assert bounds["passed"] == 0 < bounds["candidates"]
+    validated = cases["toronto-409-default-checked"]
+    point = cases["toronto-409-default"]
+    assert point["sites"] == validated["sites"]
+    assert validated["on_time"] == point["on_time"] >= 0.95
+    bounds = validated["deadline_validation"]
+    check = validated["deadline_check"]
+    assert bounds["level"] == 0.95 and bounds["samples"] == 4096
+    assert 0 < bounds["passed"] <= bounds["candidates"]
+    assert check["estimate"] >= check["lower"] >= 0.95
+    assert check["estimate"] == pytest.approx(
+        validated["reach"] * check["hits"] / bounds["samples"]
+    )
     assert cases["vancouver"]["stops"] > 10
     for name in ("strict", "too-far", "too-late"):
         assert cases[name]["status"] == "alert"

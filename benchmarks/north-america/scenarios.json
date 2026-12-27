@@ -121,6 +121,86 @@
         "minimum_stops": 1
       }
     },
+    "toronto-409-small": {
+      "options": "--from 43.6532,-79.3832 --to 45.5017,-73.5673 --curve model3 --depart 2026-06-17T08:00:00-04:00 --risk deadline --confidence 0.95 --max-stops 3 --professional --deadline 409 --samples 256",
+      "status": "ok",
+      "km": 550.4922,
+      "minutes": 375.887937,
+      "drive": 345.900113,
+      "pause": 29.987825,
+      "euros": 46.776894,
+      "score": 798.552768,
+      "p95": 404.432362,
+      "reach": 0.999,
+      "on_time": 0.959977,
+      "stops": 2,
+      "expected_sessions": 1.9453,
+      "sites": [
+        "afdc-477162",
+        "afdc-372954"
+      ]
+    },
+    "toronto-409-small-checked": {
+      "options": "--from 43.6532,-79.3832 --to 45.5017,-73.5673 --curve model3 --depart 2026-06-17T08:00:00-04:00 --risk deadline --confidence 0.95 --max-stops 3 --professional --deadline 409 --samples 256 --deadline-validation 0.95",
+      "status": "deadline_uncertain",
+      "deadline_validation": {
+        "level": 0.95,
+        "samples": 256,
+        "candidates": 4,
+        "passed": 0,
+        "best_lower": 0.9134289285184689
+      }
+    },
+    "toronto-409-default": {
+      "options": "--from 43.6532,-79.3832 --to 45.5017,-73.5673 --curve model3 --depart 2026-06-17T08:00:00-04:00 --risk deadline --confidence 0.95 --max-stops 3 --professional --deadline 409",
+      "status": "ok",
+      "km": 550.4922,
+      "minutes": 374.692791,
+      "drive": 344.762791,
+      "pause": 29.930001,
+      "euros": 46.79595,
+      "score": 796.181533,
+      "p95": 407.864551,
+      "reach": 0.999,
+      "on_time": 0.952904,
+      "stops": 2,
+      "expected_sessions": 1.9216,
+      "sites": [
+        "afdc-477162",
+        "afdc-372954"
+      ]
+    },
+    "toronto-409-default-checked": {
+      "options": "--from 43.6532,-79.3832 --to 45.5017,-73.5673 --curve model3 --depart 2026-06-17T08:00:00-04:00 --risk deadline --confidence 0.95 --max-stops 3 --professional --deadline 409 --deadline-validation 0.95",
+      "status": "ok",
+      "deadline_validation": {
+        "level": 0.95,
+        "samples": 4096,
+        "candidates": 2,
+        "passed": 2,
+        "best_lower": 0.9559452656676481
+      },
+      "deadline_check": {
+        "hits": 3945,
+        "estimate": 0.9621716308593748,
+        "lower": 0.955945265667648
+      },
+      "km": 550.4922,
+      "minutes": 374.692791,
+      "drive": 344.762791,
+      "pause": 29.930001,
+      "euros": 46.79595,
+      "score": 796.181533,
+      "p95": 407.864551,
+      "reach": 0.999,
+      "on_time": 0.952904,
+      "stops": 2,
+      "expected_sessions": 1.9216,
+      "sites": [
+        "afdc-477162",
+        "afdc-372954"
+      ]
+    },
     "seattle": {
       "options": "--from 47.6062,-122.3321 --to 45.5152,-122.6784 --risk averse --curve ioniq5 --deviation-minutes 20 --deviation-euros 5 --deviation-km 10",
       "status": "ok",

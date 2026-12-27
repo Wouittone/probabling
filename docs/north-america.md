@@ -551,6 +551,15 @@ usual `deadline` failure still applies. These bounds cover sampling error
 within one request. They cannot correct traffic model error, missing
 chargers or repeated selection across requests.
 
+For a [worked example](../benchmarks/north-america/scenarios.json),
+keep the Toronto–Montréal settings above and replace `--arrive-by` with
+`--deadline 409`. With 256 draws, the top plan estimated 96.00% on time.
+The best of four lower bounds was 91.34%, so no plan passed. With 4,096
+draws, the leading plan estimated 95.29%. Its independent estimate was
+96.22% with a 95.59% lower bound. Both eligible plans passed. The budget
+was chosen near the simulated p95 to illustrate a borderline decision.
+These are repeatable examples with the same base seed, not field trials.
+
 ### Opt-in local observations
 
 [DeviceHistogram](../src/probabling/continent/aggregates.py) accepts

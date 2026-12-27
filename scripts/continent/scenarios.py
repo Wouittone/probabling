@@ -30,6 +30,15 @@ CASES = {
     "two-stops": CALIFORNIA + " --max-stops 2",
     "toronto": CANADA + " --arrive-by 2026-06-17T18:00:00-04:00",
     "toronto-tight": CANADA + " --arrive-by 2026-06-17T12:00:00-04:00",
+    **{
+        "toronto-409-" + suffix: CANADA + " --deadline 409" + options
+        for suffix, options in (
+            ("small", " --samples 256"),
+            ("small-checked", " --samples 256 --deadline-validation 0.95"),
+            ("default", ""),
+            ("default-checked", " --deadline-validation 0.95"),
+        )
+    },
     "seattle": SEATTLE + TOLERANCE + "10",
     "strict": KELSO,
     "replacement": KELSO + TOLERANCE + "10",
@@ -59,12 +68,20 @@ LEAF_CASES = {
 
 def summarize(outcome):
     info = {"status": outcome.status}
-    for key in ("reason", "replaces", "range_search", "nearby_replacements"):
+    for key in (
+        "reason",
+        "replaces",
+        "range_search",
+        "nearby_replacements",
+        "deadline_validation",
+    ):
         if key in outcome.diagnostics:
             info[key] = outcome.diagnostics[key]
     if not outcome.alternatives:
         return info
     best = outcome.alternatives[0]
+    if "deadline_check" in best.data:
+        info["deadline_check"] = best["deadline_check"]
     for key in (
         "km",
         "minutes",
