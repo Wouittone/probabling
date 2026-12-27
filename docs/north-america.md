@@ -95,7 +95,9 @@ capacity. Supply `--soc` as a fraction or `--battery` in kWh. Omit
 counts planned charging visits even if a favorable energy draw might let
 the vehicle skip plugging in. Charger power and expected session time are
 shown per visit. A scheduled visit never requires buying energy when the
-battery already exceeds the target.
+battery already exceeds the target. For a conditional session the report
+shows how often plugging in was necessary and the mean duration and
+purchase on those draws. Trip totals include the zero-purchase visits.
 
 The value of time defaults to €0.80/min. `--professional` sets €2/min.
 All prices are user assumptions in euros. Only the exchange of money for
@@ -108,7 +110,8 @@ Use explicit offsets with `--depart` and `--arrive-by`. Alternatively,
 
 Exit code 2 signals an invalid request or that the search returned no
 recommendation. JSON distinguishes `disconnected`, `range_without_charging`,
-`deadline`, `search_exhausted` and a fallback `alert`. The HTML report is
+`range_unreachable`, `stop_limit`, `deadline`, `search_exhausted` and
+a fallback `alert`. The HTML report is
 written only on success. A previous report can still exist after failure.
 Road geometry connects junctions with straight lines. Distances use the
 intervening OSM shape points. The report is unsuitable for turn-by-turn use.
@@ -213,7 +216,11 @@ apply to expected increments. A search failure leaves the user in control.
    Retain labels in 5% energy bins with a stop count when capped. Keep
    at most eight labels per station, including low-stop and high-inventory
    options. There is no preset maximum number of stops.
-5. **Simulate and refine.** Evaluate finalists and feasible reference
+5. **Check off-corridor reachability.** If the preceding search has no
+   admissible plan, check the whole directed graph for a feasible sequence
+   of charging stops. This check is described below. An active diversion
+   uses its own remaining budgets and skips this step.
+6. **Simulate and refine.** Evaluate finalists and feasible reference
    policies on shared draws. On the best multi-stop sequences, compare
    purchasing now and at the next charger in 1% SOC steps using 32
    consumption quantiles. Reconsider speeds between chargers. Check
@@ -221,7 +228,7 @@ apply to expected increments. A search failure leaves the user in control.
    full simulator. Keep earlier feasible candidates, including baselines.
    This construction limits regression against those baselines. It does
    not establish optimality against all possible routes.
-6. **Return a frontier.** Rank by expected euros plus the value of time,
+7. **Return a frontier.** Rank by expected euros plus the value of time,
    with an extra half standard deviation of generalized cost in averse
    mode. The reported frontier uses time, money and active risk penalty.
    The best score is retained along with up to two representative
@@ -229,6 +236,52 @@ apply to expected increments. A search failure leaves the user in control.
    expected arrival battery, station information, confidence, elapsed
    minutes and modeled speeds. Predicted minutes include driving, modeled
    station access, queuing, connecting and charging.
+
+### What a failed energy search means
+
+The [range search](../native/range.hpp) asks whether the vehicle can
+reach the destination under the stop and energy constraints. The
+algorithm uses the following properties of this particular model.
+
+* Divide usable capacity by the energy multiplier at the requested
+  quantile, then subtract nominal consumption for the allowed deviation.
+  The remaining nominal kWh can cover a leg from a full pack. The first
+  leg starts with a debit of `(capacity − initial kWh) / multiplier`.
+  A charger at the exact origin needs no driving energy to reach.
+* Select the least energy-intensive of the three speeds on each arc.
+  Reducing speed sometimes increases accessory consumption per km.
+  Uphill work is independent of the speed choice, and the bounded
+  downhill credit preserves the ordering of flat energy costs.
+* The charger with the shortest approach at a junction is sufficient
+  for testing reachability. Include approach energy on arrival and again
+  on departure. All included chargers have positive power and can fill
+  the pack. A fuller battery cannot reduce the distance attainable.
+
+Expand an energy-weighted Dijkstra search from the start up to the leg
+budget. Each reachable charger becomes a source for the next sweep with
+its outbound access cost. Alternate forward and reverse sweeps, following
+incoming roads on the destination side. Stop when the two costs at the
+same junction fit in a single leg budget. The sum of the two sides' sweep
+depths counts charging stops. At each depth a lower energy cost from an
+earlier depth dominates a higher one, so only improvements need to be
+expanded. Each charger needs to be activated at most once per side.
+
+The first successful depth gives a minimum-stop path for these modeled
+roads, compatible sites, speed choices and the shared energy multiplier.
+The [planner](../src/probabling/continent/feasibility.py) also tries faster
+paths and speeds between those chargers, adjusts charge targets and scores
+the resulting plans normally. A deadline still applies. The minimum-stop
+property applies to this recovery search alone. A route returned directly
+by the main optimizer can prefer more stops to save time or money.
+
+`range_unreachable` means that one side exhausted all reachable charging
+sites. `stop_limit` means that the configured number of stops was reached
+before a solution. Incomplete station or road data can produce either
+outcome in a region where a trip is possible in real life. An unavailable
+charger, a disconnected ferry crossing and an unmodeled connector adapter
+can all affect the result. The tests independently construct a graph of
+every energy-feasible leg between charging sites on small directed networks
+and compare the minimum number of stops with NetworkX.
 
 ### Probability model
 
