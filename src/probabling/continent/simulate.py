@@ -150,6 +150,8 @@ class Simulation:
 
     def run(self, legs):
         req = self.req
+        if any(leg.mode == "range" for leg in legs):
+            self.driving.range_metric()
         if (
             not legs
             or legs[0].station is not None

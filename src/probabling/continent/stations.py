@@ -160,8 +160,8 @@ def load(directory):
     ]
 
 
-def compatible(stations, plug, unavailable):
-    """One service option per junction, preferring known power and short access distance."""
+def compatible(stations, plug, unavailable, *, shortest_access=False):
+    """Prefer known high power, or minimize driveway energy for a range test."""
     # A site can be present in several feeds. Suppress duplicate records at
     # the failed junction or within 100 m of the unavailable coordinates.
     failed = [s for s in stations if s.name in unavailable] if unavailable else []
@@ -183,6 +183,8 @@ def compatible(stations, plug, unavailable):
         old = selected.get(station.node)
 
         def preference(s):
+            if shortest_access:
+                return (-s.meters, not s.estimated, s.kw)
             return (not s.estimated, s.kw, -s.meters)
 
         if old is None or preference(station) > preference(old):

@@ -8,6 +8,7 @@ import numpy as np
 
 from .clock import localize
 from .driving import MODES, Driving, Trip
+from .feasibility import find_witness, witness_plans
 from .graph import ASSUMED, TOLL
 from .refine import adjacent_targets, refine_targets
 from .search import Corridor, Leg
@@ -123,6 +124,8 @@ class Outcome:
             if paths:
                 out["legs"] = []
                 for leg, step in zip(result.legs, result["legs"], strict=True):
+                    if leg.mode == "range":
+                        driving.range_metric()
                     source = leg.station.node if leg.station else self.origin
                     ids = network.vertices(source, leg.arcs)
                     coords = network.coords[ids].astype(float) / 1e7
@@ -272,6 +275,33 @@ class Planner:
                 if any(admissible(ev) for ev in cache.values()):
                     break
 
+        # A corridor may miss a required charging detour. The continental
+        # engine can search the whole graph independently of the corridors.
+        # An active incident has a different first-leg budget.
+        witness = None
+        if (
+            diversion is None
+            and hasattr(n, "energy_path")
+            and not any(admissible(ev) for ev in cache.values())
+        ):
+            # At the same junction a lower-power charger with shorter
+            # access can be the only reachable option.
+            nearest = compatible(
+                self.stations, req.connector, req.unavailable, shortest_access=True
+            )
+            witness = find_witness(n, origin, destination, driving, nearest)
+            outcome.diagnostics["range_search"] = {
+                "status": witness.status,
+                "settled": witness.settled,
+                "minimum_stops": len(witness.stations)
+                if witness.status == "ok"
+                else None,
+            }
+            for legs in witness_plans(
+                n, origin, destination, driving, nearest, witness
+            ):
+                evaluate(legs)
+
         # Leave the fixed-SOC references unchanged. Refine only a bounded
         # set of finalists and rescore from scratch, including every constraint.
         candidates = frontier(ev for ev in cache.values() if admissible(ev))
@@ -315,4 +345,8 @@ class Planner:
             outcome.status = "deadline"
         elif req.max_stops == 0:
             outcome.status = "range_without_charging"
+        elif witness and witness.status == "exhausted":
+            outcome.status = "range_unreachable"
+        elif witness and witness.status == "stop_limit":
+            outcome.status = "stop_limit"
         return outcome

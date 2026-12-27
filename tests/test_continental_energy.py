@@ -527,3 +527,34 @@ def test_shift_charge_to_faster_station_without_losing_reach(simulate):
             changed.legs[1].target + delta * req.capacity
         )
         assert sim.run(trial)["status"] == "ok"
+
+
+@pytest.mark.parametrize("curve", CURVES)
+def test_range_policy_takes_the_lowest_demand_on_every_arc(curve):
+    from probabling.continent.graph import cost
+
+    d = Driving(Trip(curve=curve))
+    rng = np.random.default_rng(16)
+    arcs = np.zeros(4000, dtype=ARC)
+    for name, low, high in [
+        ("speed", 1, 151),
+        ("road", 0, 11),
+        ("flags", 0, 32),
+        ("dm", 1, 100000),
+        ("grade", -127, 128),
+    ]:
+        arcs[name] = rng.integers(low, high, size=len(arcs))
+    values = np.array([cost(d.energy[m], arcs) for m in MODES])
+    assert np.allclose(cost(d.range_metric(), arcs), values.min(axis=0))
+    assert np.all(d.speed["range"][:, 1:, :] <= np.arange(1, 151)[None, :, None])
+
+
+def test_range_check_preserves_shorter_driveways_and_failure_exclusions():
+    from probabling.continent.stations import compatible
+
+    fast = replace(station(1, 200, "fast"), meters=300)
+    near = replace(station(1, 50, "near"), meters=10)
+    sites = [fast, near]
+    assert compatible(sites, "ccs", ())[1] == fast
+    assert compatible(sites, "ccs", (), shortest_access=True)[1] == near
+    assert not compatible(sites, "ccs", ("fast",), shortest_access=True)

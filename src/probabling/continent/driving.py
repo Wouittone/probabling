@@ -166,6 +166,22 @@ class Driving:
             self.base["normal"] + self.delay * self.slowdown[int(req.departure_hour)]
         )
 
+    def range_metric(self):
+        """Minimize demand per arc over the three allowed cruising policies.
+
+        A slower target can raise auxiliary use at low speed. The uphill
+        term is constant across policies, and the bounded downhill credit
+        preserves the ordering of flat energy. Fixed delays are identical.
+        """
+        if "range" not in self.energy:
+            for rates in (self.base, self.energy, self.speed):
+                rates["range"] = rates["normal"].copy()
+            for mode in MODES[1:]:
+                lower = self.energy[mode][..., 0] < self.energy["range"][..., 0]
+                for rates in (self.base, self.energy, self.speed):
+                    rates["range"][lower] = rates[mode][lower]
+        return self.energy["range"]
+
     def metrics(self):
         # Generalized travel weight omits fixed stop costs, which are handled
         # by the charging search. All weights are nonnegative.

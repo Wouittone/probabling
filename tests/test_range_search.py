@@ -128,3 +128,40 @@ def test_random_directed_networks_against_explicit_charger_graph(tmp_path):
                 verify(net, result, u, v, access, budget, debt)
             else:
                 assert not result.stations and not result.legs
+
+
+def test_planner_recovers_charger_outside_corridor_budget(tmp_path):
+    pytest.importorskip("scipy")
+    pytest.importorskip("tzfpy")
+    from dataclasses import replace
+
+    from probabling.continent.driving import Driving, Trip
+    from probabling.continent.planner import Planner
+    from probabling.continent.stations import Station
+
+    # The only charger is 42 minutes off the direct route in each direction.
+    net = graph(tmp_path, 4, [(0, 1, 50), (1, 2, 50), (1, 3, 35), (3, 1, 35)])
+    site = Station("dc", 3, 100, 0, 0, 0, "ccs", "", "US")
+    d = Driving(Trip())
+    capacity = d.required(90 * d.range_metric()[0, 50, 0, 0], 90)
+    req = Trip(capacity=capacity, battery=capacity, samples=128)
+    planner = Planner(net, [site])
+    result = planner.solve(0, 2, req)
+    assert result.status == "ok"
+    assert result.diagnostics["range_search"]["minimum_stops"] == 1
+    assert all(
+        r[1] == 0 for r in result.diagnostics["station_search_minutes_found_retained"]
+    )
+    choice = result.as_dict(net)["alternatives"][0]
+    assert choice["stops"] == 1 and choice["km"] == pytest.approx(170)
+    assert choice["reach"] == pytest.approx(req.reach)
+    assert choice["legs"][1]["station"]["id"] == "dc"
+    assert (
+        planner.solve(0, 2, replace(req, max_stops=0)).status
+        == "range_without_charging"
+    )
+    for extra in [
+        {"unavailable": ("dc",)},
+        {"deviation_minutes": 20, "deviation_km": 8},
+    ]:
+        assert planner.solve(0, 2, replace(req, **extra)).status == "range_unreachable"
