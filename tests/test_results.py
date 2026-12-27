@@ -272,3 +272,53 @@ def test_independent_ev_references_match_frozen_requests(folder, method):
         report["beyond_direct_range"],
     )
     assert report["total_sites"] == sum(int(r["sites"]) for r in rows)
+
+
+def test_five_folds_and_distance_weighting_reproduce_every_labeled_cell():
+    audit = load(DATA / "audit.json")["limits"]
+    report = load(DATA / "limit-folds.json")
+    rows = read(DATA / "limit-folds.csv")
+    cells = {r["id"]: r for r in read(DATA / "limit-cells.csv")}
+    folds = report["folds"]
+    assert report["arcs"] == audit["directed_arcs"]
+    assert report["cells"] == len(cells)
+    assert len(folds) == 5 and folds[0]["known_arcs"] == audit["test"]
+    assert report["all"]["known_arcs"] == audit["training"] + audit["test"]
+    assert report["cells_with_labels"] == sum(
+        int(c["train"]) + int(c["test"]) > 0 for c in cells.values()
+    )
+    for k in ("known_arcs", "known_dm"):
+        assert report["all"][k] == sum(fold[k] for fold in folds)
+    methods = {"default", "median", "local_p10", "capped", "no_local"}
+    assert len(rows) == len(methods) * len(cells)
+    for name in methods:
+        selected = [r for r in rows if r["method"] == name]
+        assert (
+            len(selected) == len(cells) and {r["id"] for r in selected} == cells.keys()
+        )
+        for r in selected:
+            c = cells[r["id"]]
+            assert int(r["arcs"]) == int(c["arcs"])
+            assert int(r["known"]) == int(c["train"]) + int(c["test"])
+            assert bool(r["mae_kmh"]) == bool(int(r["known"]))
+        for weight, key, column, prefix in [
+            ("arc", "known_arcs", "known", ""),
+            ("distance", "known_dm", "known_dm", "distance_"),
+        ]:
+            n = sum(int(r[column]) for r in selected)
+            assert n == report["all"][key]
+            for metric, actual in report["all"][name][weight].items():
+                by_cell = (
+                    sum(
+                        int(r[column]) * float(r[prefix + metric] or 0)
+                        for r in selected
+                    )
+                    / n
+                )
+                by_fold = sum(f[key] * f[name][weight][metric] for f in folds) / n
+                assert abs(actual - by_cell) < 5.1e-9
+                assert abs(actual - by_fold) < 1e-10
+    for name in ("default", "median", "capped"):
+        for key in ("mae_kmh", "above_limit_rate"):
+            if name + "_" + key in audit:
+                assert folds[0][name]["arc"][key] == audit[name + "_" + key]
