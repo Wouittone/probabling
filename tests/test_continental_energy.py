@@ -123,6 +123,22 @@ def test_zero_battery_can_charge_only_at_origin():
     assert not corridor(req, [30], {}).solve()
 
 
+def test_loose_stop_limit_retains_eligible_uncapped_labels(simulate):
+    # Stratifying the beam by stops alone lost an eligible, cheaper plan
+    # on this corridor with four different station power levels.
+    lengths = [23, 45, 50, 22, 46, 36, 54, 12]
+    powers = [150, 50, 30, 150, 50, 150, 200]
+    sites = {i: station(i, kw) for i, kw in enumerate(powers, 1)}
+    req = Trip(capacity=23, battery=16, max_stops=5, samples=256)
+    capped = corridor(req, lengths, sites, 120)
+    free = corridor(replace(req, max_stops=None), lengths, sites, 120)
+    sim = simulate(capped.network, capped.driving)
+    eligible = [sim.run(p)["score"] for p in free.solve() if len(p) <= 6]
+    candidates = [sim.run(p) for p in capped.solve()]
+    assert all(v["status"] == "ok" and v["stops"] <= 5 for v in candidates)
+    assert min(v["score"] for v in candidates) <= min(eligible)
+
+
 def test_energy_quantile_and_flexible_allowance():
     d = Driving(Trip(deviation_minutes=10, deviation_km=15))
     assert d.required(0.2 * 185, 185) == pytest.approx(

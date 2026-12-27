@@ -181,6 +181,19 @@ class Corridor:
 
     def solve(self, policy="mixed"):
         """Return candidate legs, or an empty list when no label can finish."""
+        limit = self.req.max_stops
+        plans = self._solve(policy, limit)
+        if limit:
+            # Stratifying the beam by visit count protects short sequences.
+            # It can also evict good labels from the ordinary SOC-only beam,
+            # even if the corresponding finished route fits the user's cap.
+            # Retain both sets and let the simulator deduplicate and rank.
+            plans.extend(
+                legs for legs in self._solve(policy, None) if len(legs) - 1 <= limit
+            )
+        return plans
+
+    def _solve(self, policy, limit):
         req = self.req
         # The full-recharge reference follows the same road path at normal
         # speed, optimizing mean time over its station branches.
@@ -250,7 +263,7 @@ class Corridor:
                         )
                     for state in states[i]:
                         stops = state.stops + int(i != 0)
-                        if req.max_stops is not None and stops > req.max_stops:
+                        if limit is not None and stops > limit:
                             continue
                         for target in targets:
                             if target + 1e-10 < needed:
@@ -300,7 +313,7 @@ class Corridor:
                                 score += max(0, minutes - req.deadline) * 10
                             key = (
                                 int(remaining * 20 / cap),
-                                stops if req.max_stops is not None else 0,
+                                stops if limit is not None else 0,
                             )
                             if key not in candidates or candidates[key].score > score:
                                 candidates[key] = Label(
