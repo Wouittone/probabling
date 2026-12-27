@@ -20,6 +20,10 @@ from .simulate import Evaluation, Simulation
 from .stations import compatible, load
 
 
+def _admissible(ev):
+    return ev["status"] == "ok"
+
+
 def frontier(evaluations, *, for_display=False):
     """Choose the best feasible score and representative nondominated extremes."""
     active = ("minutes", "euros", "penalty")
@@ -294,6 +298,45 @@ class Planner:
             settled["avoid_tolls"] = avoid.settled
             paths["avoid_tolls"] = avoid.arcs
 
+        cache, counts, witness = self._candidates(
+            outcome, sim, paths, sites, approaches
+        )
+        if req.deadline_validation is not None and any(
+            map(_admissible, cache.values())
+        ):
+            outcome.diagnostics["deadline_validation"] = sim.validate_deadlines(
+                cache.values()
+            )
+        outcome.alternatives = frontier(cache.values(), for_display=True)
+        failures = Counter(ev["status"] for ev in cache.values())
+        outcome.diagnostics = {
+            **outcome.diagnostics,
+            "settled": settled,
+            "distinct_paths": len({ids.tobytes() for ids in paths.values()}),
+            "evaluations": len(cache),
+            "statuses": dict(failures),
+            "station_search_minutes_found_retained": counts,
+        }
+        if outcome.alternatives:
+            outcome.status = "ok"
+        elif failures["deadline_uncertain"]:
+            outcome.status = "deadline_uncertain"
+        elif failures["late"]:
+            outcome.status = "deadline"
+        elif req.max_stops == 0:
+            outcome.status = "range_without_charging"
+        elif witness and witness.status == "exhausted":
+            outcome.status = "range_unreachable"
+        elif witness and witness.status == "stop_limit":
+            outcome.status = "stop_limit"
+        return outcome
+
+    def _candidates(self, outcome, sim, paths, sites, approaches):
+        """Generate plans for one station inventory using shared road routes."""
+        n = self.network
+        req, origin, destination = outcome.request, outcome.origin, outcome.destination
+        driving = sim.driving
+        diversion = driving.diversion
         cache = {}
 
         def evaluate(legs):
@@ -339,9 +382,6 @@ class Planner:
                 if mode == "normal" and (ev["status"] == "range" or diversion):
                     needs_charge.append(path)
 
-        def admissible(ev):
-            return ev["status"] == "ok"
-
         counts = []
         fastest_corridor = None
         if req.max_stops != 0 and sites and needs_charge:
@@ -375,7 +415,7 @@ class Planner:
                                     ev[key],
                                 ) < (previous["status"] != "ok", previous[key]):
                                     refs[policy] = ev
-                if any(admissible(ev) for ev in cache.values()):
+                if any(_admissible(ev) for ev in cache.values()):
                     break
 
             if (
@@ -398,7 +438,7 @@ class Planner:
         if (
             diversion is None
             and hasattr(n, "energy_path")
-            and not any(admissible(ev) for ev in cache.values())
+            and not any(_admissible(ev) for ev in cache.values())
         ):
             # At the same junction a lower-power charger with shorter
             # access can be the only reachable option.
@@ -432,7 +472,7 @@ class Planner:
                     evaluate(refine_targets(lead, driving, network=n, between=mode))
         if any(lead["stops"] >= 2 for lead in leaders):
             best = min(
-                (ev for ev in cache.values() if admissible(ev)),
+                (ev for ev in cache.values() if _admissible(ev)),
                 key=lambda ev: ev["score"],
                 default=None,
             )
@@ -443,7 +483,7 @@ class Planner:
         # branches of a corridor. Never replace the original feasible plan.
         if diversion is None:
             best = min(
-                (ev for ev in cache.values() if admissible(ev)),
+                (ev for ev in cache.values() if _admissible(ev)),
                 key=lambda ev: ev["score"],
                 default=None,
             )
@@ -457,7 +497,7 @@ class Planner:
             # uniform speed can be feasible at a mix of cruising speeds.
             previous = len(cache)
             best_before = min(
-                (ev["score"] for ev in cache.values() if admissible(ev)), default=None
+                (ev["score"] for ev in cache.values() if _admissible(ev)), default=None
             )
             visits, _ = _refinement_candidates(
                 [ev for ev in cache.values() if ev["stops"]], req
@@ -477,7 +517,7 @@ class Planner:
         def link_stations(links, *, through=False):
             previous = len(cache)
             best_before = min(
-                (ev["score"] for ev in cache.values() if admissible(ev)), default=None
+                (ev["score"] for ev in cache.values() if _admissible(ev)), default=None
             )
             if links:
                 # Preserve the earlier winners, even when trying extra stop
@@ -514,7 +554,7 @@ class Planner:
         if req.charge_step is not None:
             previous = len(cache)
             best_before = min(
-                (ev["score"] for ev in cache.values() if admissible(ev)), default=None
+                (ev["score"] for ev in cache.values() if _admissible(ev)), default=None
             )
             visits, _ = _refinement_candidates(
                 [ev for ev in cache.values() if ev["stops"]], req
@@ -536,30 +576,4 @@ class Planner:
                 **link_stations(links, through=True),
                 "eligible": links.eligible if links else 0,
             }
-        if req.deadline_validation is not None and any(map(admissible, cache.values())):
-            outcome.diagnostics["deadline_validation"] = sim.validate_deadlines(
-                cache.values()
-            )
-        outcome.alternatives = frontier(cache.values(), for_display=True)
-        failures = Counter(ev["status"] for ev in cache.values())
-        outcome.diagnostics = {
-            **outcome.diagnostics,
-            "settled": settled,
-            "distinct_paths": len(distinct),
-            "evaluations": len(cache),
-            "statuses": dict(failures),
-            "station_search_minutes_found_retained": counts,
-        }
-        if outcome.alternatives:
-            outcome.status = "ok"
-        elif failures["deadline_uncertain"]:
-            outcome.status = "deadline_uncertain"
-        elif failures["late"]:
-            outcome.status = "deadline"
-        elif req.max_stops == 0:
-            outcome.status = "range_without_charging"
-        elif witness and witness.status == "exhausted":
-            outcome.status = "range_unreachable"
-        elif witness and witness.status == "stop_limit":
-            outcome.status = "stop_limit"
-        return outcome
+        return cache, counts, witness
