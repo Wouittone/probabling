@@ -1,7 +1,6 @@
 """Plan through charging stations without retracing a preselected corridor."""
 
-from heapq import nsmallest
-from itertools import batched
+from itertools import batched, product
 
 import numpy as np
 from scipy.special import ndtri
@@ -55,39 +54,58 @@ def _segments(driving, start, end, roads):
             yield Leg(start, target, mode, ids, end), row
 
 
-def _screen(driving, site, inbound, outbound, draws):
-    """Estimate plug probability and charging time for every pair of legs."""
-    if not inbound or not outbound:
-        return
+def _screen(driving, options, draws):
+    """Estimate time and money for every pair, sharing each charging integral.
+
+    Input order is the tiebreaker even when several sites have identical
+    hardware. Group only the charging calculation by effective curve.
+    """
     req = driving.req
-    first = np.array([s for _, s in inbound])
-    last = np.array([s for _, s in outbound])
-    target = np.array([leg.target for leg, _ in outbound])
-    # Leading axes select a speed and path on each side of the stop.
-    # Integrate across common draws, keeping energy above the target.
-    arrival = np.maximum(0, req.battery - first[:, None, None, ENERGY] * draws)
-    departure = np.maximum(arrival, target[:, None])
-    purchase = departure - arrival
+    pairs, groups = [], {}
+    for site, inbound, outbound in options:
+        start = len(pairs)
+        pairs.extend(product(inbound, outbound))
+        key = req.charging(site), req.efficiency(site)
+        groups.setdefault(key, []).extend(range(start, len(pairs)))
+
+    first = np.array([a[1] for a, _ in pairs])
+    last = np.array([b[1] for _, b in pairs])
+    target = np.array([b[0].target for _, b in pairs])
+    arrival = np.maximum(0, req.battery - first[:, ENERGY, None] * draws)
+    purchase = np.maximum(0, target[:, None] - arrival)
     visits = (purchase > 1e-8).mean(axis=-1)
-    pause = req.charging(site).minutes(arrival, departure, req.capacity).mean(axis=-1)
-    pause += (req.connect + req.queue) * visits
-    summary = first[:, None, :] + last
-    initial = np.minimum(req.battery, summary[..., ENERGY, None] * draws).mean(axis=-1)
+    pause = (req.connect + req.queue) * visits
+    charging = purchase.mean(axis=-1) * req.public_price
+    for (curve, efficiency), indices in groups.items():
+        # The integral increases with SOC. Arrivals above the target need
+        # no charging. Integrate each target just once across all draws.
+        start = curve.cumulative(arrival[indices] / req.capacity)
+        end = curve.cumulative(target[indices, None] / req.capacity)
+        pause[indices] += (req.capacity * np.maximum(0, end - start)).mean(axis=-1)
+        charging[indices] /= efficiency
+
+    summary = first + last
+    initial = np.minimum(req.battery, summary[:, ENERGY, None] * draws).mean(axis=-1)
     money = (
         initial * req.home_price / AC_EFFICIENCY
-        + purchase.mean(axis=-1) * req.public_price / req.efficiency(site)
+        + charging
         + req.session_fee * visits
-        + summary[..., TOLLED] * req.toll_per_km
+        + summary[:, TOLLED] * req.toll_per_km
     )
     times = (
-        summary[..., BASE]
-        + summary[..., DELAY] * driving.slowdown[int(req.departure_hour)]
+        summary[:, BASE]
+        + summary[:, DELAY] * driving.slowdown[int(req.departure_hour)]
         + pause
     )
-    scores = money + req.vot * times
-    for i, (first_leg, _) in enumerate(inbound):
-        for j, (last_leg, _) in enumerate(outbound):
-            yield scores[i, j], times[i, j], money[i, j], (first_leg, last_leg)
+    scores = np.column_stack((money + req.vot * times, times, money))
+    return scores, [(a[0], b[0]) for a, b in pairs]
+
+
+def _leaders(scores):
+    """Preserve score ties in traversal order and avoid duplicate finalists."""
+    indices = np.argsort(scores[:, 0], kind="stable")[:12].tolist()
+    indices.extend(scores[:, 1:].argmin(axis=0))
+    return list(dict.fromkeys(indices))
 
 
 def one_stop(network, origin, destination, driving, sites, fastest, nearby):
@@ -131,8 +149,8 @@ def one_stop(network, origin, destination, driving, sites, fastest, nearby):
     quick_out = network.departures(destination, inbound, driving.time, time_budget)
     q = (np.arange(32) + 0.5) * (req.reach / 32)
     draws = np.exp(req.energy_sigma * ndtri(q) - req.energy_sigma**2 / 2)
-    choices = []
-    used = 0
+    choices, estimates = [], []
+    used = count = 0
     for nodes in batched(inbound, 64):
         paths = (
             found.get(v)
@@ -140,6 +158,7 @@ def one_stop(network, origin, destination, driving, sites, fastest, nearby):
             for found in (quick_in, inbound, quick_out, outbound)
         )
         roads = _roads(network, driving, paths)
+        options = []
         for i, v in enumerate(nodes):
             site = sites[v]
             group = roads[4 * i : 4 * (i + 1)]
@@ -148,14 +167,18 @@ def one_stop(network, origin, destination, driving, sites, fastest, nearby):
                 continue
             last = list(_segments(driving, site, None, group[2:]))
             if last:
-                used += 1
-                choices.extend(_screen(driving, site, first, last, draws))
-    best = nsmallest(12, choices, key=lambda x: x[0])
+                options.append((site, first, last))
+        if options:
+            scores, pairs = _screen(driving, options, draws)
+            # Every global finalist is a finalist within its own batch.
+            indices = sorted(_leaders(scores))
+            estimates.append(scores[indices])
+            choices.extend(pairs[i] for i in indices)
+            used += len(options)
+            count += len(pairs)
     if choices:
-        best.extend(
-            [min(choices, key=lambda x: x[1]), min(choices, key=lambda x: x[2])]
-        )
-    return [item[-1] for item in best], {"sites": used, "options": len(choices)}
+        choices = [choices[i] for i in _leaders(np.vstack(estimates))]
+    return choices, {"sites": used, "options": count}
 
 
 def reconnect(network, origin, destination, driving, legs):

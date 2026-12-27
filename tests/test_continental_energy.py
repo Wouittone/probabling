@@ -985,3 +985,69 @@ def test_corridor_batches_one_way_returns_in_candidate_order(simulate):
         (0, 1, 1, (1, 2)),
         (2, 1, 1, (2,)),
     ]
+
+
+def test_screen_matches_interval_integration_for_mixed_connections(simulate):
+    from probabling.continent.connections import _leaders, _roads, _screen, _segments
+    from probabling.continent.driving import AC_EFFICIENCY, BASE, DELAY, ENERGY, TOLLED
+
+    net = Line([10, 5, 32, 63])
+    net.arcs["flags"][2] = 2
+    req = Trip(curve="leaf", plug="ccs", battery=10, ac_kw=6.6, power_factor=0.76)
+    d = Driving(req)
+    d.range_metric()
+    options = []
+    draws = np.linspace(0.82, 1.22, 32)
+    expected, plans = [], []
+    for i, kw in enumerate([25, 6.6, 50, 19.2, 25, 3.6], 1):
+        site = replace(
+            station(i, kw), meters=20 * i, plug="j1772" if kw <= 20 else "ccs"
+        )
+        roads = _roads(net, d, [[], [0, 1], [1, 2], [2, 3]])
+        first = list(_segments(d, None, site, roads[:2]))
+        last = list(_segments(d, site, None, roads[2:]))
+        options.append((site, first, last))
+        for leg, x in first:
+            for onward, y in last:
+                plans.append((leg, onward))
+                arrival = np.maximum(0, req.battery - draws * x[ENERGY])
+                departure = np.maximum(arrival, onward.target)
+                buy = departure - arrival
+                stops = (buy > 1e-8).mean()
+                minutes = (
+                    req.charging(site).minutes(arrival, departure, req.capacity).mean()
+                )
+                minutes += (req.connect + req.queue) * stops
+                total = x + y
+                minutes += (
+                    total[BASE] + total[DELAY] * d.slowdown[int(req.departure_hour)]
+                )
+                home = np.minimum(req.battery, total[ENERGY] * draws).mean()
+                price = home * req.home_price / AC_EFFICIENCY
+                price += buy.mean() * req.public_price / req.efficiency(site)
+                price += req.session_fee * stops + total[TOLLED] * req.toll_per_km
+                expected.append([price + req.vot * minutes, minutes, price])
+    values, pairs = _screen(d, options, draws)
+    assert pairs == plans
+    np.testing.assert_allclose(values, expected, rtol=2e-15)
+    assert _leaders(values) == _leaders(np.asarray(expected))
+
+
+def test_one_stop_keeps_stable_ties_and_late_batch_winners(simulate):
+    from probabling.continent.connections import one_stop
+
+    class Sites(Line):
+        def approaches(self, origin, sites, table, limit):
+            return dict.fromkeys(sites, (0,))
+
+        def departures(self, destination, sites, table, limit):
+            return dict.fromkeys(sites, (1,))
+
+    net = Sites([1, 40], speed=45)
+    d = Driving(Trip(battery=2, samples=128))
+    sites = {k: station(k, kw=20) for k in range(130)}
+    sites[128] = station(128, kw=150)
+    baseline = {"kwh": 6, "drive": 55}
+    plans, stats = one_stop(net, 0, 1, d, sites, baseline, [])
+    assert stats == {"sites": 130, "options": 130}
+    assert [b.station.node for _, b in plans] == [128, *range(11)]
