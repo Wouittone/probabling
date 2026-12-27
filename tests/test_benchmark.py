@@ -205,3 +205,65 @@ def test_held_out_pairs_are_distinct_and_local():
     assert len(all_pairs) == len({r[2:] for r in all_pairs})
     with pytest.raises(ValueError, match="urban and trips"):
         list(cases(None, "long", holdout=True))
+
+
+def test_extended_leaf_examples_respect_limits_and_replay_the_long_trip():
+    import csv
+    import json
+    from pathlib import Path
+
+    pytest.importorskip("scipy")
+    scenarios = runpy.run_path("scripts/continent/scenarios.py")
+    root = Path("benchmarks/north-america")
+    data = json.loads((root / "leaf-cases.json").read_text())
+    reference = json.loads((root / "options/leaf-both.json").read_text())
+    for key in ("graph", "stations_sha256", "stations_ac_sha256"):
+        assert data[key] == reference[key]
+    assert data["landmarks"] == reference["landmark_nodes"]
+    cases = data["examples"]
+    assert {name: r["options"] for name, r in cases.items()} == scenarios["LEAF_CASES"]
+    assert cases["leaf-coast-41"]["status"] == "stop_limit"
+    assert cases["leaf-coast-42"]["stops"] == 42
+    assert cases["leaf-coast"]["range_search"]["minimum_stops"] == 42
+    assert cases["leaf-coast"]["score"] < cases["leaf-coast-42"]["score"]
+    with (root / "long.csv").open() as stream:
+        coast = next(
+            r
+            for r in csv.DictReader(stream)
+            if r["id"] == "sf-new-york" and r["curve"] == "leaf"
+        )
+    for field in ("km", "minutes", "kwh", "stops", "charge", "p95", "score", "reach"):
+        assert cases["leaf-coast"][field] == float(coast[field])
+    for name, r in cases.items():
+        args = scenarios["parser"]().parse_args(r["options"].split())
+        req = scenarios["request"](args)
+        assert req.curve == "leaf" and req.capacity == 36
+        assert (
+            r["road_km"]
+            == cases["vegas" if name.startswith("vegas") else "leaf-coast"]["road_km"]
+        )
+        if req.max_stops == 41:
+            assert r["range_search"]["status"] == "stop_limit" and "sites" not in r
+            continue
+        assert r["status"] == "ok"
+        assert r["stops"] == len(r["sites"])
+        assert req.max_stops is None or r["stops"] <= req.max_stops
+        if "range_search" in r:
+            assert r["stops"] >= r["range_search"]["minimum_stops"]
+        assert req.reach <= r["reach"] <= 1
+        assert r["minutes"] == pytest.approx(r["drive"] + r["pause"], abs=2e-6)
+        assert r["score"] == pytest.approx(
+            r["euros"] + req.vot * r["minutes"], abs=2e-6
+        )
+        assert 0 < r["charge"] <= req.capacity * r["stops"]
+        assert 0 < r["kwh"] and 0 < r["expected_sessions"] <= r["stops"]
+        assert 0 <= r["ac_stops"] <= r["stops"]
+        assert 0 <= r["ac_minutes"] <= r["pause"]
+        assert bool(r["ac_minutes"]) == bool(r["ac_stops"]) == bool(req.ac_kw)
+    assert cases["vegas-both"]["km"] < 1.02 * cases["vegas"]["road_km"]
+    assert cases["vegas"]["km"] > 4 * cases["vegas"]["road_km"]
+    for prefix in ("leaf-coast", "vegas"):
+        assert all(
+            cases[prefix + "-both"]["score"] < cases[prefix + suffix]["score"]
+            for suffix in ("", "-ac", "-eco")
+        )

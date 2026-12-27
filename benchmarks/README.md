@@ -338,3 +338,49 @@ uv run --locked --group continent python scripts/continent/benchmark.py urban \
 uv run --locked --group continent python scripts/continent/benchmark.py urban \
     --holdout --soc 0.03 --ac-kw 6.6 --output artifacts/options/holdout-urban-ac
 ```
+
+### Long trips in the 36 kWh Leaf
+
+[Ten extended cases](north-america/leaf-cases.json) test the effect of
+station coverage and speed on a small pack. Start at 80% with the default
+99.9% modeled energy threshold, €0.80/min and no deviation allowance.
+“AC” adds J1772 at up to 6.6 kW. “Eco” caps one of the speed choices at
+80 km/h. The other speed choices remain available. Charging visits count
+even if a favorable energy draw lets the driver skip plugging in.
+
+| Route and settings | Route km | Visits | AC visits | Driving min | Break min | Score € |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Las Vegas–Salt Lake City, DC | 3,122 | 36 | 0 | 2,557 | 1,232 | 3,372.66 |
+| With AC | 779 | 9 | 4 | 704 | 616 | 1,141.59 |
+| With eco | 2,590 | 23 | 0 | 2,636 | 1,342 | 3,430.85 |
+| With both | 688 | 7 | 2 | 540 | 329 | 764.26 |
+| San Francisco–New York, DC | 6,853 | 75 | 0 | 6,545 | 2,941 | 8,306.73 |
+| With AC | 5,428 | 70 | 22 | 5,275 | 3,516 | 7,618.45 |
+| With eco | 6,306 | 73 | 0 | 5,652 | 2,655 | 7,331.12 |
+| With both | 5,288 | 66 | 15 | 4,759 | 2,898 | 6,693.58 |
+| DC with at most 42 visits | 6,754 | 42 | 0 | 8,018 | 5,063 | 11,076.76 |
+| DC with at most 41 visits | — | — | — | — | — | — |
+
+The two driving-only reference distances are 676 and 4,677 km. The
+CHAdeMO-only model made an extreme detour through areas with compatible
+charging. This is a reason to check for missing station data, access and
+connector options before considering a trip. A driver could also encounter
+unavailable stations that this model assumes are working. Even the shortest
+rows omit sleep, meal breaks, charging outages and changing battery temperature.
+
+The coast-to-coast energy search found a minimum of 42 visits with the
+original DC and speed settings, and failed at a ceiling of 41. Additional
+visits can avoid charging deep into the taper. With AC and the eco change,
+the minimum fell to 31 and the cost search selected 66. The algorithm
+optimizes the score subject to the ceiling. Forcing the minimum number of
+visits can increase the total duration.
+
+Reproduce the ten cases after the [graph, landmark and Level 2 builds](../docs/north-america.md).
+The run took about 25 minutes on the development VM. Open
+`artifacts/extended-leaf/vegas-both.html` to inspect the seven visits.
+
+```sh
+uv run --locked --group continent python scripts/continent/scenarios.py \
+    --leaf --reports --output artifacts/extended-leaf \
+    --landmarks data/processed/america/landmarks
+```
