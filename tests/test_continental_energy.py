@@ -321,11 +321,18 @@ def test_strict_outage_limits_and_restored_reserve(simulate):
     strict = recover(planner, 0, 3, req, incident)
     assert strict.status == "alert" and not strict.alternatives
     assert strict.diagnostics["reason"] == "strict_fallback"
+    assert strict.request.battery == incident.battery
+    assert strict.diagnostics["failed_site"] == incident.failed_site
+    with pytest.raises(ValueError, match="inventory"):
+        recover(planner, 0, 3, req, replace(incident, battery=100))
     flex = replace(req, deviation_km=10, deviation_minutes=30, deviation_euros=5)
     outcome = recover(planner, 0, 3, flex, incident)
     assert outcome.status == "ok"
     assert outcome.request.departure_hour == pytest.approx(2 / 3)
     assert outcome.request.max_stops == 2 and outcome.request.deadline == 100
+    for baseline in outcome.baselines.values():
+        if baseline and baseline["status"] == "ok":
+            assert incident.accepts(baseline, outcome.request)
     winner = outcome.alternatives[0]
     assert winner["legs"][1]["station"]["id"] == "2"
     assert winner["deviation"]["added_km"] == pytest.approx(6)

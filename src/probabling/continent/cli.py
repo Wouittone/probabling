@@ -223,9 +223,10 @@ def show(result, seconds):
         f"{CURVES[req.curve].name} · {req.connector.upper()} · {req.battery:.1f}/{req.capacity:g} kWh · {req.mode} · €{req.vot:.2f}/min"
     )
     print(f"{result.status} in {seconds:.3f} s on a loaded graph")
-    print(
-        "Plan                km     min     p95  stops   cash €   E[G] €  score €    reach  on time  status"
-    )
+    if result.alternatives or result.baselines:
+        print(
+            "Plan                km     min     p95  stops   cash €   E[G] €  score €    reach  on time  status"
+        )
 
     def row(name, ev):
         if ev is None:
@@ -245,6 +246,13 @@ def show(result, seconds):
         from .planner import explain
 
         winner = result.alternatives[0]
+        if "deviation" in winner.data:
+            extra = winner["deviation"]
+            print(
+                f"Replacing {result.diagnostics['replaces']}. Deviation used "
+                f"{extra['added_km']:.2f} km, {extra['added_minutes']:.1f} min "
+                f"and €{extra['added_euros']:.2f}."
+            )
         print(
             f"A includes {winner['drive']:.1f} min driving and {winner['pause']:.1f} min for charging and waiting."
         )
@@ -257,7 +265,7 @@ def show(result, seconds):
         for i, item in enumerate(result.alternatives[1:]):
             print(f"{'BC'[i]} vs A • {explain(item, winner)}")
     elif result.status == "alert":
-        print(f"Alert. Keep the current route. {result.diagnostics['reason']}")
+        print(f"Alert. No automatic reroute. {result.diagnostics['reason']}")
     else:
         print(
             "No feasible plan found within this search. Constraints were kept unchanged."

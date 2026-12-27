@@ -81,6 +81,7 @@ footer p+p{margin-top:8px}
 <header><div><div class="brand"><svg width="26" height="27" viewBox="0 0 28 28" aria-hidden="true"><path d="M5 22V10A5 5 0 0 1 10 5H19A4.5 4.5 0 0 1 19 14H12" fill="none" stroke="#8ee3bf" stroke-width="4" stroke-linecap="round"/><circle cx="5" cy="23" r="3" fill="white"/><circle cx="13" cy="14" r="3" fill="white"/></svg>Probabling</div><span class="tag">EV research · Offline</span></div></header>
 <main>
 <div class="heading"><div><h1 id="title"></h1><p id="settings"></p></div><div id="departure"></div></div>
+<p id="replacement" hidden class="note" style="margin:0 0 18px" aria-live="polite"></p>
 <div class="layout">
 <div class="map" id="map"><canvas tabindex="0" aria-label="Road junction paths and numbered stops. Use plus and minus to zoom, arrow keys to pan and Home to reset."></canvas>
 <nav aria-label="Map controls"><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button><button id="reset">Reset</button></nav>
@@ -259,6 +260,15 @@ function choose(i){
  [...$('choices').children].forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)));
  $('routeLabel').textContent='Route '+letter(i);$('swatch').style.color=c;
  $('trade').textContent=v.trade_off||'Lowest feasible score at '+eur(req.vot)+'/min. The score includes energy, tolls, time and any risk penalty.';
+ if(v.deviation){
+  const d=v.deviation;
+  const cash=eur(d.added_euros)+(req.deviation_euros===null?'':' of '+eur(req.deviation_euros));
+  $('replacement').hidden=false;
+  $('replacement').textContent='Replacing '+data.diagnostics.replaces+' with '+v.legs[1].station.id+
+   '. Deviation used, including earlier overruns, is '+d.added_km.toFixed(2)+' of '+req.deviation_km+
+   ' km, '+d.added_minutes.toFixed(1)+' of '+req.deviation_minutes+' min and '+cash+
+   '. Remaining trip shown below. Total expected time from original departure is '+time(v.total_minutes_from_original_departure)+'.';
+ }
  $('figures').innerHTML=[
  ['Expected arrival',timing,v.mean_arrival_local.slice(0,10)+' local'],
  ['Driving',time(v.drive),num(v.km)+' km'],
@@ -303,7 +313,7 @@ function choose(i){
  const info=v.traffic_evidence;
  $('warning').textContent=(info.observations?num(info.observations)+' local samples cover '+pct(info.coverage)+' of the route. ':'Cold start. No local traffic samples. ')+(info.stale_km?'Some local observations are stale. ':'')+'The traffic prior uses 2012 California data. '+v.assumed_limit_km.toFixed(1)+' km have assumed speeds. Field tests found that the model can underestimate delays and energy risk.';
  $('comparison').innerHTML=Object.entries({'Selected':v,'Fastest road':data.baselines.fastest_road,'Efficient road':data.baselines.efficient_road,'Charge to 100%':data.baselines.full,'Charge to 80%':data.baselines.fixed80,'Partial, normal speed':data.baselines.normal}).map(([name,r],j)=>{
-  const cells=r?[r.km.toFixed(1),time(r.minutes),time(r.p95),r.stops,eur(r.euros),eur(r.score),({range:'Out of range',ok:'Feasible',late:'Deadline missed',stops:'Stop limit'})[r.status]]:['—','—','—','—','—','—','No plan found'];
+  const cells=r?[r.km.toFixed(1),time(r.minutes),time(r.p95),r.stops,eur(r.euros),eur(r.score),({range:'Out of range',ok:'Feasible',late:'Deadline missed',stops:'Stop limit',fallback:'Outside fallback rules'})[r.status]]:['—','—','—','—','—','—','No plan found'];
   return '<tr class="'+(j?'':'selected')+'"><td>'+name+'</td>'+cells.map(n=>'<td>'+n+'</td>').join('')+'</tr>';
  }).join('');
  reset();battery();

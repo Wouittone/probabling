@@ -232,6 +232,13 @@ class Planner:
                     v = leg.destination.node if leg.destination else destination
                     n.check_path(u, v, leg.arcs)
                 cache[key] = sim.run(legs)
+                ev = cache[key]
+                if (
+                    diversion
+                    and ev["status"] == "ok"
+                    and not diversion.accepts(ev, req)
+                ):
+                    ev.data["status"] = "fallback"
                 cache[key].data["mean_arrival_local"] = sim.clock.arrival(
                     n.coords[destination], cache[key]["minutes"]
                 )
@@ -258,9 +265,7 @@ class Planner:
                     needs_charge.append(path)
 
         def admissible(ev):
-            return ev["status"] == "ok" and (
-                diversion is None or diversion.accepts(ev, req)
-            )
+            return ev["status"] == "ok"
 
         counts = []
         if req.max_stops != 0 and sites and needs_charge:

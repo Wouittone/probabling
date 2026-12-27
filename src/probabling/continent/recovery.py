@@ -102,17 +102,26 @@ class Incident:
 def recover(planner, current, destination, req, incident):
     """Return a qualifying replacement or an alert with no automatic reroute."""
 
-    def alert(reason):
-        return Outcome(
-            req, current, destination, status="alert", diagnostics={"reason": reason}
-        )
-
-    if not req.flexible:
-        return alert("strict_fallback")
     if incident.initial_stock > req.battery or incident.battery > req.capacity:
         raise ValueError(
             "Recovery inventory exceeds starting stock or battery capacity"
         )
+
+    def alert(reason):
+        return Outcome(
+            replace(req, battery=incident.battery),
+            current,
+            destination,
+            status="alert",
+            diagnostics={
+                "reason": reason,
+                "failed_site": incident.failed_site,
+                "elapsed_minutes": incident.elapsed_minutes,
+            },
+        )
+
+    if not req.flexible:
+        return alert("strict_fallback")
     if not any(site.name == incident.failed_site for site in planner.stations):
         return alert("unknown_site")
     stops = req.max_stops
