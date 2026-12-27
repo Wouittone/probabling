@@ -10,10 +10,32 @@ availability or a safe battery margin for a real trip.
 Use a little-endian Linux machine with a C++20 compiler, Python 3.12 or
 later, [uv](https://docs.astral.sh/uv/), Git and curl. These commands start
 in the repository root. The full import ran in a Linux VM with 23 GiB of
-RAM. The two PBFs total 20.41 GB, the optional relief grid adds 1.59 GB and
-the compiler needs scratch space and space for the output graph. Put the
-data directory on a volume with room for all three. Check the actual mount
-with `df -h data . /tmp` after creating `data`.
+RAM. The compiler took 30 min 16 s and peaked at 7.66 GiB of resident
+memory. It writes its scratch files to the **output graph directory**.
+The downloader writes its temporary blocks to the specified cache directory.
+Check the volume backing each path, especially if the checkout and
+`/tmp` use different filesystems.
+
+```sh
+mkdir -p data/raw data/processed
+df -h data/raw data/processed /tmp
+```
+
+| Files kept on disk for this build | Decimal GB |
+| --- | ---: |
+| North America OSM PBF | 19.61 |
+| Central America OSM PBF | 0.80 |
+| NOAA elevation raster | 1.59 |
+| Directed graph, fitted speed and terrain copies, DC sites and audit | 7.54 |
+| Optional A* landmark index | 12.53 |
+| Optional Level 2 raw data and processed sites | 0.28 |
+
+The first four rows total about 29.54 GB. With both options, the total
+is about 42.35 GB. Leave extra room for the compiler's temporary files,
+input observations, environment and local reports. Temporary files used
+while compiling are removed before the terrain and index builds. The
+19.61 GB North America file itself is 18.26 GiB. The import reads it in
+passes without expanding it to XML or loading the entire extract in RAM.
 
 ```sh
 # Debian packages for the compiler and input readers
