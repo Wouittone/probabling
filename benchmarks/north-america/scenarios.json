@@ -1,0 +1,236 @@
+{
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "stations_sha256": "78b291da43197b7d853de54d0147414ed614f29b459dbc21f8567d6c21cb13d6",
+  "landmarks": [
+    35222959,
+    15875080,
+    42315077,
+    34030073,
+    46012560,
+    8640682,
+    47401643,
+    14293129,
+    45727066,
+    8792649,
+    48052283,
+    102266,
+    35043546,
+    30076884,
+    2016609,
+    43457253
+  ],
+  "examples": {
+    "california": {
+      "options": "--from 37.7749,-122.4194 --to 34.0522,-118.2437 --curve id4 --soc 0.8",
+      "status": "ok",
+      "km": 618.4376,
+      "minutes": 438.961142,
+      "drive": 391.50597,
+      "pause": 47.455172,
+      "euros": 63.510804,
+      "score": 414.679718,
+      "p95": 479.444894,
+      "reach": 0.999,
+      "stops": 4,
+      "expected_sessions": 2.334,
+      "sites": [
+        "osm-n14172593084",
+        "afdc-391134",
+        "afdc-391292",
+        "afdc-468055"
+      ]
+    },
+    "no-charge": {
+      "options": "--from 37.7749,-122.4194 --to 34.0522,-118.2437 --curve id4 --soc 0.8 --max-stops 0",
+      "status": "range_without_charging",
+      "range_search": {
+        "status": "stop_limit",
+        "settled": 1124881,
+        "minimum_stops": null
+      }
+    },
+    "one-stop": {
+      "options": "--from 37.7749,-122.4194 --to 34.0522,-118.2437 --curve id4 --soc 0.8 --max-stops 1",
+      "status": "ok",
+      "km": 658.8378,
+      "minutes": 837.598559,
+      "drive": 781.261151,
+      "pause": 56.337408,
+      "euros": 55.111192,
+      "score": 725.190039,
+      "p95": 893.677876,
+      "reach": 0.999,
+      "stops": 1,
+      "expected_sessions": 1.0,
+      "sites": [
+        "afdc-170331"
+      ]
+    },
+    "two-stops": {
+      "options": "--from 37.7749,-122.4194 --to 34.0522,-118.2437 --curve id4 --soc 0.8 --max-stops 2",
+      "status": "ok",
+      "km": 617.9763,
+      "minutes": 437.702013,
+      "drive": 384.274516,
+      "pause": 53.427497,
+      "euros": 66.809209,
+      "score": 416.970819,
+      "p95": 475.668987,
+      "reach": 0.999,
+      "stops": 2,
+      "expected_sessions": 2.0,
+      "sites": [
+        "afdc-472094",
+        "afdc-391292"
+      ]
+    },
+    "toronto": {
+      "options": "--from 43.6532,-79.3832 --to 45.5017,-73.5673 --curve model3 --depart 2026-06-17T08:00:00-04:00 --risk deadline --confidence 0.95 --max-stops 3 --professional --arrive-by 2026-06-17T18:00:00-04:00",
+      "status": "ok",
+      "km": 550.4922,
+      "minutes": 374.692791,
+      "drive": 344.762791,
+      "pause": 29.930001,
+      "euros": 46.79595,
+      "score": 796.181533,
+      "p95": 407.864551,
+      "reach": 0.999,
+      "on_time": 0.999,
+      "stops": 2,
+      "expected_sessions": 1.9216,
+      "sites": [
+        "afdc-477162",
+        "afdc-372954"
+      ]
+    },
+    "toronto-tight": {
+      "options": "--from 43.6532,-79.3832 --to 45.5017,-73.5673 --curve model3 --depart 2026-06-17T08:00:00-04:00 --risk deadline --confidence 0.95 --max-stops 3 --professional --arrive-by 2026-06-17T12:00:00-04:00",
+      "status": "deadline",
+      "range_search": {
+        "status": "ok",
+        "settled": 1308627,
+        "minimum_stops": 1
+      }
+    },
+    "seattle": {
+      "options": "--from 47.6062,-122.3321 --to 45.5152,-122.6784 --risk averse --curve ioniq5 --deviation-minutes 20 --deviation-euros 5 --deviation-km 10",
+      "status": "ok",
+      "km": 283.6075,
+      "minutes": 194.547807,
+      "drive": 187.28231,
+      "pause": 7.265497,
+      "euros": 25.737025,
+      "score": 184.865275,
+      "p95": 208.8184,
+      "reach": 0.999,
+      "stops": 1,
+      "expected_sessions": 0.9963,
+      "sites": [
+        "afdc-124684"
+      ]
+    },
+    "strict": {
+      "options": "--from 46.13988,-122.90126 --to 45.5152,-122.6784 --risk averse --curve ioniq5 --incident benchmarks/kelso.json",
+      "status": "alert",
+      "reason": "strict_fallback"
+    },
+    "replacement": {
+      "options": "--from 46.13988,-122.90126 --to 45.5152,-122.6784 --risk averse --curve ioniq5 --incident benchmarks/kelso.json --deviation-minutes 20 --deviation-euros 5 --deviation-km 10",
+      "status": "ok",
+      "replaces": "afdc-124684",
+      "nearby_replacements": 1,
+      "km": 83.9814,
+      "minutes": 76.551756,
+      "drive": 67.143001,
+      "pause": 9.408755,
+      "euros": 11.270335,
+      "score": 74.689749,
+      "p95": 86.64168,
+      "reach": 0.999,
+      "stops": 1,
+      "expected_sessions": 1.0,
+      "sites": [
+        "afdc-375843"
+      ],
+      "deviation": {
+        "added_km": 4.3357,
+        "added_minutes": 11.948756,
+        "added_euros": 0
+      },
+      "total_minutes_from_original_departure": 206.491756
+    },
+    "five-km": {
+      "options": "--from 46.13988,-122.90126 --to 45.5152,-122.6784 --risk averse --curve ioniq5 --incident benchmarks/kelso.json --deviation-minutes 20 --deviation-euros 5 --deviation-km 5",
+      "status": "ok",
+      "replaces": "afdc-124684",
+      "nearby_replacements": 1,
+      "km": 83.9814,
+      "minutes": 75.641206,
+      "drive": 67.106085,
+      "pause": 8.535121,
+      "euros": 10.396697,
+      "score": 73.069652,
+      "p95": 85.669555,
+      "reach": 0.999,
+      "stops": 1,
+      "expected_sessions": 1.0,
+      "sites": [
+        "afdc-375843"
+      ],
+      "deviation": {
+        "added_km": 4.3357,
+        "added_minutes": 11.038206,
+        "added_euros": 0
+      },
+      "total_minutes_from_original_departure": 205.581206
+    },
+    "too-far": {
+      "options": "--from 46.13988,-122.90126 --to 45.5152,-122.6784 --risk averse --curve ioniq5 --incident benchmarks/kelso.json --deviation-minutes 20 --deviation-euros 5 --deviation-km 0.1",
+      "status": "alert",
+      "reason": "no_permitted_replacement"
+    },
+    "too-late": {
+      "options": "--from 46.13988,-122.90126 --to 45.5152,-122.6784 --risk averse --curve ioniq5 --incident benchmarks/kelso.json --deviation-minutes 1 --deviation-km 10",
+      "status": "alert",
+      "reason": "no_permitted_replacement"
+    },
+    "vancouver": {
+      "options": "--from 49.2827,-123.1207 --to 51.0447,-114.0719 --curve leaf",
+      "status": "ok",
+      "km": 986.4344,
+      "minutes": 1102.438879,
+      "drive": 756.643002,
+      "pause": 345.795877,
+      "euros": 121.099468,
+      "score": 1003.050571,
+      "p95": 1164.281732,
+      "reach": 0.999,
+      "stops": 13,
+      "expected_sessions": 13.0,
+      "sites": [
+        "osm-n11443406486",
+        "afdc-422677",
+        "afdc-257281",
+        "afdc-447041",
+        "afdc-391059",
+        "osm-n11772571837",
+        "afdc-376313",
+        "afdc-164466",
+        "afdc-446758",
+        "afdc-164434",
+        "afdc-446776",
+        "afdc-164435",
+        "afdc-189169"
+      ]
+    }
+  }
+}

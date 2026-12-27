@@ -36,3 +36,37 @@ def test_resume_preserves_completed_road_and_ev_queries(tmp_path):
         clean = checkpoint(conn, settings, False, perf_counter())
         assert clean.run("a/leaf", lambda: "fresh") == "fresh"
         assert clean.reused == 0
+
+
+def test_published_requests_and_outage_results():
+    import json
+    from pathlib import Path
+
+    pytest.importorskip("scipy")
+    scenarios = runpy.run_path("scripts/continent/scenarios.py")
+    report = json.loads(Path("benchmarks/north-america/scenarios.json").read_text())
+    cases = report["examples"]
+    assert {k: v["options"] for k, v in cases.items()} == scenarios["CASES"]
+    assert cases["no-charge"]["status"] == "range_without_charging"
+    for name, count in (("one-stop", 1), ("two-stops", 2)):
+        assert cases[name]["stops"] == count
+    assert cases["california"]["score"] <= cases["two-stops"]["score"]
+    assert cases["toronto"]["on_time"] >= 0.95
+    assert cases["toronto-tight"]["status"] == "deadline"
+    assert cases["toronto-tight"]["range_search"]["status"] == "ok"
+    assert cases["vancouver"]["stops"] > 10
+    for name in ("strict", "too-far", "too-late"):
+        assert cases[name]["status"] == "alert"
+        assert "sites" not in cases[name]
+    failed = json.loads(Path("benchmarks/kelso.json").read_text())
+    assert cases["seattle"]["sites"] == [failed["failed_site"]]
+    for name, distance in (("replacement", 10), ("five-km", 5)):
+        route = cases[name]
+        assert route["replaces"] == failed["failed_site"]
+        assert route["replaces"] not in route["sites"]
+        assert route["deviation"]["added_km"] <= distance
+        assert route["deviation"]["added_euros"] <= 5
+        assert route["deviation"]["added_minutes"] <= 20
+        assert route["total_minutes_from_original_departure"] == pytest.approx(
+            failed["elapsed_minutes"] + route["minutes"]
+        )
