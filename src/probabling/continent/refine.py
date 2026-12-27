@@ -50,7 +50,7 @@ def refine_targets(evaluation, driving, *, network=None, between=None):
             new += float(driving.approach(leg.destination.meters)[ENERGY])
             if driving.required(new, step["km"]) <= cap:
                 kwh = new
-                leg = replace(leg, mode=between)
+                leg = replace(leg, mode=between, cruise=b"")
         required = driving.required(kwh, step["km"])
         if required > cap + 1e-10:
             return evaluation.legs

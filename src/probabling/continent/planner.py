@@ -11,6 +11,7 @@ from .connections import one_stop, reconnect
 from .driving import MODES, Driving, Trip
 from .feasibility import find_witness, witness_plans
 from .graph import ASSUMED, TOLL
+from .pace import refine_speeds
 from .refine import adjacent_targets, refine_targets
 from .search import Corridor, Leg
 from .simulate import Evaluation, Simulation
@@ -443,6 +444,27 @@ class Planner:
                     alternative = evaluate(legs)
                     if alternative["stops"] >= 2:
                         evaluate(refine_targets(alternative, driving))
+        if req.adaptive_speed:
+            # Freeze the original choices. A leg that is too long at one
+            # uniform speed can be feasible at a mix of cruising speeds.
+            previous = len(cache)
+            best_before = min(
+                (ev["score"] for ev in cache.values() if admissible(ev)), default=None
+            )
+            visits, _ = _refinement_candidates(
+                [ev for ev in cache.values() if ev["stops"]], req
+            )
+            seeds = [direct(path, "normal") for path in distinct.values()]
+            for ev in [*seeds, *visits]:
+                for legs in refine_speeds(n, driving, ev):
+                    proposal = evaluate(legs)
+                    if proposal["stops"] >= 2 and proposal["status"] in ("ok", "late"):
+                        evaluate(refine_targets(proposal, driving))
+            outcome.diagnostics["adaptive_speed"] = {
+                "seeds": len(seeds) + len(visits),
+                "extra_evaluations": len(cache) - previous,
+                "original_score": best_before,
+            }
         if req.deadline_validation is not None and any(map(admissible, cache.values())):
             outcome.diagnostics["deadline_validation"] = sim.validate_deadlines(
                 cache.values()
