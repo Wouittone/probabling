@@ -137,6 +137,8 @@ def check_summary(summary, rows):
         "weather/grid",
         "weather/urban",
         "weather/holdout/urban",
+        "weather/low-soc/urban",
+        "weather/holdout/low-soc/urban",
         "weather/trips",
         "weather/holdout/trips",
     ],
