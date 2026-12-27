@@ -292,7 +292,7 @@ def run(args):
         "power_factor": args.power_factor,
         "consumption_factor": args.consumption_factor,
         "energy_sigma": args.energy_sigma,
-        "max_stops": args.max_stops,
+        "stop_limit": args.max_stops,
         "risk": args.risk,
         "vot": args.vot,
         "uses_terrain": defaults.use_terrain and network.terrain,
