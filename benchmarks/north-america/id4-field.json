@@ -1,0 +1,167 @@
+{
+  "doi": "10.5281/zenodo.10373452",
+  "sha256": {
+    "notes.txt": "5d85ee86984ae948db8f3279cfb889696d24aaa97cb8405d9f46ce7b134e2303",
+    "trip.csv": "ecbb699673d53dcc2379ce6645ca850c8ae484ca3caf2658fa7d70cf64499147"
+  },
+  "rows": 59,
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "curve": "id4",
+  "pack_kwh": 77,
+  "efficiency": 0.95,
+  "peak_kw": 140,
+  "hvac_kw": 2.2,
+  "reach": 0.999,
+  "seed": 42,
+  "samples": 4096,
+  "charging": {
+    "excluded": {
+      "non_public": 9,
+      "incomplete": 26
+    },
+    "all": {
+      "sessions": 24,
+      "observed_minutes": 958.0,
+      "delivered_kwh": 1040.4,
+      "predictions": {
+        "constant": {
+          "sum": 445.885714,
+          "bias": -21.338095,
+          "mae": 21.338095,
+          "p95_absolute": 29.412857
+        },
+        "warm": {
+          "sum": 613.113848,
+          "bias": -14.370256,
+          "mae": 14.370256,
+          "p95_absolute": 22.58469
+        },
+        "constant_capped": {
+          "sum": 765.902055,
+          "bias": -8.004081,
+          "mae": 8.004081,
+          "p95_absolute": 15.570693
+        },
+        "warm_capped": {
+          "sum": 836.489647,
+          "bias": -5.062931,
+          "mae": 5.062931,
+          "p95_absolute": 8.451033
+        }
+      },
+      "paired": {
+        "warm_vs_constant": {
+          "closer": 24,
+          "tied": 0,
+          "farther": 0
+        },
+        "warm_capped_vs_constant_capped": {
+          "closer": 18,
+          "tied": 6,
+          "farther": 0
+        }
+      }
+    },
+    "fit_sessions": 12,
+    "power_factor": 0.6260934300487804,
+    "later": {
+      "sessions": 12,
+      "observed_minutes": 501.0,
+      "delivered_kwh": 510.0,
+      "predictions": {
+        "constant": {
+          "sum": 218.571429,
+          "bias": -23.535714,
+          "mae": 23.535714,
+          "p95_absolute": 32.622143
+        },
+        "warm": {
+          "sum": 311.717738,
+          "bias": -15.773522,
+          "mae": 15.773522,
+          "p95_absolute": 24.146183
+        },
+        "fitted": {
+          "sum": 497.877351,
+          "bias": -0.260221,
+          "mae": 6.813564,
+          "p95_absolute": 16.197498
+        }
+      },
+      "paired": {
+        "warm_vs_constant": {
+          "closer": 12,
+          "tied": 0,
+          "farther": 0
+        },
+        "fitted_vs_warm": {
+          "closer": 11,
+          "tied": 0,
+          "farther": 1
+        },
+        "fitted_vs_constant": {
+          "closer": 12,
+          "tied": 0,
+          "farther": 0
+        }
+      }
+    }
+  },
+  "excluded": {
+    "non_public": 13,
+    "missing_time": 13,
+    "other_day": 10,
+    "ambiguous_or_unordered_time": 1
+  },
+  "between_stops": {
+    "pairs": 21,
+    "routed_km": 4135.9974,
+    "max_snap_m": 139.359,
+    "gap_minutes": 3483.0,
+    "minutes": {
+      "sum": 2824.291054,
+      "bias": -31.367093,
+      "mae": 44.33195,
+      "p95_absolute": 190.259747
+    },
+    "within_p95": 13
+  },
+  "energy": {
+    "excluded": {
+      "missing_session": 11
+    },
+    "pairs": 10,
+    "routed_km": 2168.8622,
+    "implied_kwh": 434.145,
+    "predictions": {
+      "nominal_kwh": {
+        "sum": 415.081895,
+        "bias": -1.90631,
+        "mae": 4.889746,
+        "p95_absolute": 11.739432
+      },
+      "kwh": {
+        "sum": 461.027759,
+        "bias": 2.688276,
+        "mae": 6.98927,
+        "p95_absolute": 13.357614
+      },
+      "heating_kwh": {
+        "sum": 508.805548,
+        "bias": 7.466055,
+        "mae": 8.716443,
+        "p95_absolute": 19.390502
+      }
+    },
+    "within_q": 10
+  }
+}

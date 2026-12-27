@@ -103,3 +103,56 @@ def test_energy_never_bridges_an_excluded_stop(study, monkeypatch):
     assert result["energy"]["implied_kwh"] == pytest.approx(38 * 0.95)
     assert result["energy"]["excluded"] == {"missing_session": 2}
     assert result["energy"]["within_q"] == 0
+
+
+def test_published_id4_charging_and_between_stop_totals(study):
+    import json
+    from pathlib import Path
+
+    root = Path("benchmarks/north-america")
+    data = json.loads((root / "id4-field.json").read_bytes())
+    assert data["graph"] == json.loads((root / "audit.json").read_bytes())["graph"]
+    assert data["doi"] == study["DOI"]
+    assert data["sha256"] == {k: v[1] for k, v in study["FILES"].items()}
+    assert data["pack_kwh"] == study["PACK"] and data["peak_kw"] == study["PEAK"]
+    assert data["efficiency"] == study["EFFICIENCY"]
+    assert data["rows"] == 59 and data["reach"] == 0.999
+    charging = data["charging"]
+    n = charging["all"]["sessions"]
+    assert n + sum(charging["excluded"].values()) == data["rows"]
+    assert charging["fit_sessions"] == n // 2 == 12
+    assert charging["later"]["sessions"] == n - n // 2
+    assert 0 < charging["power_factor"] <= 1
+
+    def check(error, count, actual):
+        assert error["sum"] == pytest.approx(
+            actual + count * error["bias"], abs=1e-6 * count
+        )
+        assert abs(error["bias"]) <= error["mae"] <= error["p95_absolute"]
+
+    for panel in ("all", "later"):
+        group = charging[panel]
+        estimates = group["predictions"]
+        for err in estimates.values():
+            check(err, group["sessions"], group["observed_minutes"])
+        assert estimates["constant"]["sum"] == pytest.approx(
+            group["delivered_kwh"] * 60 / data["peak_kw"], abs=1e-6
+        )
+        for paired in group["paired"].values():
+            assert sum(paired.values()) == group["sessions"]
+    test = charging["later"]["predictions"]
+    assert test["fitted"]["sum"] == pytest.approx(
+        test["warm"]["sum"] / charging["power_factor"], abs=2e-6
+    )
+    times, energy = data["between_stops"], data["energy"]
+    assert times["pairs"] + sum(data["excluded"].values()) == data["rows"] - 1
+    assert times["max_snap_m"] <= 600
+    assert times["pairs"] == energy["pairs"] + sum(energy["excluded"].values())
+    assert 0 <= times["within_p95"] <= times["pairs"] == 21
+    assert 0 <= energy["within_q"] <= energy["pairs"] == 10
+    check(times["minutes"], times["pairs"], times["gap_minutes"])
+    for err in energy["predictions"].values():
+        check(err, energy["pairs"], energy["implied_kwh"])
+    assert energy["predictions"]["nominal_kwh"]["sum"] == pytest.approx(
+        energy["routed_km"] * data["pack_kwh"] / (250 * 1.609344), abs=1e-5
+    )

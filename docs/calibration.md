@@ -133,6 +133,82 @@ digest of the selected numerical records and identifiers. It caches
 the four source pages locally. Changes to live pages may require a new
 review.
 
+### ID.4 road trip across the US and Canada
+
+David Carlson's [2023 EV trip data](https://doi.org/10.5281/zenodo.10373452)
+(CC BY 4.0) record a 2022 Volkswagen ID.4 with 77 kWh usable. On its
+**24 complete charging sessions**, the warm-pack taper improved on a
+constant 140 kW prediction every time. It still **underestimated every
+duration**, by 14.37 minutes on average. The car, weather, thermal history
+and charger mix may differ from other trips.
+
+The [protocol](../benchmarks/holdout/README.md#us-and-canadian-id4-road-trip)
+was fixed after checking the field formats and missing values. We excluded
+nine private or unnamed records and 26 with incomplete session information.
+The source describes maximum power and energy dispensed with their unit
+labels reversed. We interpreted the maximum as kW and the delivered amount
+as kWh. We treated the vendor target as the ending SOC and subtracted
+95% of the dispensed kWh to infer the initial pack energy. The actual
+SOC and losses were unobserved. These comparisons condition on energy
+delivered. They exclude connection overhead and queues.
+
+For the warm curve, the charger limit is 350 kW. The two rows using the
+measured maximum additionally cap power at the peak **recorded during
+that session**, a quantity unknown in advance. Bias is predicted minus
+vendor minutes. The p95 is the 95th percentile of absolute errors.
+
+| Model | Total minutes | Mean bias | MAE | p95 |
+| --- | ---: | ---: | ---: | ---: |
+| All 24 sessions, 958 min recorded | | | | |
+| Constant peak | 445.89 | −21.34 | 21.34 | 29.41 |
+| Warm curve | 613.11 | −14.37 | 14.37 | 22.58 |
+| Constant peak capped at measured maximum | 765.90 | −8.00 | 8.00 | 15.57 |
+| Warm curve capped at measured maximum | 836.49 | −5.06 | 5.06 | 8.45 |
+| Later 12 sessions, 501 min recorded | | | | |
+| Constant peak | 218.57 | −23.54 | 23.54 | 32.62 |
+| Warm curve | 311.72 | −15.77 | 15.77 | 24.15 |
+| Curve scaled from the earlier 12 | 497.88 | −0.26 | 6.81 | 16.20 |
+
+On the first 12 sessions, the median ratio of warm to reported minutes
+was 0.62609. Using `--power-factor 0.62609` improved 11 of the later
+12 predictions against the warm curve, with one loss. Against the
+constant peak it improved all 12. Capping both models using observed
+peak power on all 24 sessions gave 18 improvements for the curve and
+six ties. The fitted factor captures both car and station effects.
+Applying it at an already limited charger can give different results.
+This single-vehicle fit leaves the default curve unchanged.
+
+#### Time and battery use between stops
+
+We used only consecutive entries with identified public vendors. Of 58
+adjacent pairs, 13 included private or unnamed sites, ten of the remainder
+crossed dates, 13 lacked a required timestamp and one lacked an unambiguous
+positive interval. Convert each vendor time in the site's own zone to UTC.
+For the remaining **21 pairs** we routed 4,136.0 km on the continental graph.
+The largest snap distance was 139.4 m. We used the nominal fastest road
+at the first session's end, the normal cruise policy and a full pack to
+isolate the modeled drive. This excludes charger driveways.
+
+The gaps from one charge ending to the next beginning totaled 3,483 min.
+Predicted drives totaled 2,824.29 min. MAE was 44.33 min and 13 of 21 gaps
+fell within the simulated p95. The gaps can include unobserved stops and
+waiting. The traveled paths are unknown, so a gap does not measure drive
+time alone.
+
+Ten pairs had sufficient charge data at both ends. Subtracting inferred
+arrival kWh from the previous target gives 434.15 kWh used over 2,168.86
+routed km. The driver's nominal range of 250 miles implied 415.08 kWh
+(4.89 kWh MAE per leg). The planner predicted 461.03 (6.99 MAE), rising
+to 508.81 (8.72 MAE) at an extra 2.2 kW of cabin power. All ten indirect
+estimates fit the modeled 99.9% requirement. The small sample and inferred
+SOC prevent drawing conclusions about the actual tail.
+
+The [script](../scripts/continent/id4_field.py) checks source hashes
+and writes only [aggregate results](../benchmarks/north-america/id4-field.json).
+After building the [graph and landmarks](north-america.md#build-the-network),
+run `uv run --locked --group continent python scripts/continent/id4_field.py`.
+The original data stay in the ignored local cache.
+
 ## Speed and energy
 
 For speed v in km/h and u = v / 1.609344 in mph, the flat-road model is

@@ -362,6 +362,11 @@ Detroit–Louisville in the Leaf.
   35 named trips was 0.61% in driving distance and 9.22% in driving time.
   The comparison excludes charging. The original requests were at least
   16.17 seconds apart. All benchmark replays are offline.
+* [One ID.4 road trip](../../docs/calibration.md#id4-road-trip-across-the-us-and-canada)
+  supplied 24 charging sessions and 21 gaps between sessions spanning
+  4,136 routed km. On the second half of sessions, a power factor fitted
+  on the first half cut timing MAE from 15.77 to 6.81 minutes. The
+  [log comparison](id4-field.json) uses one car and inferred starting SOC.
 * [Charging, energy and traffic observations](../../docs/calibration.md)
   test the simulator against published data. Default 99.9% energy forecasts
   covered only 90.2% of 92 historical held-out Michigan Leaf fragments.
