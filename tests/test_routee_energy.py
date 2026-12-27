@@ -92,3 +92,74 @@ def test_grouped_network_includes_negative_values_and_repeated_roads(study, tmp_
     parts["leaf"]["roads"]["0"]["dm"] -= 1
     with pytest.raises(ValueError, match="Inconsistent"):
         study["write"](tmp_path, network, parts, {})
+
+
+@pytest.fixture
+def field(monkeypatch):
+    pytest.importorskip("scipy")
+    pytest.importorskip("openpyxl")
+    monkeypatch.syspath_prepend("scripts/continent")
+    return runpy.run_path("scripts/continent/routee_field.py")
+
+
+def test_field_models_share_trips_and_keep_regenerative_links(field, monkeypatch):
+    from datetime import timedelta
+
+    driver = Driving(Trip(curve="leaf", departure_hour=8))
+    paths = iter([(driver, [0, 3], 8), "snap", (driver, [2], 4)])
+    monkeypatch.setitem(
+        field["measurements"].__globals__, "route", lambda *args: next(paths)
+    )
+    trips = [
+        SimpleNamespace(when=field["CUTOFF"] + timedelta(days=i), km=3, kwh=0.4)
+        for i in (-1, 0, 0)
+    ]
+    network = SimpleNamespace(arcs=roads())
+    excluded = Counter()
+
+    def predictor(miles, mph, grade):
+        np.testing.assert_allclose(grade, [-2.5, 2.5, -2.5])
+        np.testing.assert_allclose(
+            miles * 60 / mph, cost(driver.time, network.arcs[[0, 3, 2]])
+        )
+        return np.array([-0.01, 0.1, 0.02])
+
+    a, b = field["measurements"](network, trips, excluded, predictor)
+    assert excluded == {"snap": 1}
+    assert a["train"] and not b["train"]
+    assert (a["km"], b["km"]) == (1.5, 1)
+    assert (a["routee"], b["routee"]) == pytest.approx((0.09, 0.02))
+    assert a["planner"] == cost(driver.energy["normal"], network.arcs[[0, 3]]).sum()
+
+
+def test_scales_use_all_early_drives_and_no_late_measurements(field):
+    records = [
+        {
+            "train": i < 2,
+            "km": km,
+            "obs_km": 5,
+            "obs_kwh": kwh,
+            "planner": 1,
+            "routee": 2,
+        }
+        for i, (km, kwh) in enumerate([(5, 1), (10, 2), (5, 1), (7, 3)])
+    ]
+    result = field["evaluate"](records)
+    assert result["fit"] == {
+        "kwh_per_km": 0.3,
+        "planner_factor": 1.5,
+        "routee_factor": 0.75,
+    }
+    test = result["all_routed"]["predictions"]
+    assert test["constant_rate"]["kwh"] == pytest.approx(3.6)
+    assert test["routee_scaled"] == test["planner_scaled"]
+    assert test["planner"]["mae"] == 1 and test["planner"]["bias"] == -1
+    assert test["planner"]["p95_absolute"] == 1.9
+    matched = result["distance_within_10pct"]
+    assert (
+        matched["test"] == 1 and matched["predictions"]["routee_scaled"]["bias"] == 0.5
+    )
+    records[-1]["obs_kwh"] = 100
+    assert field["evaluate"](records)["fit"] == result["fit"]
+    with pytest.raises(ValueError, match="Both fit"):
+        field["evaluate"](records[:2])
