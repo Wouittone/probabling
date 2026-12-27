@@ -226,6 +226,8 @@ def evaluate(planner, src, dst, req, replay=True):
     if summary := outcome.diagnostics.get("adaptive_speed"):
         row["original_score"] = summary["original_score"]
         row["speed_evaluations"] = summary["extra_evaluations"]
+    if links := outcome.diagnostics.get("station_links"):
+        row.update({"links_" + key: value for key, value in links.items()})
     if "range_search" in outcome.diagnostics:
         check = outcome.diagnostics["range_search"]
         row["range_status"] = check["status"]
@@ -370,6 +372,7 @@ def run(args):
             ac_plug=args.ac_plug,
             eco_kmh=args.eco_kmh,
             adaptive_speed=args.adaptive_speed,
+            station_links=args.station_links,
             energy_sigma=args.energy_sigma,
             use_terrain=not args.flat,
             max_stops=args.max_stops,
@@ -461,6 +464,7 @@ def run(args):
         "ac_plug": args.ac_plug,
         "eco_kmh": args.eco_kmh,
         "adaptive_speed": args.adaptive_speed,
+        "station_links": args.station_links,
         "stations_ac_sha256": settings.get("stations_ac_sha256"),
         "power_factor": args.power_factor,
         "consumption_factor": args.consumption_factor,
@@ -547,6 +551,7 @@ if __name__ == "__main__":
     p.add_argument("--ac-plug", choices=sorted(AFDC_AC.values()))
     p.add_argument("--eco-kmh", type=float)
     p.add_argument("--adaptive-speed", action="store_true")
+    p.add_argument("--station-links", action="store_true")
     p.add_argument("--flat", action="store_true")
     p.add_argument("--consumption-factor", type=float, default=Trip.consumption_factor)
     p.add_argument("--energy-sigma", type=float, default=Trip.energy_sigma)

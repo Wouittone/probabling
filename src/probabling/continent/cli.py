@@ -75,6 +75,11 @@ def parser():
         help="also optimize speed on individual road links and adjust charge targets",
     )
     p.add_argument(
+        "--station-links",
+        action="store_true",
+        help="also compare direct road connections between alternative chargers",
+    )
+    p.add_argument(
         "--power-factor",
         type=float,
         default=1.0,

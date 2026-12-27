@@ -35,6 +35,8 @@ def test_defaults_and_overrides():
     assert first.deadline_validation is None
     assert not first.adaptive_speed
     assert request(p.parse_args(["--adaptive-speed"])).adaptive_speed
+    assert not first.station_links
+    assert request(p.parse_args(["--station-links"])).station_links
     assert request(p.parse_args(["--shortcuts", "precomputed"])) == first
     changed = request(
         p.parse_args(
