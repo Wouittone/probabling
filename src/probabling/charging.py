@@ -79,12 +79,21 @@ class Integral:
             where=slope != 0,
         )
 
-    def cumulative(self, soc):
+    def _segment(self, soc):
         soc = np.asarray(soc, dtype=float)
         if not np.all(np.isfinite(soc) & (soc >= -1e-10) & (soc <= 1 + 1e-10)):
             raise ValueError("SOC must be between zero and one")
         soc = np.clip(soc, 0, 1)
         idx = np.searchsorted(self.x[1:-1], soc)
+        return soc, idx
+
+    def minutes_per_kwh(self, soc):
+        """Marginal time per additional pack kWh at fractional SOC."""
+        soc, idx = self._segment(soc)
+        return 60 / (self.power[idx] + self.slope[idx] * (soc - self.x[idx]))
+
+    def cumulative(self, soc):
+        soc, idx = self._segment(soc)
         return self.starts[idx] + self._area(
             soc - self.x[idx], self.power[idx], self.slope[idx]
         )
