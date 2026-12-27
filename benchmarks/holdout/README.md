@@ -170,3 +170,37 @@ been inspected.
   by total predicted kWh. Compare both scaled and unscaled models on
   both test subsets. Retain the constant measured rate per routed km
   from training as a reference. No refitting of the shipped presets.
+
+## Distance to a replacement after a charging outage
+
+The [survey of charging access](../north-america/charger-access.json) is
+known. Freeze these rules before looking at replacement distances.
+[Rempel et al.](https://doi.org/10.1177/00187208231215242) measured
+individual port functionality. Their observation motivates checking
+alternatives. A port failure rate cannot tell us whether every connector
+at a North American site is unavailable.
+
+* Consider every junction selected for public DC charging, once per DC
+  connector. Simulate an outage of the preferred site there immediately
+  before entering its driveway. Start at its road junction. Suppress the
+  failed ID, records at that junction and nearby aliases under the same
+  rule as the planner. Compare compatible DC alone with DC plus the
+  selected vehicle's 6.6 kW Level 2 option. Keep the planner's existing
+  site preference at shared junctions.
+* Find the nearest replacement within 20 km by directed road distance
+  plus the replacement driveway. Break distance ties by junction ID.
+  Report counts within 2, 5, 10 and 20 km. Validate every selected
+  path and compare the distances with full-inventory, bounded Dijkstra
+  for the first junction and every 250th thereafter in increasing
+  junction order per connector. Include origins without a replacement.
+* At 10 km, ask whether the nearest route fits the planner's modeled
+  diversion energy at 99.9% confidence, using the normal profile and
+  the minimum-energy profile on the same roads for each vehicle.
+  Start with precisely the 10 km allowance. Keep the unused portion
+  reserved. No extra cabin load. A negative result leaves open the
+  possibility of another route or different replacement.
+* Use the same outage origins for both supplies. Publish counts by
+  origin cell, connector, vehicle and inventory. Separate AC and DC
+  replacements. This first-leg check excludes stop duration, remaining
+  route, elapsed time, cost and any further failures. It does not measure
+  successful reroutes or justify an automatic detour.
