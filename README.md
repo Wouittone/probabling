@@ -65,7 +65,9 @@ seven-hour arrival budget with independent simulation draws.
 For long trips, `--station-links` compares direct paths between
 alternative chargers. [`--charge-step 1`](docs/north-america.md#choosing-charge-targets-together)
 optimizes charging amounts across the trip in one-percentage-point
-steps. The [optional shortcut index](docs/north-america.md#optional-shortcut-index)
+steps. [`--via-minutes 60`](docs/north-america.md#finding-chargers-on-other-roads)
+adds a search for chargers on other roads, allowing an hour of extra
+driving per candidate site. The [optional shortcut index](docs/north-america.md#optional-shortcut-index)
 can speed up repeated searches with the same road weights.
 
 - [Charging, consumption and traffic calibration](docs/calibration.md)

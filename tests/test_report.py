@@ -142,6 +142,8 @@ def test_demo_search_settings_and_checkpoint_identity(tmp_path, monkeypatch):
             "--station-links",
             "--charge-step",
             "1",
+            "--via-minutes",
+            "60",
             "--ac-kw",
             "6.6",
             "--eco-kmh",
@@ -165,6 +167,7 @@ def test_demo_search_settings_and_checkpoint_identity(tmp_path, monkeypatch):
 
     def solve(planner, origin, destination, request):
         assert request.adaptive_speed and request.station_links
+        assert request.via_minutes == 60
         assert request.charge_step == 1 and request.eco_kmh == 80
         assert request.ac_kw == 6.6 and request.hvac_kw == 2.2
         assert request.capacity == report.CURVES[request.curve].usable_kwh
@@ -185,6 +188,10 @@ def test_demo_search_settings_and_checkpoint_identity(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="inputs changed"):
         compute(args)
     args.charge_step = 1
+    args.via_minutes = 30
+    with pytest.raises(ValueError, match="inputs changed"):
+        compute(args)
+    args.via_minutes = 60
     level2.write_text("[{}]")
     with pytest.raises(ValueError, match="inputs changed"):
         compute(args)
@@ -275,12 +282,18 @@ def test_search_comparison_rejects_mismatched_trips():
     b = dict(a, request=request)
     trial = dict(base, variants=[b])
     assert join(base, trial)["expanded"]["variants"] == [b]
+    new = dict(b, request=dict(request, via_minutes=None))
+    assert join(base, dict(trial, variants=[new]))["expanded"]["variants"] == [new]
     with pytest.raises(ValueError, match="standard"):
         join(trial, trial)
     with pytest.raises(ValueError, match="Incomplete"):
         join(base, dict(trial, variants=[]))
     with pytest.raises(ValueError, match="Different map"):
         join(base, dict(trial, map={"cities": []}))
-    for change in ({"destination": 2}, {"request": dict(request, vot=2)}):
+    for change in (
+        {"destination": 2},
+        {"request": dict(request, vot=2)},
+        {"request": dict(request, via_minutes=60)},
+    ):
         with pytest.raises(ValueError, match="Different trip"):
             join(base, dict(trial, variants=[dict(b, **change)]))

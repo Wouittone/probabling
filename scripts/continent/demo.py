@@ -42,6 +42,7 @@ def compute(args):
         "adaptive_speed": args.adaptive_speed,
         "station_links": args.station_links,
         "charge_step": args.charge_step,
+        "via_minutes": args.via_minutes,
         "ac_kw": args.ac_kw,
         "hvac_kw": args.hvac_kw,
         "eco_kmh": args.eco_kmh,
@@ -182,6 +183,7 @@ def arguments(argv=None):
     p.add_argument("--adaptive-speed", action="store_true")
     p.add_argument("--station-links", action="store_true")
     p.add_argument("--charge-step", type=int)
+    p.add_argument("--via-minutes", type=float)
     p.add_argument("--ac-kw", type=float)
     p.add_argument("--hvac-kw", type=float, default=Trip.hvac_kw)
     p.add_argument("--eco-kmh", type=float)

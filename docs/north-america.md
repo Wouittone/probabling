@@ -251,8 +251,10 @@ It works with the default speeds or with `--eco-kmh`, and keeps all of
 the original proposals eligible for ranking.
 Add [`--station-links`](#comparing-charging-sequences) for a wider search
 over charging sequences and [`--charge-step 1`](#choosing-charge-targets-together)
-to reconsider all purchases together on a 1% grid. Each option adds
-work to the request. They can be used separately or together.
+to reconsider all purchases together on a 1% grid. Use
+[`--via-minutes 60`](#finding-chargers-on-other-roads) to consider
+chargers on other roads. Each option adds work to the request.
+They can be used separately or together.
 
 Exit code 2 signals an invalid request or that the search returned no
 recommendation. JSON distinguishes `disconnected`, `range_without_charging`,
@@ -348,7 +350,7 @@ uv run --locked --group continent python scripts/continent/demo.py \
     --output artifacts/expanded --resume
 ```
 
-The demo also accepts `--hvac-kw`, `--eco-kmh` and `--ac-kw` with the
+The demo also accepts `--via-minutes`, `--hvac-kw`, `--eco-kmh` and `--ac-kw` with the
 same meaning as on a single trip. One run applies these settings to every
 vehicle. Set the AC limit only when the Level 2 overlay is available.
 Resuming checks the planning settings, model, indexes and station files
@@ -583,6 +585,45 @@ The JSON reports the pre-search best score, number of sites, road
 searches, direct legs and additional simulations in
 `diagnostics.station_links`. The search skips active diversions. Its
 forward ordering and distance and time windows can miss a good route.
+
+### Finding chargers on other roads
+
+A parallel road may have a fast charger but no short connection to the
+original road. If the fastest road needs a charge, `--via-minutes M`
+adds a separate search for stations anywhere on a competitive route.
+It keeps the existing candidates, works without `--station-links` and
+skips active diversions. Zero permits sites with no extra nominal drive.
+
+Let T be the nominal fastest drive from origin to destination. A forward
+and a reverse road search find the time a from origin to each compatible
+charging junction and b from that junction to the destination. Both
+respect direction and use the same static road weights as T. Let h be
+the one-way driveway time in minutes. A station qualifies when
+
+~~~text
+a + b + 2h − T ≤ M
+~~~
+
+For example, a 1.2-minute detour on the road and two 0.4-minute driveway
+traversals fit a two-minute allowance. Queue, plug and charging times
+enter scoring separately. This limit applies to a single candidate
+station in isolation. It places no limit on the combined detour of a
+multi-stop plan and never changes the user's outage tolerances.
+
+Order qualifying stations by (T + a − b) / 2, clipped to [0, T]. This
+splits the detour evenly between the two directions. Interpolate the eco
+energy along the fastest road at this position, group sites by projected
+energy and keep the two rankings used by `--station-links`. The same
+1.5× energy window limits which pairs are considered. For a batch of
+later sites, search directed paths up to the largest projected time
+difference plus M. Score the actual roads and recompute battery demand
+including the driveways. Optional speed and charge refinements also
+apply to these new sequences. Projection and pruning are heuristics.
+The best multi-stop route can still be missed.
+
+`diagnostics.via` reports eligible and retained sites, road searches,
+feasible direct legs, additional simulations and the best score before
+this pass. Results can vary with coverage, vehicle and charging limits.
 
 ### Choosing speeds on individual links
 

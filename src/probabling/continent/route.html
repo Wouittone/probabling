@@ -431,6 +431,7 @@ function choose(i){
  const factors=[];
  if(req.eco_kmh)factors.push('Eco targets are capped at '+req.eco_kmh+' km/h. Minimum speeds and traffic safety are unverified.');
  if(req.adaptive_speed)factors.push('Adaptive legs use different cruise targets on individual roads. These speeds are simulation inputs only. Follow signs and traffic conditions.');
+ if(req.via_minutes!=null)factors.push('The extra charging search considers up to '+req.via_minutes+' minutes of nominal detour per site. This does not limit total driving time or authorize a fallback.');
  if(req.ac_kw)factors.push('Level 2 charging is enabled. The pack retains an assumed 90% of AC and 95% of DC input. Check site access and parking time limits.');
  if(req.consumption_factor!==1)factors.push('Consumption multiplier '+req.consumption_factor+'×.');
  if(req.hvac_kw)factors.push('Cabin heating or cooling adds '+req.hvac_kw+' kW during nominal driving, including station access.');

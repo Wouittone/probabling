@@ -25,6 +25,7 @@ def compare_searches(base, expanded):
         "adaptive_speed": False,
         "station_links": False,
         "charge_step": None,
+        "via_minutes": None,
     }
     for first, second in zip(base["variants"], expanded["variants"]):
         expected = dict(defaults, **first["request"])
@@ -32,10 +33,12 @@ def compare_searches(base, expanded):
             expected["adaptive_speed"]
             or expected["station_links"]
             or expected["charge_step"] is not None
+            or expected["via_minutes"] is not None
         ):
             raise ValueError("Expected standard search as the first run")
         expected.update(adaptive_speed=True, station_links=True, charge_step=1)
-        if expected != second["request"] or any(
+        actual = {"via_minutes": None, **second["request"]}
+        if expected != actual or any(
             first[k] != second[k] for k in ("origin", "destination", "connector")
         ):
             raise ValueError("Different trip settings in the two demos")
