@@ -14,6 +14,16 @@ pytest.importorskip("tzfpy")
 from probabling.continent.planner import Planner
 
 
+class LinkedLine(Line):
+    def departures(self, destination, sites, table, budget):
+        return {
+            u: path.arcs.tolist()
+            for u in sites
+            if u <= destination
+            and (path := self.route(u, destination, table)).weight <= budget
+        }
+
+
 @pytest.mark.skipif(not ENGINE.exists(), reason="Build the optional road engine first")
 def test_link_can_change_both_chargers_and_skip_corridor_detours(tmp_path):
     from test_range_search import graph
@@ -69,7 +79,7 @@ def test_link_can_change_both_chargers_and_skip_corridor_detours(tmp_path):
 @pytest.mark.parametrize("cap", [None, 0, 1, 2, 7])
 @pytest.mark.parametrize("risk", ["neutral", "averse", "deadline"])
 def test_directed_search_keeps_feasible_scores_and_user_limits(cap, risk):
-    net = Line([36] * 8, speed=120)
+    net = LinkedLine([36] * 8, speed=120)
     sites = [station(i, 50 + 10 * i) for i in range(1, 8)]
     planner = Planner(net, sites)
     req = Trip(

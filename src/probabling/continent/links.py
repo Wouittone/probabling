@@ -3,6 +3,7 @@
 import numpy as np
 
 from .driving import BASE, DELAY, ENERGY, MODES
+from .graph import cost
 from .search import OrderedStops, _minutes
 
 
@@ -73,29 +74,44 @@ class StationLinks(OrderedStops):
         access = [
             driver.approach(b.station.meters if b.station else 0) for b in self.branches
         ]
+        # A destination need not be a retained junction. A single backwards
+        # sweep to all potential last stops keeps every target in the shortcut
+        # graph. Check the original per-source time windows after that sweep.
+        final = len(nodes) - 1
+        last = [
+            i
+            for i in range(1, final)
+            if energy[final] <= energy[i] + 1.5 * req.capacity / driver.factor + 1e-10
+        ]
+        arrivals = {}
+        if last:
+            limit = float(minutes[final] - minutes[last[0]] + 2 * corridor.budget)
+            arrivals = network.departures(
+                nodes[final], [nodes[i] for i in last], driver.time, limit
+            )
+            self.searches += 1
         for i, u in enumerate(nodes[:-1]):
             if i and not self.predecessors[i]:
-                continue
-            if i and req.max_stops == 1 and 0 not in self.predecessors[i]:
                 continue
             supply = req.capacity if i else req.battery
             horizon = energy[i] + 1.5 * supply / driver.factor
             end = int(np.searchsorted(energy, horizon + 1e-10, side="right"))
-            targets = [
-                j
-                for j in range(i + 1, end)
-                if (i or j < len(nodes) - 1)
-                and (not i or req.max_stops != 1 or j == len(nodes) - 1)
-            ]
-            if not targets:
-                continue
-            limit = float(minutes[targets[-1]] - minutes[i] + 2 * corridor.budget)
-            self.searches += 1
-            paths = network.approaches(
-                u, [nodes[j] for j in targets], driver.time, limit
-            )
-            reached = [j for j in targets if nodes[j] in paths]
-            roads = [np.asarray(paths[nodes[j]], dtype=np.uint32) for j in reached]
+            targets = range(i + 1, min(final, end))
+            reached, roads = [], []
+            if targets and (not i or req.max_stops != 1):
+                limit = float(minutes[targets[-1]] - minutes[i] + 2 * corridor.budget)
+                self.searches += 1
+                paths = network.approaches(
+                    u, [nodes[j] for j in targets], driver.time, limit
+                )
+                reached = [j for j in targets if nodes[j] in paths]
+                roads = [np.asarray(paths[nodes[j]], dtype=np.uint32) for j in reached]
+            if i and u in arrivals:
+                ids = np.asarray(arrivals[u], dtype=np.uint32)
+                limit = minutes[final] - minutes[i] + 2 * corridor.budget
+                if cost(driver.time, network.arcs[ids]).sum() <= limit + 1e-10:
+                    reached.append(final)
+                    roads.append(ids)
             totals = driver.path_totals(network, roads, MODES)
             for j, ids, rows in zip(reached, roads, totals, strict=True):
                 values = rows + access[i] + access[j]
