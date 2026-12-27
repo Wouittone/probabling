@@ -313,10 +313,76 @@ an exploratory evaluation only. The shipped planner retains the original
 hourly prior. [Full local results](../benchmarks/local-traffic.json)
 include exclusions and both test populations.
 
+## Transfer to Toronto streets and expressways
+
+The [City of Toronto's Travel Times – Bluetooth dataset](https://open.toronto.ca/dataset/travel-times-bluetooth/)
+provides five-minute windows on 60 directed segments. Each observation is
+a **median travel time across detected vehicles**. A p95 here concerns
+variation in these medians over time. Individual drivers can encounter a
+wider range of delays. Contains information licensed under the
+[Open Government Licence – Toronto](https://open.toronto.ca/open-data-licence/).
+
+The [experiment](../scripts/continent/toronto.py) uses the City's four
+2014–2017 archives and WGS84 route shapefile. The feed ends at the start
+of February 2017. Exclude 600 nonpositive times and 3,392,308 windows with
+fewer than five detections. Train on 1,859,680 windows before Monday
+5 January 2015. Make one forecast per segment and local hour on each
+subsequent Monday using only earlier weeks. Score 5,572,928 windows in
+109 weeks. Each window has the same weight. Observations from the same
+corridor or day are correlated.
+
+The City's normal driving time, derived from its speed limits, supplies
+the reference for converting seconds to ratios. The hourly prior uses
+the California histogram directly. The local update uses the planner's
+age-weighted Dirichlet model at segment resolution. Suppress groups with
+fewer than five valid windows per segment, week and hour. Decay the rest
+with a 28-day half-life. The adjusted version applies the California
+upper-tail correction in proportion to the local evidence. No Toronto
+measurements are included in the shipped traffic prior.
+
+| Forecast | Median MAE, s | Mean p95, s | p95 coverage | Quantile loss, s | Brier score |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| City normal time, treated as certain | 73.95 | 108.23 | 27.71% | 67.68 | 0.310 |
+| California hourly prior | 70.29 | 274.48 | 83.37% | 26.12 | 0.213 |
+| Recent Toronto history and prior | 42.67 | 281.77 | 94.65% | 10.66 | 0.0930 |
+| Same with upper-tail correction | 42.67 | 305.97 | 96.02% | 10.95 | 0.0931 |
+
+Median MAE is the mean absolute error of the median prediction. The
+Brier event is a measured time no greater than 1.5 times the City's
+normal time. The common scoring rules are described above. Local history
+improved all three loss measures over the prior. The extra tail correction
+increased coverage but also increased both quantile loss and Brier score.
+For the 3,888,219 windows with implied normal speed at least 90 km/h the
+uncorrected local p95 covered 94.91%. For the remaining 1,684,709 windows
+it covered 94.05%.
+
+### Checking the actual road model
+
+The road check uses the same archived time windows and a much newer OSM
+snapshot. For each end of the published line, try up to eight nearby
+junctions within 150 m, including motorway nodes. Route at nominal noon
+weights and reject paths with more than 20% length mismatch or 150 m
+Hausdorff distance from the published line. Among qualifying paths,
+minimize Hausdorff distance plus absolute length difference, both in
+metres. No measured times enter the matching step.
+
+On the 52 matched segments, freeze those paths and run the default
+simulator with 4,096 draws at the start of each hour. Of 4,564,408
+evaluation windows, only **80.21%** fell below the simulated p95. The
+median prediction had 70.56 s MAE and the Brier score was 0.341. On
+the same windows, the unadjusted local distribution using the City's
+reference achieved 94.60% coverage and 35.49 s MAE. Different reference
+speeds, map changes and possible parallel-road mismatches all matter.
+This comparison does not establish how much improvement individual
+OSM-arc observations would provide. See the [complete results](../benchmarks/toronto.json)
+for both matched and unmatched populations combined, speed groups and
+match distances.
+
 ## Reproduction
 
 The data source URLs, checksums and commit IDs are in
-[observations.py](../scripts/continent/observations.py). From the repository
+[observations.py](../scripts/continent/observations.py),
+[field.py](../scripts/continent/field.py) and [toronto.py](../scripts/continent/toronto.py). From the repository
 root, run
 
 ```sh
@@ -326,6 +392,7 @@ uv run --group continent python scripts/continent/laboratory.py
 # The next check requires 7z and the compiled North America graph.
 uv run --group continent python scripts/continent/field.py
 uv run --group continent python scripts/continent/local_traffic.py
+uv run --group continent python scripts/continent/toronto.py
 uv run --group continent pytest -q
 ```
 

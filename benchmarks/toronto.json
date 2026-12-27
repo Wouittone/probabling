@@ -1,0 +1,448 @@
+{
+  "source": "City of Toronto, Travel Times - Bluetooth, 2014 through January 2017",
+  "unit": "five-minute median travel time with at least five detections",
+  "first_test_monday": "2015-01-05",
+  "segments": 60,
+  "matched": 52,
+  "excluded": {
+    "fewer_than_five_detections": 3392308,
+    "nonpositive_seconds": 600
+  },
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "warmup_windows": 1859680,
+  "evaluation_weeks": 109,
+  "scores": {
+    "all": {
+      "city_normal": {
+        "windows": 5572928,
+        "observed_mean_s": 176.457037,
+        "median_mae_s": 73.95197,
+        "mean_p95_s": 108.226519,
+        "p95_coverage": 0.277129,
+        "p95_pinball_s": 67.679718,
+        "brier_1.5": 0.30982
+      },
+      "hourly_prior": {
+        "windows": 5572928,
+        "observed_mean_s": 176.457037,
+        "median_mae_s": 70.286144,
+        "mean_p95_s": 274.480363,
+        "p95_coverage": 0.833665,
+        "p95_pinball_s": 26.124892,
+        "brier_1.5": 0.212532
+      },
+      "recent_local": {
+        "windows": 5572928,
+        "observed_mean_s": 176.457037,
+        "median_mae_s": 42.671191,
+        "mean_p95_s": 281.772513,
+        "p95_coverage": 0.946467,
+        "p95_pinball_s": 10.663962,
+        "brier_1.5": 0.093024
+      },
+      "recent_local_adjusted": {
+        "windows": 5572928,
+        "observed_mean_s": 176.457037,
+        "median_mae_s": 42.671191,
+        "mean_p95_s": 305.972117,
+        "p95_coverage": 0.960153,
+        "p95_pinball_s": 10.945593,
+        "brier_1.5": 0.093129
+      }
+    },
+    "expressway": {
+      "city_normal": {
+        "windows": 3888219,
+        "observed_mean_s": 149.159273,
+        "median_mae_s": 54.333583,
+        "mean_p95_s": 97.128465,
+        "p95_coverage": 0.260695,
+        "p95_pinball_s": 50.580655,
+        "brier_1.5": 0.238383
+      },
+      "hourly_prior": {
+        "windows": 3888219,
+        "observed_mean_s": 149.159273,
+        "median_mae_s": 51.635155,
+        "mean_p95_s": 230.939646,
+        "p95_coverage": 0.869218,
+        "p95_pinball_s": 20.063912,
+        "brier_1.5": 0.164066
+      },
+      "recent_local": {
+        "windows": 3888219,
+        "observed_mean_s": 149.159273,
+        "median_mae_s": 36.605268,
+        "mean_p95_s": 241.999287,
+        "p95_coverage": 0.949074,
+        "p95_pinball_s": 9.375429,
+        "brier_1.5": 0.09546
+      },
+      "recent_local_adjusted": {
+        "windows": 3888219,
+        "observed_mean_s": 149.159273,
+        "median_mae_s": 36.605268,
+        "mean_p95_s": 264.124492,
+        "p95_coverage": 0.96298,
+        "p95_pinball_s": 9.653093,
+        "brier_1.5": 0.095564
+      }
+    },
+    "other": {
+      "city_normal": {
+        "windows": 1684709,
+        "observed_mean_s": 239.458829,
+        "median_mae_s": 119.230166,
+        "mean_p95_s": 133.840238,
+        "p95_coverage": 0.315059,
+        "p95_pinball_s": 107.143449,
+        "brier_1.5": 0.474693
+      },
+      "hourly_prior": {
+        "windows": 1684709,
+        "observed_mean_s": 239.458829,
+        "median_mae_s": 113.331637,
+        "mean_p95_s": 374.970026,
+        "p95_coverage": 0.751611,
+        "p95_pinball_s": 40.113315,
+        "brier_1.5": 0.32439
+      },
+      "recent_local": {
+        "windows": 1684709,
+        "observed_mean_s": 239.458829,
+        "median_mae_s": 56.671019,
+        "mean_p95_s": 373.567008,
+        "p95_coverage": 0.940451,
+        "p95_pinball_s": 13.637827,
+        "brier_1.5": 0.087403
+      },
+      "recent_local_adjusted": {
+        "windows": 1684709,
+        "observed_mean_s": 239.458829,
+        "median_mae_s": 56.671019,
+        "mean_p95_s": 402.554213,
+        "p95_coverage": 0.953629,
+        "p95_pinball_s": 13.928615,
+        "brier_1.5": 0.087508
+      }
+    },
+    "matched": {
+      "city_normal": {
+        "windows": 4564408,
+        "observed_mean_s": 158.944685,
+        "median_mae_s": 64.888835,
+        "mean_p95_s": 99.631922,
+        "p95_coverage": 0.28261,
+        "p95_pinball_s": 59.135161,
+        "brier_1.5": 0.308216
+      },
+      "hourly_prior": {
+        "windows": 4564408,
+        "observed_mean_s": 158.944685,
+        "median_mae_s": 62.049161,
+        "mean_p95_s": 250.757804,
+        "p95_coverage": 0.835033,
+        "p95_pinball_s": 23.274715,
+        "brier_1.5": 0.2148
+      },
+      "recent_local": {
+        "windows": 4564408,
+        "observed_mean_s": 158.944685,
+        "median_mae_s": 35.485808,
+        "mean_p95_s": 246.021181,
+        "p95_coverage": 0.945955,
+        "p95_pinball_s": 9.351084,
+        "brier_1.5": 0.088184
+      },
+      "recent_local_adjusted": {
+        "windows": 4564408,
+        "observed_mean_s": 158.944685,
+        "median_mae_s": 35.485808,
+        "mean_p95_s": 267.389792,
+        "p95_coverage": 0.959691,
+        "p95_pinball_s": 9.58725,
+        "brier_1.5": 0.088291
+      },
+      "osm_default": {
+        "windows": 4564408,
+        "observed_mean_s": 158.944685,
+        "median_mae_s": 70.557503,
+        "mean_p95_s": 207.760463,
+        "p95_coverage": 0.802132,
+        "p95_pinball_s": 21.580363,
+        "brier_1.5": 0.341034
+      }
+    }
+  },
+  "osm_matches": {
+    "B_A": {
+      "city_m": 3179,
+      "road_m": 3178.9,
+      "hausdorff_m": 61.9
+    },
+    "A_B": {
+      "city_m": 3181,
+      "road_m": 3150.4,
+      "hausdorff_m": 120.7
+    },
+    "B1_B": {
+      "city_m": 4565,
+      "road_m": 4521.6,
+      "hausdorff_m": 90.5
+    },
+    "B1_C": {
+      "city_m": 1848,
+      "road_m": 2034.7,
+      "hausdorff_m": 123.1
+    },
+    "C_B1": {
+      "city_m": 1833,
+      "road_m": 1821.7,
+      "hausdorff_m": 77.4
+    },
+    "C_D": {
+      "city_m": 2537,
+      "road_m": 2485.4,
+      "hausdorff_m": 71.9
+    },
+    "D_E": {
+      "city_m": 2898,
+      "road_m": 2890.1,
+      "hausdorff_m": 31.4
+    },
+    "E_D": {
+      "city_m": 2894,
+      "road_m": 2920.6,
+      "hausdorff_m": 35.6
+    },
+    "E_F": {
+      "city_m": 2359,
+      "road_m": 2365.6,
+      "hausdorff_m": 127.2
+    },
+    "F_E": {
+      "city_m": 2310,
+      "road_m": 2446.4,
+      "hausdorff_m": 119.6
+    },
+    "F_G": {
+      "city_m": 2405,
+      "road_m": 2412.5,
+      "hausdorff_m": 93.4
+    },
+    "G_F": {
+      "city_m": 2412,
+      "road_m": 2414.4,
+      "hausdorff_m": 67.6
+    },
+    "G_H": {
+      "city_m": 3693,
+      "road_m": 3689.9,
+      "hausdorff_m": 110.8
+    },
+    "H_G": {
+      "city_m": 3696,
+      "road_m": 3679.8,
+      "hausdorff_m": 119.9
+    },
+    "I_J": {
+      "city_m": 1407,
+      "road_m": 1446.3,
+      "hausdorff_m": 96.3
+    },
+    "J_I": {
+      "city_m": 1409,
+      "road_m": 1454.1,
+      "hausdorff_m": 58.9
+    },
+    "J_K": {
+      "city_m": 2069,
+      "road_m": 2015.3,
+      "hausdorff_m": 96.2
+    },
+    "K_J": {
+      "city_m": 2065,
+      "road_m": 2061.2,
+      "hausdorff_m": 16.9
+    },
+    "Z2_Z3": {
+      "city_m": 1433,
+      "road_m": 1478.6,
+      "hausdorff_m": 111.1
+    },
+    "Z2_Z1": {
+      "city_m": 3238,
+      "road_m": 3234.0,
+      "hausdorff_m": 111.1
+    },
+    "Z1_Z2": {
+      "city_m": 3258,
+      "road_m": 3248.0,
+      "hausdorff_m": 117.0
+    },
+    "Z1_B": {
+      "city_m": 2778,
+      "road_m": 2720.6,
+      "hausdorff_m": 61.8
+    },
+    "AD1_AD2": {
+      "city_m": 776,
+      "road_m": 771.8,
+      "hausdorff_m": 24.9
+    },
+    "AD2_AD3": {
+      "city_m": 1495,
+      "road_m": 1496.7,
+      "hausdorff_m": 3.1
+    },
+    "AD3_AD4": {
+      "city_m": 2216,
+      "road_m": 2225.1,
+      "hausdorff_m": 15.0
+    },
+    "AC1_AC2": {
+      "city_m": 1559,
+      "road_m": 1555.4,
+      "hausdorff_m": 6.4
+    },
+    "AC2_AC3": {
+      "city_m": 1441,
+      "road_m": 1450.9,
+      "hausdorff_m": 12.4
+    },
+    "AC3_AC4": {
+      "city_m": 1885,
+      "road_m": 1871.1,
+      "hausdorff_m": 12.1
+    },
+    "BR1_BR2": {
+      "city_m": 434,
+      "road_m": 431.8,
+      "hausdorff_m": 3.0
+    },
+    "BR2_BR3": {
+      "city_m": 1687,
+      "road_m": 1682.6,
+      "hausdorff_m": 5.2
+    },
+    "BR3_BR4": {
+      "city_m": 1229,
+      "road_m": 1226.8,
+      "hausdorff_m": 8.3
+    },
+    "BA4_BA3": {
+      "city_m": 1392,
+      "road_m": 1392.5,
+      "hausdorff_m": 3.1
+    },
+    "BA3_BA2": {
+      "city_m": 1511,
+      "road_m": 1509.1,
+      "hausdorff_m": 5.8
+    },
+    "BA2_BA1": {
+      "city_m": 440,
+      "road_m": 440.0,
+      "hausdorff_m": 2.1
+    },
+    "AQ2_AC2": {
+      "city_m": 1072,
+      "road_m": 1073.0,
+      "hausdorff_m": 2.5
+    },
+    "AD3_AC1": {
+      "city_m": 480,
+      "road_m": 483.5,
+      "hausdorff_m": 3.4
+    },
+    "AQ1_AQ2": {
+      "city_m": 2061,
+      "road_m": 2058.9,
+      "hausdorff_m": 5.2
+    },
+    "AQ2_AQ1": {
+      "city_m": 2061,
+      "road_m": 2058.9,
+      "hausdorff_m": 5.2
+    },
+    "AD3_AD2": {
+      "city_m": 1495,
+      "road_m": 1496.7,
+      "hausdorff_m": 3.1
+    },
+    "AD4_AD3": {
+      "city_m": 2216,
+      "road_m": 2225.1,
+      "hausdorff_m": 15.0
+    },
+    "AC2_AC1": {
+      "city_m": 1559,
+      "road_m": 1555.4,
+      "hausdorff_m": 6.4
+    },
+    "AC3_AC2": {
+      "city_m": 1441,
+      "road_m": 1450.9,
+      "hausdorff_m": 12.4
+    },
+    "AC4_AC3": {
+      "city_m": 1885,
+      "road_m": 1871.1,
+      "hausdorff_m": 12.1
+    },
+    "AD2_AD1": {
+      "city_m": 776,
+      "road_m": 771.8,
+      "hausdorff_m": 24.9
+    },
+    "AC1_AD3": {
+      "city_m": 480,
+      "road_m": 483.5,
+      "hausdorff_m": 3.4
+    },
+    "Z3_Z2": {
+      "city_m": 1433,
+      "road_m": 1478.6,
+      "hausdorff_m": 111.1
+    },
+    "LY_Z3": {
+      "city_m": 3494,
+      "road_m": 3484.3,
+      "hausdorff_m": 46.5
+    },
+    "E_LY": {
+      "city_m": 1676,
+      "road_m": 1675.3,
+      "hausdorff_m": 57.1
+    },
+    "LE_LY": {
+      "city_m": 1749,
+      "road_m": 1762.8,
+      "hausdorff_m": 34.1
+    },
+    "AC2_AQ2": {
+      "city_m": 1072,
+      "road_m": 1073.0,
+      "hausdorff_m": 2.5
+    },
+    "Z3_LB": {
+      "city_m": 2976,
+      "road_m": 2951.2,
+      "hausdorff_m": 128.0
+    },
+    "LY_D": {
+      "city_m": 1780,
+      "road_m": 1755.0,
+      "hausdorff_m": 32.3
+    }
+  }
+}
