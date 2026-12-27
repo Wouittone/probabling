@@ -113,7 +113,16 @@ class Corridor:
         for _, branch in sorted(options, key=lambda x: x[0]):
             cell = int(distance[branch.enter] / spacing)
             if buckets.get(cell, 0) >= 2:
-                continue
+                # A nearby slower site may be the only legal replacement.
+                # Never discard it just because its bucket has faster sites
+                # outside the remaining distance allowance.
+                incident = self.driving.diversion
+                if not incident:
+                    continue
+                detour = network.arcs[list(branch.inbound)]["dm"].sum() / 10000
+                km = distance[branch.enter] + detour + branch.station.meters / 1000
+                if not incident.permits_first_leg(km, self.req):
+                    continue
             buckets[cell] = buckets.get(cell, 0) + 1
             self.branches.append(branch)
         self.branches.sort(key=lambda b: (b.leave, b.enter))
@@ -207,6 +216,12 @@ class Corridor:
                     continue
                 for mode in modes:
                     leg = self.leg_cost(i, j, mode)
+                    if (
+                        not i
+                        and self.driving.diversion
+                        and not self.driving.diversion.permits_first_leg(leg[KM], req)
+                    ):
+                        continue
                     energy, base, delay, tolls = (
                         float(leg[k]) for k in (ENERGY, BASE, DELAY, TOLLED)
                     )

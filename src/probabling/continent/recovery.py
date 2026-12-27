@@ -53,6 +53,9 @@ class Incident:
             + max(0, ev["euros"] - self.remaining_euros),
         }
 
+    def permits_first_leg(self, km, req):
+        return self.spent_km + max(0, km - self.to_stop_km) <= req.deviation_km + 1e-10
+
     def accepts(self, ev, req):
         if not req.flexible or ev["stops"] == 0:
             return False

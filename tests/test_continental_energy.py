@@ -582,3 +582,22 @@ def test_landmark_cost_bounds_with_regeneration(curve):
         validate_weights(table, tables, (t, e))
         lower = t * cost(tables["time"], arcs) + e * cost(tables["energy"], arcs)
         assert np.all(cost(table, arcs) + 1e-12 >= lower)
+
+
+def test_recovery_keeps_slow_nearby_charger_over_faster_distant_choices(simulate):
+    from probabling.continent.planner import Planner
+    from probabling.continent.recovery import Incident, recover
+
+    planner = Planner(
+        Line([1, 4, 1, 50]),
+        [station(0, name="missed"), station(1, 20), station(2, 200), station(3, 250)],
+    )
+    req = Trip(battery=15, max_stops=1, deviation_km=3, deviation_minutes=50)
+    incident = Incident("missed", 7, 7, 90, 0, 56, 60, 8, spent_km=1.5)
+    plan = recover(planner, 0, 4, req, incident)
+    assert plan.status == "ok"
+    assert plan.alternatives[0].legs[1].station.node == 1
+    assert plan.alternatives[0]["deviation"]["added_km"] == 2.5
+    assert (
+        recover(planner, 0, 4, req, replace(incident, spent_km=2.1)).status == "alert"
+    )
