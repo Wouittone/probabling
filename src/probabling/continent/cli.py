@@ -23,6 +23,11 @@ def parser():
         "--landmarks", type=Path, help="directory with optional A* landmark tables"
     )
     p.add_argument(
+        "--shortcuts",
+        type=Path,
+        help="directory with optional precomputed road weights",
+    )
+    p.add_argument(
         "--from",
         type=point,
         dest="origin",
@@ -197,6 +202,7 @@ def request(args):
         "to",
         "graph",
         "landmarks",
+        "shortcuts",
         "incident",
         "json",
         "aggregates",
@@ -352,7 +358,7 @@ def main(argv=None):
         from .planner import Planner
         from .recovery import Incident, recover
 
-        n = Network(args.graph, landmarks=args.landmarks)
+        n = Network(args.graph, landmarks=args.landmarks, shortcuts=args.shortcuts)
         observations = None
         if args.aggregates:
             from .aggregates import Observations
@@ -373,6 +379,8 @@ def main(argv=None):
             result.diagnostics["snap_m"] = [first, last]
         else:
             result = planner.plan(args.origin, args.to, req)
+        if n.shortcuts:
+            result.diagnostics["shortcut_queries"] = n.shortcuts.queries
         show(result, perf_counter() - tick)
         if args.html and result.alternatives:
             from .report import render

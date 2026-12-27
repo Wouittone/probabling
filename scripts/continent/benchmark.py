@@ -67,6 +67,9 @@ def identity(args, network, names, defaults, stations):
     if args.landmarks:
         paths.extend(sorted(args.landmarks.glob("*.bin")))
         paths.append(args.landmarks / "index.json")
+    if network.shortcuts:
+        paths.extend(sorted(network.shortcuts.directory.glob("*.npy")))
+        paths.append(network.shortcuts.directory / "shortcuts.json")
     return {
         "request": asdict(defaults),
         "cases": names,
@@ -158,9 +161,14 @@ def road_check(network, start, end, metric):
     weights = []
     result = {}
     for astar in (True, False):
+        used = network.shortcuts.queries if network.shortcuts else 0
         tick = perf_counter()
         path = network.route(start, end, metric, astar=astar, bounds=(1, 0))
-        label = "astar" if astar else "dijkstra"
+        label = "dijkstra"
+        if astar:
+            label = "indexed" if network.shortcuts else "astar"
+            if network.shortcuts:
+                result["used_shortcut"] = network.shortcuts.queries > used
         result[label + "_ms"] = round((perf_counter() - tick) * 1000, 3)
         result[label + "_settled"] = path.settled
         if math.isfinite(path.weight):
@@ -170,7 +178,9 @@ def road_check(network, start, end, metric):
                 raise ValueError(f"{label} score mismatch on {start} to {end}")
         weights.append(path.weight)
     if not math.isclose(*weights, abs_tol=1e-8, rel_tol=1e-10):
-        raise ValueError(f"A* differs from Dijkstra at {start}, {end}: {weights}")
+        raise ValueError(
+            f"Road query differs from Dijkstra at {start}, {end}: {weights}"
+        )
     result["road_check"] = "equal" if math.isfinite(weights[0]) else "disconnected"
     return result
 
@@ -188,6 +198,8 @@ def independent_check(network, ev, req):
 
 
 def evaluate(planner, src, dst, req, replay=True):
+    index = planner.network.shortcuts
+    before = index.queries if index else 0
     tick = perf_counter()
     if isinstance(src, tuple):
         try:
@@ -207,6 +219,8 @@ def evaluate(planner, src, dst, req, replay=True):
         "frontier": len(public["alternatives"]),
         "evaluations": outcome.diagnostics.get("evaluations", 0),
     }
+    if index:
+        row["shortcut_queries"] = index.queries - before
     if "snap_m" in outcome.diagnostics:
         row["origin_snap_m"], row["destination_snap_m"] = outcome.diagnostics["snap_m"]
     if summary := outcome.diagnostics.get("adaptive_speed"):
@@ -296,7 +310,10 @@ def summarize(rows, road_rows):
     }
     if road_rows:
         report["road_checks"] = dict(Counter(r["road_check"] for r in road_rows))
-        report["astar_ms_p50_p95_max"] = percentiles([r["astar_ms"] for r in road_rows])
+        method = "indexed" if "indexed_ms" in road_rows[0] else "astar"
+        report[method + "_ms_p50_p95_max"] = percentiles(
+            [r[method + "_ms"] for r in road_rows]
+        )
         report["dijkstra_ms_p50_p95_max"] = percentiles(
             [r["dijkstra_ms"] for r in road_rows]
         )
@@ -328,7 +345,7 @@ def summarize(rows, road_rows):
 
 def run(args):
     before = perf_counter()
-    network = Network(args.graph, landmarks=args.landmarks)
+    network = Network(args.graph, landmarks=args.landmarks, shortcuts=args.shortcuts)
     planner = Planner(network)
     loaded = perf_counter() - before
     dest = args.output or (args.graph / "holdout" if args.holdout else args.graph)
@@ -468,6 +485,15 @@ def run(args):
             c: summarize([r for r in rows if r["curve"] == c], []) for c in args.curves
         },
     }
+    if network.shortcuts:
+        info = network.shortcuts.info
+        report["shortcuts"] = {
+            k: info[k] for k in ("degree", "vertices", "heads", "tables")
+        }
+        report["shortcuts"]["planner_queries"] = sum(
+            r.get("shortcut_queries", 0) for r in rows
+        )
+        report["shortcuts"]["road_checks"] = sum(r["used_shortcut"] for r in roads)
     if args.suite == "trips" and not args.holdout:
         with (BENCH / "osrm.csv").open() as file:
             reference = {r["id"]: r for r in csv.DictReader(file)}
@@ -499,6 +525,7 @@ if __name__ == "__main__":
     p.add_argument("suite", choices=["grid", "trips", "urban", "long"])
     p.add_argument("--graph", type=Path, default=Path("data/processed/america"))
     p.add_argument("--landmarks", type=Path)
+    p.add_argument("--shortcuts", type=Path)
     p.add_argument("--output", type=Path)
     p.add_argument("--curves", nargs="+", choices=CURVES, default=list(CURVES))
     p.add_argument("--ids", nargs="+")
