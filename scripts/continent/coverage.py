@@ -6,9 +6,6 @@ import gzip
 import json
 from pathlib import Path
 
-from probabling.charging import CURVES
-from probabling.continent.geography import context
-
 
 def read(folder, name):
     path = folder / name
@@ -35,9 +32,13 @@ def metrics(row):
     ]
 
 
-def collect(folder):
+def collect(folder, names=None):
     summary = json.loads((folder / "grid.json").read_text())
     curves = summary["curves"]
+    if names is None:
+        from probabling.charging import CURVES
+
+        names = {key: CURVES[key].name for key in curves}
     roads = {r["id"]: r["road_check"] for r in read(folder, "grid-roads.csv")}
     cells = {}
     for row in read(folder, "grid.csv"):
@@ -75,35 +76,62 @@ def collect(folder):
     return {
         "cells": list(cells.values()),
         "limits": limits,
-        "curves": {c: CURVES[c].name for c in curves},
+        "curves": {c: names[c] for c in curves},
         "samples": summary["samples"],
         "arcs": graph.get("arcs"),
         "terrain": summary.get("uses_terrain", False),
     }
 
 
-def render(folder, out):
-    payload = collect(folder)
+def background():
+    """Public-domain Natural Earth context and vehicle labels for offline use."""
+    from probabling.charging import CURVES
+    from probabling.continent.geography import context
+
     layers = context((-180, 0, -5, 85))
     if "land" not in layers:
         raise FileNotFoundError("Run scripts/continent/geography.py first")
+    payload = {"curves": {name: curve.name for name, curve in CURVES.items()}}
     payload["map"] = {name: layers[name] for name in ("land", "lakes", "borders")}
     # Place names help orient the reader even when browsing from a phone.
     payload["cities"] = [
         [round(x, 3), round(y, 3), name] for x, y, name in layers["cities"] if x < -50
     ]
+    return payload
+
+
+def render(folder, out, *, refresh=False):
+    cache = folder / "background.json.gz"
+    if refresh or not cache.exists():
+        backdrop = background()
+        if refresh:
+            compact = json.dumps(backdrop, ensure_ascii=False, separators=(",", ":"))
+            cache.write_bytes(gzip.compress(compact.encode(), mtime=0))
+    else:
+        with gzip.open(cache, "rt", encoding="utf-8") as file:
+            backdrop = json.load(file)
+    payload = collect(folder, backdrop["curves"])
+    for key in ("map", "cities"):
+        payload[key] = backdrop[key]
     text = json.dumps(
         payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")
     )
-    html = Path(__file__).with_suffix(".html").read_text()
+    html = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(html.replace("__RESULTS__", text.replace("<", "\\u003c")))
-    print(out, len(payload["cells"]), "cells")
+    out.write_text(
+        html.replace("__RESULTS__", text.replace("<", "\\u003c")), encoding="utf-8"
+    )
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("directory", type=Path)
     p.add_argument("--out", type=Path, default=Path("artifacts/coverage.html"))
+    p.add_argument(
+        "--refresh-background",
+        action="store_true",
+        help="save fresh map context and vehicle labels in the input directory",
+    )
     args = p.parse_args()
-    render(args.directory, args.out)
+    render(args.directory, args.out, refresh=args.refresh_background)
+    print(args.out)

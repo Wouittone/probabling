@@ -3,8 +3,29 @@
 import gzip
 import json
 import runpy
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
+
+
+def test_offline_grid_preview_from_outside_checkout(tmp_path):
+    script = Path("scripts/preview.py").resolve()
+    out = tmp_path / "report" / "map.html"
+    subprocess.run(
+        [sys.executable, "-I", "-S", script, "--coverage", "--out", out],
+        cwd=tmp_path,
+        check=True,
+    )
+    page = out.read_text(encoding="utf-8")
+    assert "__RESULTS__" not in page
+    data = json.loads(page.split('id="results">')[1].split("</script>")[0])
+    summary = json.loads(Path("benchmarks/north-america/grid.json").read_bytes())
+    assert len(data["cells"]) == len(data["limits"]) == summary["pairs"]
+    assert data["arcs"] == summary["graph"]["arcs"]
+    assert set(data["curves"]) == set(summary["curves"])
+    assert data["cities"] and all(data["map"][k] for k in ("land", "lakes", "borders"))
 
 
 def test_results_join_and_compressed_inputs(tmp_path):

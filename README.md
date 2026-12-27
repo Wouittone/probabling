@@ -26,6 +26,11 @@ charging-curve calculator. For example, on the ID.4, switching from
 [Reproduce the trips on the road network](docs/north-america.md#offline-settings-comparison)
 to change the endpoints or try other settings.
 
+To explore the continental tests, run `python3 scripts/preview.py --coverage`
+and open `artifacts/coverage.html`. The map shows one local road test for
+each of the four vehicles in all 2,539 occupied one-degree cells. Select a
+cell to see the route outcome and the local speed-limit calibration.
+
 ## North America
 
 [Build the road graph and run a trip](docs/north-america.md). The Python

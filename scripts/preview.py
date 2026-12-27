@@ -1,7 +1,8 @@
-"""Rebuild the offline California comparison with just the Python standard library."""
+"""Rebuild the offline EV reports with just the Python standard library."""
 
 import argparse
 import gzip
+import runpy
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,7 +22,18 @@ def preview(output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", type=Path, default=ROOT / "artifacts/compare.html")
+    parser.add_argument(
+        "--coverage",
+        action="store_true",
+        help="explore North America instead of the California trip",
+    )
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    preview(args.out)
-    print("Open", args.out.resolve().as_uri())
+    if args.coverage:
+        output = args.out or ROOT / "artifacts/coverage.html"
+        render = runpy.run_path(str(ROOT / "scripts/continent/coverage.py"))["render"]
+        render(ROOT / "benchmarks/north-america", output)
+    else:
+        output = args.out or ROOT / "artifacts/compare.html"
+        preview(output)
+    print("Open", output.resolve().as_uri())
