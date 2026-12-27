@@ -56,7 +56,32 @@ def ratio_bin(ratio):
 
 def calibrated_cdf(probabilities, cutoff):
     """Adjust the upper tail while keeping the lower 80% unchanged."""
-    cdf = np.cumsum(probabilities, axis=-1)
-    if not 0.8 < cutoff < 1:
+    cdf = np.minimum(np.cumsum(probabilities, axis=-1), 1.0)
+    level = np.asarray(cutoff)[..., None]
+    if not np.all((0.8 < level) & (level < 1)):
         raise ValueError("Invalid tail cutoff")
-    return np.interp(cdf, [0.0, 0.80, cutoff, 1.0], [0.0, 0.80, 0.95, 1.0])
+    return np.where(
+        cdf <= 0.8,
+        cdf,
+        np.where(
+            cdf <= level,
+            0.8 + (cdf - 0.8) * (0.95 - 0.8) / (level - 0.8),
+            0.95 + (cdf - level) * (1 - 0.95) / (1 - level),
+        ),
+    )
+
+
+def local_distribution(weighted, prior):
+    """Pool age-weighted histograms, one local hour per row."""
+    spec = model()["traffic"]
+    mass = spec["prior_mass"]
+    probabilities = posterior(weighted, prior, mass)
+    n = np.sum(weighted, axis=-1)
+    weight = n / (n + mass)
+    # PeMS had 276 observations per sensor-hour. Fade the calibrated
+    # adjustment as the local contribution shrinks.
+    strength = np.minimum(1.0, weight * (276 + mass) / 276)
+    cutoff = 0.95 + strength * (spec["tail_cutoff"] - 0.95)
+    cdf = calibrated_cdf(probabilities, cutoff)
+    cdf[..., -1] = 1.0
+    return weight, cdf

@@ -74,3 +74,31 @@ def test_speed_fit_holds_out_whole_ways_and_marks_empty_cells(tmp_path):
     assert unknown["unknown"] == "1" and unknown["median_mae_kmh"] == ""
     fitted = np.fromfile(output, ARC)
     np.testing.assert_array_equal(fitted["speed"], [80, 80, 50, 50, 80])
+
+
+def test_batch_and_single_local_distributions_match_piecewise_interpolation():
+    from probabling.continent.calibration import calibrated_cdf, local_distribution
+
+    spec = model()["traffic"]
+    prior = np.array(spec["probabilities"])
+    rng = np.random.default_rng(591)
+    counts = rng.uniform(0, 3, size=(3, *prior.shape))
+    counts[0] = 0
+    counts[2] *= 100
+    weight, adjusted = local_distribution(counts, prior)
+    assert adjusted.shape == counts.shape
+    assert np.all(adjusted[..., -1] == 1)
+    assert np.all(np.diff(adjusted, axis=-1) >= 0)
+    mass = spec["prior_mass"]
+    raw = posterior(counts, prior, mass).cumsum(axis=-1)
+    for i, h in np.ndindex(*weight.shape):
+        w, cdf = local_distribution(counts[i, h], prior[h])
+        assert w == pytest.approx(weight[i, h])
+        strength = min(1.0, w * (276 + mass) / 276)
+        cutoff = 0.95 + strength * (spec["tail_cutoff"] - 0.95)
+        expected = np.interp(raw[i, h], [0, 0.8, cutoff, 1], [0, 0.8, 0.95, 1])
+        expected[-1] = 1
+        np.testing.assert_allclose(adjusted[i, h], expected, atol=1e-14)
+        np.testing.assert_array_equal(adjusted[i, h], cdf)
+    with pytest.raises(ValueError):
+        calibrated_cdf(prior, 1)

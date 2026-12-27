@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 import numpy as np
 
-from .calibration import calibrated_cdf, model, posterior, ratio_bin
+from .calibration import local_distribution, model, ratio_bin
 from .graph import cost
 
 MIN_COUNT = 5
@@ -122,20 +122,12 @@ class Observations:
         self.arcs = {k[0] for k in grouped}
         for (arc, hour), records in grouped.items():
             weighted = sum(v * (2 ** (-age / HALF_LIFE_DAYS)) for age, v in records)
-            mass = spec["prior_mass"]
-            p = posterior(weighted, prior[hour], mass)
-            weight = float(weighted.sum() / (weighted.sum() + mass))
-            # The calibration data have 276 windows per sensor-hour. Fade
-            # the empirical correction as local evidence disappears.
-            strength = min(1.0, weight * (276 + mass) / 276)
-            cutoff = 0.95 + strength * (spec["tail_cutoff"] - 0.95)
-            cdf = calibrated_cdf(p, cutoff)
-            cdf[-1] = 1.0
+            weight, cdf = local_distribution(weighted, prior[hour])
             expected = float(np.diff(np.r_[0.0, cdf]) @ self.excess)
             self.data[arc, hour] = Evidence(
                 sum(int(v.sum()) for _, v in records),
                 min(age for age, _ in records),
-                weight,
+                float(weight),
                 cdf,
                 expected,
             )
