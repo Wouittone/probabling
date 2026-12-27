@@ -72,3 +72,48 @@ def test_charger_comparison_pairs_each_score_with_the_correct_reference(sequence
     for field in ("original_score", "links_original_score", "score"):
         with pytest.raises(ValueError):
             run(dict(linked, **{field: "99"}))
+
+
+def test_charge_grid_pairs_cannot_change_the_upstream_search(sequence):
+    initial = {
+        "id": "a",
+        "curve": "id4",
+        "status": "ok",
+        "score": "27",
+        "original_score": "33",
+        "links_original_score": "30",
+        "links_extra_evaluations": "3",
+        "adaptive_legs": "1",
+        "minutes": "24",
+        "drive": "21",
+        "pause": "3",
+        "stops": "2",
+        "kwh": "3",
+        "euros": "7.80",
+        "replay_score_delta": "0.02",
+        "ms": "45",
+    }
+    changed = {
+        **initial,
+        "grid_original_score": "27",
+        "grid_seeds": "1",
+        "grid_extra_evaluations": "1",
+        "score": "26.50",
+    }
+    reference = [dict(initial, planner_score="27", reference_score="26.75")]
+
+    def run(row):
+        return sequence["paired"]([initial], [row], reference, [initial], joint=True)
+
+    result = run(changed)
+    assert result["control_vs_battery_dijkstra"]["higher"] == 1
+    assert result["grid_vs_battery_dijkstra"]["lower"] == 1
+    assert result["requests_with_grid_seeds"] == result["extra_evaluations"] == 1
+    for field in (
+        "links_original_score",
+        "original_score",
+        "grid_original_score",
+        "links_extra_evaluations",
+    ):
+        with pytest.raises(ValueError):
+            run(dict(changed, **{field: "100"}))
