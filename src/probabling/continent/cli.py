@@ -12,6 +12,20 @@ from .clock import instant
 from .driving import Trip
 from .graph import Network
 from .stations import AFDC_AC, COMPATIBLE
+from .weather import Conditions
+
+CONDITION_OPTIONS = {
+    "temperature_c": "ambient temperature in °C",
+    "temperature_sd_c": "SD of ambient temperature in °C",
+    "pack_warming_c": "effective pack temperature above ambient in °C",
+    "pressure_kpa": "ambient pressure in kPa",
+    "pressure_sd_kpa": "SD of air pressure in kPa",
+    "wind_east_mps": "eastward wind in m/s (negative blows west)",
+    "wind_north_mps": "northward wind in m/s (negative blows south)",
+    "wind_sd_mps": "SD of each wind component in m/s",
+    "rolling_relative_sd": "relative SD of effective rolling resistance",
+    "power_relative_sd": "relative SD of charging power at fixed temperature before the station cap",
+}
 
 
 def parser():
@@ -97,6 +111,19 @@ def parser():
         default=1.0,
         help="multiplier on vehicle charge acceptance before station cap, e.g. 0.62 for a sensitivity run",
     )
+    weather = p.add_argument_group("Driving and charging conditions")
+    weather.add_argument(
+        "--legacy-model",
+        action="store_true",
+        help="reproduce older benchmarks with nominal roads, shared consumption noise and a fixed power curve",
+    )
+    for option, description in CONDITION_OPTIONS.items():
+        weather.add_argument(
+            "--" + option.replace("_", "-"),
+            type=float,
+            default=argparse.SUPPRESS,
+            help=f"{description} (default {getattr(Conditions, option):g})",
+        )
     charge = p.add_mutually_exclusive_group()
     charge.add_argument(
         "--battery", type=float, help="initial usable kWh, otherwise 80%% of capacity"
@@ -249,6 +276,12 @@ def request(args):
         raise ValueError("Provide both --deviation-km and --deviation-minutes")
     opts["deviation_km"] = args.deviation_km or 0
     opts["unavailable"] = tuple(opts["unavailable"])
+    conditions = {k: opts.pop(k) for k in CONDITION_OPTIONS if k in opts}
+    if opts.pop("legacy_model"):
+        if conditions:
+            raise ValueError("Weather parameters require the probabilistic model")
+    else:
+        opts["conditions"] = Conditions(**conditions)
     return Trip(**opts)
 
 
@@ -298,6 +331,13 @@ def show(result, seconds):
         f"{CURVES[req.curve].name} · {inputs} · {req.battery:.1f}/{req.capacity:g} kWh · {req.mode} · €{req.vot:.2f}/min"
     )
     print(f"{result.status} in {seconds:.3f} s on a loaded graph")
+    if req.conditions:
+        c = req.conditions
+        print(
+            f"Assumed air temperature {c.temperature_c:g} ± {c.temperature_sd_c:g} °C • "
+            f"wind component SD {c.wind_sd_mps:g} m/s • charging power relative SD "
+            f"{c.power_relative_sd:.1%} before clipping at fixed temperature"
+        )
     if req.hvac_kw:
         print(
             f"Cabin load of {req.hvac_kw:g} kW during nominal driving, including station access."
@@ -356,11 +396,28 @@ def show(result, seconds):
         print(
             f"A includes {winner['drive']:.1f} min driving and {winner['pause']:.1f} min for charging and waiting."
         )
-        for leg in winner["legs"]:
+        if req.conditions:
+            print(
+                f"Mean ± 1 SD • trip {winner['minutes']:.1f} ± {winner['minutes_sd']:.1f} min • "
+                f"energy {winner['kwh']:.1f} ± {winner['kwh_sd']:.1f} kWh • "
+                f"breaks {winner['pause']:.1f} ± {winner['pause_sd']:.1f} min"
+            )
+        for i, leg in enumerate(winner["legs"], 1):
             s = leg["station"]
             if s:
                 print(
                     f"  {s['id']} • {s['connector'].upper()} {s['kw']:g} kW • target {s['target_kwh'] / req.capacity:.1%} • {describe_charge(s)}"
+                )
+                if req.conditions:
+                    print(
+                        f"    Session at 50% SOC • {s['power_50_kw']:.1f} ± {s['power_50_kw_sd']:.1f} kW • "
+                        f"break {s['minutes']:.1f} ± {s['minutes_sd']:.1f} min including skipped plug-ins"
+                    )
+            if req.conditions:
+                print(
+                    f"  Leg {i} • {leg['kwh']:.2f} ± {leg['kwh_sd']:.2f} kWh • "
+                    f"{leg['minutes']:.1f} ± {leg['minutes_sd']:.1f} min • "
+                    f"conditional reach {leg['energy_confidence']:.4%}"
                 )
         for i, item in enumerate(result.alternatives[1:]):
             print(f"{'BC'[i]} vs A • {explain(item, winner)}")

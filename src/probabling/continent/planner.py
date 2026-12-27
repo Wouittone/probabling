@@ -389,6 +389,10 @@ class Planner:
             outcome.status = "deadline"
         elif req.max_stops == 0:
             outcome.status = "range_without_charging"
+        elif req.conditions:
+            # The additive witness search uses nominal road weights. Failure
+            # under those weights cannot certify weather-aware infeasibility.
+            outcome.status = "search_exhausted"
         elif witness and witness.status == "exhausted":
             outcome.status = "range_unreachable"
         elif witness and witness.status == "stop_limit":
@@ -414,7 +418,9 @@ class Planner:
         diversion = driving.diversion
         cache = {}
 
-        def evaluate(legs):
+        def evaluate(legs, *, fixed=False):
+            if sim.weather and not fixed:
+                legs = sim.adjust_targets(legs)
             key = tuple(
                 (leg.station, leg.target, leg.mode, leg.cruise, leg.arcs.tobytes())
                 for leg in legs
@@ -501,7 +507,7 @@ class Planner:
                     for policy in policies:
                         plans = corridor.solve(policy)
                         for legs in plans:
-                            ev = evaluate(legs)
+                            ev = evaluate(legs, fixed=policy in ("fixed80", "full"))
                             if fastest and policy in refs:
                                 previous = refs[policy]
                                 key = "score" if policy == "normal" else "minutes"

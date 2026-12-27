@@ -176,3 +176,56 @@ def test_deviation_only_changes_reserve_and_infeasible_diagnostics_remain_finite
     assert failed["status"] == "range"
     assert failed["reach"] == failed["on_time"] == 0
     json.dumps(failed.data, allow_nan=False)
+
+
+def test_charging_floors_solve_for_a_common_sd_margin_under_shared_weather():
+    from probabling.continent.energy import joint_floors
+
+    x = np.linspace(0, 1, 1000)
+    demands = [10 + x, 12 + 6 * x, 10 - 2 * x]
+    targets = [30, 13, 9]
+    amounts = joint_floors(demands, targets, 35, 0.08, 0.999)
+    assert amounts[0] == 30
+    margins = []
+    inv = Inventory()
+    for t, d in zip(amounts, demands, strict=True):
+        inv = inv.advance(t, d)
+        mu, sd = moments(d, 0.08)
+        margins.append((t - mu) / sd)
+    assert margins[1] == pytest.approx(margins[2])
+    assert probability(inv.safe, 0.08) == pytest.approx(0.999, abs=1e-10)
+    assert joint_floors(demands, amounts, 35, 0.08, 0.999) == amounts
+    assert joint_floors(demands, targets, 16, 0.08, 0.999) == targets
+
+
+def test_planner_increases_targets_and_respects_maximum_stops_with_conditions():
+    from dataclasses import replace
+
+    from test_continental_energy import station
+    from test_weather import Road
+
+    from probabling.continent.driving import Trip
+    from probabling.continent.planner import Planner
+    from probabling.continent.weather import Conditions
+
+    req = Trip(
+        capacity=15,
+        battery=14,
+        conditions=Conditions(wind_east_mps=-1),
+        samples=512,
+        max_stops=5,
+    )
+    net = Road([40] * 6, speed=110)
+    planner = Planner(net, [station(i) for i in range(1, 6)])
+    result = planner.solve(0, 6, req)
+    assert result.status == "ok"
+    best = result.alternatives[0]
+    assert best["stops"] == 5
+    assert best["reach"] >= 0.999 - 1e-12
+    assert best["minutes_sd"] > 0
+    assert all(leg["kwh_sd"] > 0 for leg in best["legs"])
+    assert all(leg["station"]["power_50_kw_sd"] > 0 for leg in best["legs"][1:])
+    fixed = result.baselines["fixed80"]
+    if fixed:
+        assert all(leg.target == 0.8 * req.capacity for leg in fixed.legs[1:])
+    assert not planner.solve(0, 6, replace(req, max_stops=4)).alternatives

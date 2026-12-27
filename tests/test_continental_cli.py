@@ -149,3 +149,34 @@ def test_level2_requires_explicit_onboard_limit():
     assert adapted.ac_connector == "j1772" and adapted.connector == "nacs"
     with pytest.raises(ValueError):
         request(p.parse_args(["--ac-plug", "j1772"]))
+
+
+def test_probabilistic_conditions_are_the_cli_default_with_explicit_legacy_mode():
+    from probabling.continent.weather import Conditions
+
+    p = parser()
+    assert request(p.parse_args([])).conditions == Conditions()
+    assert request(p.parse_args(["--legacy-model"])).conditions is None
+    changed = request(
+        p.parse_args(
+            [
+                "--temperature-c",
+                "-7",
+                "--wind-east-mps",
+                "4",
+                "--power-relative-sd",
+                "0.05",
+            ]
+        )
+    )
+    assert changed.conditions == Conditions(
+        temperature_c=-7, wind_east_mps=4, power_relative_sd=0.05
+    )
+    for args in [
+        "--legacy-model --temperature-c 10",
+        "--power-relative-sd -0.5",
+        "--temperature-sd-c nan",
+        "--wind-sd-mps inf",
+    ]:
+        with pytest.raises(ValueError):
+            request(p.parse_args(args.split()))

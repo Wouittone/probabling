@@ -89,3 +89,49 @@ class Inventory:
             np.minimum(self.safe, safe),
             safe,
         )
+
+
+def joint_floors(exposures, targets, capacity, sigma, q):
+    """Raise proposed station targets by a common margin in SD units.
+
+    The first departure is fixed. For this screening step every target
+    must cover its own leg, regardless of earlier surplus. The final replay
+    still carries surplus through every subsequent session. Full batteries
+    reset the inventory, so no fill policy can repair a failed upper bound.
+    """
+    if len(exposures) <= 1:
+        return targets
+    initial = limit(targets[0], exposures[0])
+    rows = [
+        (demand, proposed, *moments(demand, sigma))
+        for demand, proposed in zip(exposures[1:], targets[1:], strict=True)
+    ]
+
+    def levels(z):
+        return [
+            targets[0],
+            *(min(capacity, max(floor, mu + z * sd)) for _, floor, mu, sd in rows),
+        ]
+
+    def residual(amounts):
+        cutoff = initial
+        for amount, (demand, *_) in zip(amounts[1:], rows, strict=True):
+            cutoff = np.minimum(cutoff, limit(amount, demand))
+        return probability(cutoff, sigma) - q
+
+    if residual(targets) >= -1e-12:
+        return targets
+    upper = [targets[0], *([capacity] * len(rows))]
+    if residual(upper) < -1e-12:
+        return targets
+    # Finite search interval also in nearly deterministic scenarios. A
+    # zero-demand leg cannot be binding. Bracket by expanding as needed.
+    low, high = -1.0, 1.0
+    while residual(levels(low)) > 0:
+        low *= 2
+    while residual(levels(high)) < 0:
+        if high >= 1e4:
+            return upper
+        high *= 2
+    z = brentq(lambda x: residual(levels(x)), low, high, xtol=1e-10)
+    return levels(z + 1e-9)

@@ -3,7 +3,7 @@
 import itertools
 import math
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from scipy.special import betaincinv, ndtr, ndtri
@@ -14,7 +14,7 @@ from .aggregates import STALE_DAYS
 from .calibration import model
 from .clock import Clock
 from .driving import AC_EFFICIENCY, BASE, DELAY, ENERGY, ESTIMATED, KM, TOLLED
-from .energy import Inventory, cdf, moments, probability, standard_error
+from .energy import Inventory, cdf, joint_floors, moments, probability, standard_error
 from .graph import cost
 from .weather import Weather
 
@@ -220,6 +220,23 @@ class Simulation:
         extra = self.driving.reserve(length, first=leg.station is None)
         return self.weather.demand(leg), extra
 
+    def adjust_targets(self, legs):
+        """Adapt nominal search proposals to the request's joint energy risk."""
+        if not self.weather or len(legs) <= 1:
+            return legs
+        exposures = [demand + extra for demand, extra in map(self.exposure, legs)]
+        amounts = joint_floors(
+            exposures,
+            [leg.target for leg in legs],
+            self.req.capacity,
+            self.sigma,
+            self.req.reach,
+        )
+        return tuple(
+            replace(leg, target=target) if target != leg.target else leg
+            for leg, target in zip(legs, amounts, strict=True)
+        )
+
     def _weather_reliability(self, legs):
         state = Inventory()
         chances = []
@@ -338,7 +355,9 @@ class Simulation:
                     "added_kwh": stats.mean(kwh),
                     "minutes": stats.mean(stop_time),
                     "plug_minutes": stats.mean(net_minutes),
-                    "probability_of_charging": stats.mean(plugs),
+                    "probability_of_charging": 1.0
+                    if plugs.all()
+                    else min(1.0, stats.mean(plugs)),
                 }
                 if self.weather:
                     power = charger.power_kw(0.5) * EFFICIENCY / req.efficiency(s)
