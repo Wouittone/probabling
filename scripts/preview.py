@@ -67,14 +67,26 @@ def preview(output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    reports = parser.add_mutually_exclusive_group()
+    reports.add_argument(
         "--coverage",
         action="store_true",
         help="explore North America instead of the California trip",
     )
+    reports.add_argument(
+        "--cruise",
+        action="store_true",
+        help="compare EV speed ceilings, station reach and online routes offline",
+    )
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    if args.coverage:
+    if args.cruise:
+        output = args.out or ROOT / "artifacts/cruise.html"
+        render = runpy.run_path(str(ROOT / "scripts/continent/cruise_report.py"))[
+            "render"
+        ]
+        render(ROOT / "benchmarks/north-america", output)
+    elif args.coverage:
         output = args.out or ROOT / "artifacts/coverage.html"
         render = runpy.run_path(str(ROOT / "scripts/continent/coverage.py"))["render"]
         render(ROOT / "benchmarks/north-america", output)

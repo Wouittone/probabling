@@ -1,0 +1,766 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>EV trips · Probabling</title>
+<style>
+:root{
+ --paper:#f3f5f2;--ink:#172e31;--sub:#506668;--faint:#e0e6e2;--teal:#08685e;
+ --teal2:#0a8271;--sky:#e5f4ed;--orange:#db8c35;--warn:#984109;--violet:#7554ae;
+ --white:#fff;--line:1px solid var(--faint);--radius:15px
+}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.53 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+a{color:var(--teal)}
+button,select,input{font:inherit;color:inherit;min-width:0;max-width:100%}
+button,select,input[type=search]{border:1px solid #cdd9d4;background:white;padding:8px 13px;border-radius:8px;font-size:13px}
+button,select{cursor:pointer;font-weight:600}
+button:hover,select:hover{border-color:var(--teal);color:var(--teal)}
+:focus-visible{outline:3px solid #097fa5;outline-offset:3px}
+button[aria-pressed=true]{color:white;background:var(--teal);border-color:var(--teal)}
+b,strong{font-weight:680}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{line-height:1.15;letter-spacing:-.032em}
+h1{font-size:clamp(29px,3.8vw,48px)}
+h2{font-size:clamp(22px,2.4vw,28px)}
+h3{font-size:18px}
+p{color:var(--sub)}
+small,.small{font-size:13px;line-height:1.45;color:var(--sub)}
+.hint{font-size:12px;color:var(--sub)}
+.tag{color:var(--teal);font-size:11px;font-weight:740;letter-spacing:.115em;text-transform:uppercase}
+.wrap{width:min(1248px,calc(100% - 64px));margin:auto}
+header{background:#102e30;color:white}
+.row,.split,.brand,.controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.split{justify-content:space-between}
+.top{min-height:70px;padding:12px 0}
+.brand{font-size:21px;letter-spacing:-.04em;font-weight:700;gap:9px}
+.brand span{padding-left:16px;margin-left:10px;border-left:1px solid #467270;color:#bad7d4;font-size:13px;font-weight:500;letter-spacing:.01em}
+nav{display:flex;gap:4px}
+nav button{background:transparent;color:#dce9e7;border:1px solid transparent;border-radius:30px;font-weight:500;padding:7px 17px}
+nav button:hover{border-color:#a9d8ca;color:white}
+nav button[aria-pressed=true]{background:#dcf6e8;color:#115349;border-color:#dcf6e8;font-weight:650}
+main{padding:30px 0 42px}
+.intro{align-items:flex-end;margin-bottom:22px}
+.intro p{margin-top:8px;font-size:14px}
+#vehicle{margin-bottom:6px}
+#speeds{gap:4px;padding:4px;background:#dfe7e2;border-radius:11px}
+#speeds button{background:transparent;border-color:transparent;padding:6px 16px}
+#speeds button[aria-pressed=true]{background:white;color:var(--teal);border-color:#dbe1de;box-shadow:0 1px 3px #1c36221a}
+.caplabel{margin-bottom:6px;display:block;font-weight:620;font-size:12px;color:var(--sub)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid>*{min-width:0}
+.hero{grid-template-columns:1fr 1.07fr}
+.card{background:white;border:var(--line);border-radius:var(--radius);overflow:hidden}
+.pad{padding:23px}
+.inset{padding:18px 22px}
+section{margin-top:30px}
+section>h2,.lead{margin-bottom:12px}
+.lead p{margin-top:7px;max-width:900px;font-size:14px}
+#summary{display:flex;flex-direction:column;justify-content:space-between;gap:18px}
+.big{font-weight:725;font-size:clamp(35px,3.65vw,49px);line-height:1.18;letter-spacing:-.05em;color:var(--teal);margin:7px 0}
+.big span{font-size:.64em;letter-spacing:-.035em;font-weight:560}
+#summary .row{gap:18px}
+.time{font-size:14px;font-weight:600}
+.time b{font-size:17px}
+.strip{display:flex;gap:2px;height:13px;margin:6px 0;border-radius:4px;overflow:hidden}
+.drive{background:var(--teal2)}
+.pause{background:repeating-linear-gradient(120deg,#eba449 0 7px,#f8bb66 7px 10px)}
+.key{width:11px;height:11px;display:inline-block;border-radius:2px;margin-right:5px}
+#summary .breakdown{display:grid;gap:13px}
+.proof{background:#f0f7f3;border-radius:11px;padding:15px;font-size:14px}
+.proof p{color:#2e5452;margin-top:5px}
+.badge{font-size:11px;color:#0a594e;background:#d9f3e7;padding:3px 8px;border-radius:5px;font-weight:700;display:inline-block}
+.warn{color:var(--warn)!important}
+.badge.warn{background:#fff0dd}
+.mapcard{display:flex;flex-direction:column}
+.maptop{padding:13px 15px;border-bottom:var(--line);gap:7px}
+.maptop>strong{font-size:14px}
+.controls{gap:5px}
+.controls button{font-size:12px;padding:5px 10px}
+.map{position:relative;min-height:370px;flex:1;background:#e8eee6;isolation:isolate;overflow:hidden}
+canvas{display:block;width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+.maptools{display:grid;position:absolute;right:13px;top:14px;gap:4px}
+.maptools button{padding:0;background:#ffffffef;width:36px;height:36px;font-size:19px;box-shadow:0 2px 6px #09151c0c}
+.maptools button:last-child{font-size:12px}
+.mapcredit{position:absolute;right:0;bottom:0;background:#ffffffce;color:#455851;font-size:10px;line-height:1.4;padding:2px 5px}
+.mapcard .small{padding:13px 17px;border-top:var(--line);line-height:1.5}
+.keyline{width:19px;border-top:3px solid var(--teal);display:inline-block;margin:0 5px 3px 0}
+.keyline.dash{border-color:var(--violet);border-top-style:dashed}
+.keyline.chosen{border-color:#c56619;border-top-style:dashed}
+.note{display:flex;align-items:baseline;gap:10px;margin-top:15px}
+.note strong{flex-shrink:0;color:#81400f}
+.scroll{overflow:auto;scrollbar-color:#b2c5bd #f4f6f5}
+table{width:100%;text-align:right;font-size:13px;border-collapse:separate;border-spacing:0;white-space:nowrap;line-height:1.45}
+th,td{padding:13px 16px;vertical-align:middle;border-bottom:var(--line)}
+th{font-size:12px;color:var(--sub);background:#f6f8f6;font-weight:620}
+td:first-child,th:first-child{text-align:left}
+tbody tr:last-child td{border-bottom:0}
+tr.active{background:#eef9f4}
+td small{display:block;font-size:12px}
+tr[data-mph],tr[data-id]{cursor:pointer}
+tr[data-mph]:hover,tr[data-id]:hover{background:#f1f7f7}
+th:first-child,td:first-child{position:sticky;left:0;background:#fff;z-index:1}
+th:first-child{background:#f6f8f6}
+tr.active>td:first-child{background:#eef9f4;box-shadow:inset 4px 0 var(--teal)}
+.bordered{border-top:var(--line)}
+.footnote{padding:14px 18px;font-size:13px;line-height:1.55;color:var(--sub)}
+.triplist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:15px}
+.number{width:29px;height:29px;border-radius:50%;background:var(--teal);color:white;display:inline-grid;place-items:center;flex-shrink:0}
+.place{display:flex;gap:11px;align-items:flex-start}
+.place .small{margin-top:5px}
+.target{display:flex;justify-content:space-between;gap:18px;margin:15px 0;flex-wrap:wrap;font-size:17px;font-weight:650}
+.target small{display:block;font-size:12px;font-weight:500;margin-bottom:2px}
+.metric{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-top:var(--line);padding:8px 0;font-size:13px}
+.metric span{color:var(--sub)}
+.metric b{text-align:right}
+.stop-bottom{margin-top:8px}
+.option-controls{align-items:end;justify-content:start;display:grid;grid-template-columns:1fr 1fr auto;gap:15px;padding:16px 21px;border-bottom:var(--line)}
+.option-controls label{font-size:12px;color:var(--sub);font-weight:600;min-width:0}
+.option-controls select{display:block;margin-top:5px;width:100%;color:var(--ink);text-overflow:ellipsis}
+#sweepContent{display:flex;flex-direction:column;gap:12px}
+#sweepContent .big{font-size:34px;margin:0}
+#decisionMap{min-height:380px}
+#chart{display:block;width:100%;height:122px}
+#charge{display:block;width:100%;accent-color:var(--teal);margin:6px 0 0}
+#changeResults{padding:11px 14px;background:#eff6f2;border-radius:9px}
+#changeResults p{margin-top:4px}
+#optionsTable .scroll{max-height:510px}
+#optionsTable th{position:sticky;top:0;z-index:3}
+#optionsTable th:first-child{z-index:4}
+#optionsTable td:first-child{max-width:230px;white-space:normal;min-width:172px}
+#optionsTable td:first-child button{white-space:normal;text-align:left;line-height:1.35;padding:0;border:0;background:transparent;color:var(--teal);font-weight:650;text-decoration:underline;text-decoration-color:#adc5bd;text-underline-offset:3px}
+#optionsTable small{margin-top:4px}
+#optionsTable tr.focused{background:#fff7e8}
+#optionsTable tr.focused td:first-child{box-shadow:inset 4px 0 #c56619;background:#fff7e8}
+#optionsTable td:last-child{white-space:normal;min-width:136px}
+#optionsTable td, #optionsTable th{padding:12px}
+#optionsTable th{vertical-align:bottom}
+#optionsTable th:first-child{min-width:168px}
+#siteSummary{display:grid;gap:10px}
+#siteSummary .small{overflow-wrap:anywhere}
+.analytic{margin-top:15px}
+.analytic h3{margin-bottom:10px}
+.analytic p{font-size:14px}
+.analytic p+p{margin-top:10px}
+.card h3.inset{padding-bottom:15px}
+#methods p{margin-bottom:10px;font-size:14px}
+details>summary{cursor:pointer;font-weight:670;font-size:16px}
+details[open]>summary{margin-bottom:14px}
+footer{padding:18px 0 28px;border-top:var(--line);font-size:12px;color:var(--sub)}
+@media(max-width:980px){
+ .wrap{width:calc(100% - 36px)}
+ .brand span{display:none}
+ .pad{padding:18px}
+ .grid{grid-template-columns:1fr}
+ .hero .map{min-height:435px}
+ .breakdown{grid-template-columns:1fr 1fr}
+ .map{min-height:350px}
+ .option-controls{grid-template-columns:1fr 1fr}
+ .option-controls button{justify-self:start}
+ #decisionMap{min-height:310px}
+ .triplist{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:660px){
+ body{font-size:14px}
+ .wrap{width:calc(100% - 24px)}
+ main{padding-top:22px}
+ .top{justify-content:center;gap:10px}
+ nav{width:100%;justify-content:space-between}
+ nav button{flex-grow:1;padding:7px 9px;border-radius:8px}
+ .brand span{display:block}
+ #selector{width:100%}
+ #speeds button{flex:1;padding:7px 9px}
+ .intro{margin-bottom:13px}
+ .hero .map{min-height:350px}
+ .pad,.inset{padding:15px}
+ .big{font-size:min(7.7vw,35px)}
+ .big span{white-space:nowrap}
+ .time{font-size:13px;gap:6px}
+ .time b{font-size:15px}
+ #summary .row{gap:7px}
+ .strip+.row{font-size:12px}
+ .proof{padding:12px}
+ .breakdown,.triplist{grid-template-columns:1fr}
+ .maptop{padding:10px 12px}
+ .maptop>strong{width:100%}
+ .note{display:block}
+ .note strong{margin-right:6px}
+ .option-controls{grid-template-columns:minmax(0,1fr);padding:13px}
+ .row{gap:8px}
+ .maptools{right:7px;top:8px}
+ th,td{padding:11px 12px}
+ #optionsTable td:first-child,#optionsTable th:first-child{min-width:132px;width:132px;max-width:132px}
+ #optionsTable td:first-child{overflow-wrap:anywhere}
+ .scroll th:first-child,.scroll td:first-child{border-right:var(--line)}
+ section{margin-top:25px}
+ .metric{flex-wrap:wrap;gap:5px}
+ #sweepContent .big{font-size:28px}
+ #search{width:100%}
+}
+@media print{
+ body{background:white}
+ header{background:white;color:var(--ink)}
+ nav,.maptools,#download,.controls,#search{display:none}
+ .scroll{overflow:visible;max-height:none!important}
+ table{white-space:normal;font-size:10px}
+ th,td{padding:6px!important}
+ tr,.card:not(#optionsTable){break-inside:avoid}
+ .wrap{width:100%}
+}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap top split">
+  <div class="brand">
+   <svg width="29" height="27" viewBox="0 0 30 28" aria-hidden="true"><path d="M5 22h3c11 0-5-16 13-16h4" fill="none" stroke="#88e2bd" stroke-width="3"/><g fill="#102e30" stroke-width="3"><circle cx="5" cy="22" r="3.7" stroke="#9beacb"/><circle cx="25" cy="6" r="3.7" stroke="#ffba6b"/></g></svg>
+   Probabling <span>EV route study</span>
+  </div>
+  <nav aria-label="Trip">
+   <button data-case="az">Arizona</button><button data-case="ok">Oklahoma</button><button data-case="ca">California</button>
+  </nav>
+ </div>
+</header>
+<main class="wrap">
+ <div class="split intro">
+  <div><div class="tag" id="vehicle"></div><h1 id="title"></h1><p id="subtitle"></p></div>
+  <div id="selector"><span class="caplabel">Cruise ceiling · mph</span><div class="controls" id="speeds" role="group" aria-label="Cruise ceiling in mph"></div></div>
+ </div>
+ <div class="grid hero">
+  <div id="summary" class="card pad" aria-live="polite"></div>
+  <div class="card mapcard">
+   <div class="split maptop">
+    <strong id="mapTitle">Roads and stops</strong>
+    <div id="layers" class="controls" role="group" aria-label="Compare driving paths">
+     <button data-layer="local">EV plan</button><button data-layer="osrm">+ OSRM</button><button data-layer="valhalla">+ Valhalla</button>
+    </div>
+   </div>
+   <div id="mainMap" class="map"></div>
+   <div id="mapLegend" class="small"></div>
+  </div>
+ </div>
+ <p class="note small"><strong>Research only</strong><span>± means one standard deviation (SD). Times and prices assume a completed trip. The 99.9% energy target is unverified in the field. Check station access, equipment, limits and conditions independently.</span></p>
+ <section>
+  <div class="split lead"><div><h2 id="comparisonTitle"></h2><p id="comparisonIntro"></p></div></div>
+  <div class="card" id="comparison"></div>
+ </section>
+ <section>
+  <div class="lead"><h2 id="stopTitle"></h2><p id="stopIntro"></p></div>
+  <div id="visits" class="triplist"></div>
+ </section>
+ <section id="explorer">
+  <div class="split lead">
+   <div><h2>Which charger can I reach?</h2><p>Choose a departure and a possible next stop. Test a different battery level on that leg.</p></div>
+   <button id="download">Download all decisions ↓</button>
+  </div>
+  <div class="card">
+   <div class="option-controls">
+    <label>Depart from<select id="prefix"></select></label>
+    <label>Consider going to<select id="next"></select></label>
+    <button id="chosen">Show planned leg</button>
+   </div>
+   <div class="grid">
+    <div class="pad" id="sweepContent">
+     <div id="siteSummary"></div>
+     <div id="changeResults" aria-live="polite"></div>
+     <div>
+      <svg id="chart" role="img" aria-label="Probability of reaching the next waypoint by departure charge"></svg>
+      <div class="split"><label for="charge" class="small">Departure charge floor</label><button id="restore">Reset</button></div>
+      <input id="charge" type="range" min="0" max="100" step="1">
+      <div class="split hint"><span>0%</span><span>50%</span><span>100%</span></div>
+     </div>
+     <p class="hint">The chart expands the upper tail up to 99.99% using a log scale for failure probability. Each charge level uses the same scenarios. Surplus from earlier stops carries forward. Moving the slider changes this leg only. The itinerary and table keep the planned targets.</p>
+    </div>
+    <div id="decisionMap" class="map"></div>
+   </div>
+   <div class="bordered footnote" id="alternative"></div>
+  </div>
+  <div class="card analytic" id="optionsTable">
+   <div class="split inset">
+    <div><h3 id="optionTitle"></h3><span class="small" id="optionCaption"></span></div>
+    <div class="row">
+     <input id="search" type="search" aria-label="Filter by name, address or ID" placeholder="Find site or ID">
+     <select id="sort" aria-label="Order alternatives by">
+      <option value="score">Order by trip score</option><option value="km">Distance</option><option value="reach">Chance of reaching</option>
+     </select>
+    </div>
+   </div>
+   <div id="listing" class="scroll" tabindex="0" role="region" aria-label="Station alternatives"></div>
+   <div class="footnote bordered" id="optionFoot"></div>
+  </div>
+ </section>
+ <section>
+  <div class="lead"><h2>Same stops, other planners</h2><p>Online estimates use ordinary car routing. Only Probabling applies EV energy constraints, charging, queues and its own speed policy.</p></div>
+  <div class="card" id="providers"></div>
+ </section>
+ <section id="sensitivity">
+  <div class="lead"><h2>Temperature and power uncertainty</h2><p id="sensitivityIntro"></p></div>
+  <div class="card" id="scenarios"></div>
+ </section>
+ <section>
+  <div class="lead"><h2>How much confidence to place in the numbers</h2></div>
+  <div class="grid analytic" id="evidence"></div>
+  <details class="card pad analytic" id="methods"><summary>Model, assumptions and sources</summary><div id="notes"></div></details>
+ </section>
+ <noscript>Enable JavaScript to view the offline comparison.</noscript>
+</main>
+<footer><div class="wrap">Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL) · Map context from Natural Earth · Stations from <a href="https://afdc.energy.gov/stations/">AFDC</a> · Driving references from <a href="https://project-osrm.org/">OSRM</a> and <a href="https://valhalla.openstreetmap.de/">Valhalla</a> · No live data or background requests</div></footer>
+<script id="data" type="application/json">__CRUISE__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const db=JSON.parse($("data").textContent);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const f=(n,d=1)=>n==null?"—":n.toFixed(d);
+const pct=(p,d=4)=>p==null?"—":p>1-0.5*10**(-d-2)?"≈100%":p>0&&p<0.5*10**(-d-2)?`<${f(10**-d,d)}%`:f(100*p,d)+"%";
+const pm=(m,s,d=1)=>s==null?f(m,d):`${f(m,d)} ± ${f(s,d)}`;
+const count=n=>n===1?"1 visit":`${n} visits`;
+const tripTime=t=>[Math.floor((480+Math.round(t))/60)%24,(480+Math.round(t))%60].map(n=>String(n).padStart(2,"0")).join(":");
+const timeBar=(name,v,max)=>`<div><div class="split time"><span>${name}</span><b>${pm(v.minutes,v.minutes_sd)} min</b></div>
+ <div class="strip" aria-hidden="true"><div class="drive" style="width:${v.drive/max*100}%"></div><div class="pause" style="width:${v.pause/max*100}%"></div></div>
+ <div class="row small"><span><i class="key drive"></i>Drive ${pm(v.drive,v.drive_sd)}</span><span><i class="key pause"></i>Breaks ${pm(v.pause,v.pause_sd)}</span></div></div>`;
+const table=(cols,rows,foot="")=>`<div class="scroll" tabindex="0"><table><thead><tr>${cols.map(k=>`<th scope="col">${k}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>${foot?`<div class="footnote bordered">${foot}</div>`:""}`;
+const metric=(k,v)=>`<div class="metric"><span>${k}</span><b>${v}</b></div>`;
+const put=(key,html)=>{$(key).innerHTML=html;};
+const active=(selector,predicate)=>document.querySelectorAll(selector).forEach(b=>b.setAttribute("aria-pressed",predicate(b)));
+let tag,city,ca,mph,speed,run,siteIDs,layer="local",refs,primary,detail,decision,next;
+const name=k=>k==="start"?city.from:k==="end"?city.to:city.sites[k].name;
+const locationOf=k=>k==="start"||k==="end"?[...city[k]].reverse():[city.sites[k].lon,city.sites[k].lat];
+const address=k=>k==="start"||k==="end"?city[k].map(p=>f(p,5)).join(", "):esc(city.sites[k].street+", "+city.sites[k].city)+" · AFDC "+k.slice(5);
+const short=k=>({"afdc-322314":"ADOA Tucson","afdc-228612":"Promenade","afdc-461383":"Uptown","afdc-190413":"Walmart Bristow","afdc-156531":"Williams Chandler","afdc-154669":"Tulsa","afdc-391134":"Firebaugh","afdc-164459":"Bakersfield"})[k]||name(k);
+const titleNames={az:["Tucson","Phoenix"],ok:["Tulsa","Oklahoma City"],ca:["San Francisco","Los Angeles"]};
+
+// Draw the stored OSM ways in a local equirectangular projection. Cache the
+// background as paths in km so panning never parses or downloads geometry.
+const prepared=new Map();
+function background(){
+ if(prepared.has(tag))return prepared.get(tag);
+ const x0=city.start[1],y0=(city.start[0]+city.end[0])/2,cos=Math.cos(y0*Math.PI/180);
+ const project=([x,y])=>[(x-x0)*cos*111.195,(y0-y)*111.195];
+ function path(lines){
+  const res=new Path2D();
+  for(const l of lines||[]){
+   if(!l.length)continue;
+   res.moveTo(...project(l[0]));
+   for(let i=1;i<l.length;i++)res.lineTo(...project(l[i]));
+  }
+  return res;
+ }
+ const result={project,path};
+ for(const k of ["roads","states","borders","land","lakes"])result[k]=path(city.map[k]);
+ prepared.set(tag,result);
+ return result;
+}
+class StudyMap{
+ constructor(el,description){
+  this.el=$(el);
+  this.el.innerHTML=`<canvas role="img"></canvas><div class="maptools">
+   <button aria-label="Zoom in">+</button><button aria-label="Zoom out">−</button><button aria-label="Fit route">Fit</button>
+   </div><span class="mapcredit">© OpenStreetMap contributors</span>`;
+  this.c=this.el.querySelector("canvas");
+  this.c.setAttribute("aria-label",description);
+  this.ctx=this.c.getContext("2d");
+  this.el.querySelectorAll("button").forEach((b,i)=>b.onclick=()=>i===2?this.fit():this.zoom(i?1/1.65:1.65));
+  this.c.onpointerdown=e=>{
+   this.c.setPointerCapture(e.pointerId);
+   this.drag=[e.clientX,e.clientY,...this.center];
+  };
+  this.c.onpointermove=e=>{
+   if(!this.drag)return;
+   const [x,y,a,b]=this.drag;
+   this.center=[a-(e.clientX-x)/this.scale,b-(e.clientY-y)/this.scale];
+   this.queue();
+  };
+  this.c.onlostpointercapture=this.c.onpointercancel=()=>this.drag=null;
+  this.c.onwheel=e=>{
+   if(!e.ctrlKey&&!e.metaKey)return;
+   e.preventDefault();this.zoom(e.deltaY>0?.8:1.25);
+  };
+  new ResizeObserver(()=>this.fit()).observe(this.el);
+ }
+ load(lines,markers,context,focus=null){
+  this.bg=background();
+  this.markers=markers;
+  this.context=context;
+  this.paths=lines.map(r=>({...r,shape:this.bg.path(r.lines)}));
+  this.fitLines=focus||lines[0].lines;
+  this.fit();
+ }
+ fit(){
+  if(!this.paths||!this.el.clientWidth)return;
+  this.w=this.el.clientWidth;this.h=this.el.clientHeight;
+  const points=this.fitLines.flat().map(this.bg.project);
+  let minx=Infinity,maxx=-Infinity,miny=Infinity,maxy=-Infinity;
+  for(const [x,y] of points){
+   minx=Math.min(minx,x);maxx=Math.max(maxx,x);miny=Math.min(miny,y);maxy=Math.max(maxy,y);
+  }
+  this.center=[(minx+maxx)/2,(miny+maxy)/2];
+  this.scale=Math.min((this.w-96)/Math.max(1,maxx-minx),(this.h-98)/Math.max(1,maxy-miny));
+  this.base=this.scale;
+  this.queue();
+ }
+ zoom(factor){
+  if(!this.base)return;
+  this.scale=Math.min(this.base*64,Math.max(this.base*.55,this.scale*factor));
+  this.queue();
+ }
+ queue(){
+  if(this.frame)return;
+  this.frame=requestAnimationFrame(()=>{this.frame=null;this.draw();});
+ }
+ draw(){
+  if(!this.paths||!this.w||!this.el.clientWidth)return;
+  const {ctx:g,bg,w,h,scale:s,center:[cx,cy]}=this,dpr=Math.min(devicePixelRatio||1,2);
+  if(this.c.width!==Math.round(w*dpr)||this.c.height!==Math.round(h*dpr)){
+   this.c.width=Math.round(w*dpr);this.c.height=Math.round(h*dpr);
+  }
+  g.setTransform(dpr,0,0,dpr,0,0);
+  g.fillStyle=ca?"#cbe2e4":"#eaf0e7";g.fillRect(0,0,w,h);
+  g.save();
+  g.translate(w/2,h/2);g.scale(s,s);g.translate(-cx,-cy);
+  g.fillStyle="#eaf0e7";g.fill(bg.land,"evenodd");
+  g.fillStyle="#cbe2e4";g.fill(bg.lakes,"evenodd");
+  g.strokeStyle="#c4d2c2";g.lineWidth=.85/s;g.stroke(bg.roads);
+  g.strokeStyle="#b6c4b8";g.lineWidth=1.5/s;g.stroke(bg.borders);g.stroke(bg.states);
+  g.lineJoin="round";g.lineCap="round";
+  for(const {shape,color,dash,width} of this.paths){
+   if(!dash){
+    g.strokeStyle="#ffffff";g.lineWidth=(width+4)/s;g.stroke(shape);
+   }
+   g.strokeStyle=color;g.lineWidth=width/s;
+   if(dash)g.setLineDash([6/s,8/s]);
+   g.stroke(shape);g.setLineDash([]);
+  }
+  g.restore();
+  const screen=p=>{const [x,y]=bg.project(p);return [w/2+(x-cx)*s,h/2+(y-cy)*s];};
+  const circle=(x,y,r,fill,line="#fff",stroke=2)=>{
+   g.beginPath();g.arc(x,y,r,0,2*Math.PI);g.fillStyle=fill;g.fill();
+   g.strokeStyle=line;g.lineWidth=stroke;g.stroke();
+  };
+  if(this.context){
+   for(const k of Object.keys(city.sites)){
+    if(!this.markers.some(m=>m.id===k))circle(...screen(locationOf(k)),3.6,"#9dafaa","#fff",1.3);
+   }
+  }
+  const rectangles=[[w-61,0,w,146],[0,h-31,112,h],[w-157,h-26,w,h]];
+  const overlaps=(x,y,width,height)=>rectangles.some(([l,t,r,b])=>x<r&&x+width>l&&y<b&&y+height>t);
+  const marks=this.markers.map(m=>({...m,p:screen(locationOf(m.id))})).filter(m=>m.p[0]>-14&&m.p[1]>-14&&m.p[0]<w+14&&m.p[1]<h+14);
+  for(const {p:[x,y]} of marks)rectangles.push([x-13,y-13,x+13,y+13]);
+  for(const {p:[x,y],title,n,alt} of marks){
+   const clr=alt?"#a14b12":n?"#075d54":"#16353a";
+   circle(x,y,n?12:8,clr);
+   if(n){g.fillStyle="white";g.font="bold 12px Arial,sans-serif";g.textAlign="center";g.fillText(n,x,y+4);}
+   g.font="bold 13px Arial,sans-serif";
+   const len=Math.min(w-32,g.measureText(title).width+16);
+   let pos;
+   for(const [dx,dy] of [[17,-12],[-len-17,-12],[-len/2,-44],[-len/2,20],[17,-38],[-len-17,14],[-len-17,-38],[17,14]]){
+    const l=Math.max(7,Math.min(w-len-7,x+dx)),t=y+dy;
+    if(t>3&&t<h-24&&!overlaps(l,t,len,24)){pos=[l,t];break;}
+   }
+   if(!pos)continue;
+   const [l,t]=pos;
+   rectangles.push([l-3,t-3,l+len+3,t+27]);
+   g.fillStyle="#fffffff7";g.strokeStyle="#cbd8d0";g.lineWidth=1;
+   g.beginPath();g.roundRect(l,t,len,24,6);g.fill();g.stroke();
+   g.textAlign="left";g.fillStyle=clr;g.fillText(title,l+8,t+16,len-15);
+  }
+  for(const p of city.map.cities||[]){
+   if(titleNames[tag].includes(p[2]))continue;
+   const [x,y]=screen(p);
+   g.font="12px Arial,sans-serif";const len=g.measureText(p[2]).width;
+   if(x-len/2<6||x+len/2>w-8||y<18||y>h-15||overlaps(x-len/2-3,y-9,len+6,19))continue;
+   g.textAlign="center";g.fillStyle="#63776d";g.strokeStyle="#eaf0e7";g.lineWidth=4;
+   g.strokeText(p[2],x,y+4);g.fillText(p[2],x,y+4);
+   rectangles.push([x-len/2-3,y-9,x+len/2+3,y+10]);
+  }
+  const km=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50,100,200,500].filter(d=>d*s<80).pop()||.01;
+  g.fillStyle="#405852";g.fillRect(14,h-15,km*s,2);g.font="11px Arial,sans-serif";g.textAlign="left";
+  g.fillText(km<1?`${Math.round(km*1000)} m`:`${km} km`,14,h-20);
+ }
+}
+primary=new StudyMap("mainMap","Selected route and planned charging visits. Use the layer buttons to see online road paths.");
+detail=new StudyMap("decisionMap","Planned next leg and the selected alternative. The table gives energy use and distance.");
+const green="#087264",purple="#764fb7",amber="#bc5a16";
+const pin=(id,title,n,alt=false)=>({id,title,n,alt});
+function mainMap(){
+ const points=["start",...siteIDs,"end"];
+ let paths;
+ if(ca){
+  paths=city.paths;
+  refs={osrm:city.online["osrm-two"],valhalla:city.online["valhalla-two"]};
+ }else{
+  const match=Object.keys(city.references).find(k=>city.references[k].stops.join()===siteIDs.join());
+  refs=city.references[match];
+  paths={Probabling:points.slice(1).map((id,i)=>city.paths[points[i]+"/"+id]),OSRM:city.online[match].osrm,Valhalla:city.online[match].valhalla};
+ }
+ const lines=[{lines:paths.Probabling,color:green,width:5}];
+ const title=layer==="osrm"?"OSRM":"Valhalla";
+ if(layer!=="local")lines.push({lines:paths[title],color:purple,width:3,dash:true});
+ const markers=points.map((id,i)=>i===0?pin(id,titleNames[tag][0]):id==="end"?pin(id,titleNames[tag][1]):pin(id,short(id),i));
+ primary.load(lines,markers,!ca);
+ active("[data-layer]",b=>b.dataset.layer===layer);
+ put("mapTitle",`${f(run.km)} km · ${count(run.stops)}${ca?"":" · "+mph+" mph"}`);
+ const extra=layer==="local"?ca?"":" · Gray dots show nearby candidates":` &nbsp; <i class="keyline dash"></i>${title} · ${f(refs[layer].km)} km, ${f(refs[layer].seconds/60)} min driving`;
+ put("mapLegend",`<i class="keyline"></i>EV plan${extra}<br>${esc(city.from)} → ${esc(city.to)} · Drag to pan`);
+}
+
+function cruiseSummary(){
+ const m=mph===60?city.compare_mph:mph,fast=city.speeds[m].replay,slow=city.speeds[60].replay,pair=city.paired_vs_60[m];
+ const mid=slow.legs[1].station.id;
+ const direct=k=>city.speeds[k].decisions[0].options.find(o=>o.id===mid);
+ const a=direct(m),b=direct(60),control=pair.slow_same_visits_reoptimized;
+ const via=short(fast.legs[1].station.id);
+ put("summary",`
+ <div>
+  <div class="tag">${m} → 60 mph · one fewer stop</div>
+  <div class="big">${f(pair.minutes_saved,2)} ± ${f(pair.minutes_saved_sd,2)} <span>min saved</span></div>
+  <p>Slowing down adds ${f(slow.drive-fast.drive)} driving minutes and cuts ${f(fast.pause-slow.pause)} minutes of breaks. The middle 90% of paired savings span <strong>${f(pair.p05)}–${f(pair.p95)} minutes</strong>.</p>
+ </div>
+ <div class="breakdown">${timeBar(m+" mph · 2 visits",fast,fast.minutes)}${timeBar("60 mph · 1 visit",slow,fast.minutes)}</div>
+ <div class="proof"><strong>Why skip ${esc(via)}?</strong>
+  <p>With 28.8 kWh at departure, going straight to ${esc(short(mid))} leaves
+   <strong>${f(a.margin_sd,2)} SD</strong> of headroom at ${m} mph (${pct(a.reach,3)} reach). At 60 mph, <strong>${f(b.margin_sd,2)} SD</strong> gives ${pct(b.reach,3)} reach, above the 99.9% target.</p>
+ </div>`);
+ put("comparisonTitle","Driving, charging and total time");
+ put("comparisonIntro","Select a speed to inspect the route. Lower road limits still apply. The model ranks feasible trips by cash cost plus €0.80 per minute.");
+ put("comparison",table(
+  ["Ceiling","Distance","Drive · min","Breaks · min","Total · min","Mean arrival","Demand · kWh","Cash","Trip reach"],
+  Object.entries(city.speeds).map(([v,s])=>{
+    const a=s.replay;
+    return `<tr data-mph="${v}" class="${+v===mph?"active":""}"><td><button aria-pressed="${+v===mph}" aria-label="Inspect ${v} mph">${v} mph</button></td><td>${f(a.km)} km</td><td>${pm(a.drive,a.drive_sd)}</td><td>${pm(a.pause,a.pause_sd)}<small>${count(a.stops)}</small></td><td><strong>${pm(a.minutes,a.minutes_sd,2)}</strong><small>p95 ${f(a.p95)}</small></td><td>${tripTime(a.minutes)}</td><td>${pm(a.kwh,a.kwh_sd,2)}</td><td>€${f(a.euros,2)}</td><td>${pct(a.reach)}</td></tr>`;
+  }),
+  `<b>What changes at 60 mph?</b> Keeping the ${m} mph stops and charge targets takes ${f(pair.slow_same_visits_and_targets.minutes)} min. Recalculating the amounts at those same stops takes ${f(control.minutes)} min. The first plug-in is then needed in ${pct(control.stops[0].probability_of_charging,3)} of completed trips. Skipping that detour saves the final ${f(control.minutes-slow.minutes)} min.
+  <br><b>Paired comparison.</b> Both plans finish in ${pct(pair.both_finish,3)} of modeled conditions. Among those, the 60 mph plan is faster in ${pct(pair.probability_faster,3)}. The SD of time saved uses the same weather, traffic and random inputs for both trips.`
+ ));
+ $("comparison").querySelectorAll("[data-mph]").forEach(r=>r.onclick=()=>chooseSpeed(+r.dataset.mph));
+}
+function californiaSummary(){
+ const field=city.scenarios.field;
+ put("summary",`<div>
+ <div class="tag">Expected trip · 2 visits</div>
+ <div class="big">${pm(run.minutes,run.minutes_sd)} <span>min</span></div>
+ <p>Leave at 08:00 and arrive around <strong>${tripTime(run.minutes)}</strong>. In 95% of completed scenarios, arrival is by ${tripTime(run.p95)}. The estimated chance of arrival by 16:00 is ${pct(run.on_time,2)} including failures.</p>
+ </div>
+ <div class="breakdown">${timeBar("Default model",run,field.minutes)}${timeBar("Field sensitivity",field,field.minutes)}</div>
+ <div class="proof"><strong>What if the car accepts less power?</strong><p>A fit to 12 earlier ID.4 sessions lowers the power scale to ${f(city.field_fit.scale,3)} and raises its relative SD to ${pct(city.field_fit.relative_sd,1)}. With the same roads and charging targets, the model gives ${pct(field.on_time,2)} by 16:00.</p></div>`);
+ put("comparisonTitle","How charging assumptions change arrival");
+ put("comparisonIntro","Each row uses the same two public CCS stations and departure targets. Only the power model changes.");
+ put("comparison",table(["Power model","Drive · min","Breaks · min","Total · min","Mean arrival","p95 arrival","By 16:00","Trip reach"],
+ ["sd_1","dashboard","sd_5","field"].map((k,i)=>{
+  const v=city.scenarios[k];
+  return `<tr class="${i===1?"active":""}"><td><b>${["1% SD","3% SD · default","5% SD","Earlier ID.4 fit"][i]}</b></td><td>${pm(v.drive,v.drive_sd)}</td><td>${pm(v.pause,v.pause_sd,2)}</td><td>${pm(v.minutes,v.minutes_sd,2)}</td><td>${tripTime(v.minutes)}</td><td>${tripTime(v.p95)}</td><td>${pct(v.on_time,2)}</td><td>${pct(v.reach)}</td></tr>`;
+ }),"The field fit includes unknown charger and battery conditions on a single trip. It changes both the mean power and its variation. The other three rows change only conditional power SD."));
+}
+function visits(){
+ const cap=city.request.capacity;
+ put("stopTitle",ca?"Firebaugh and Bakersfield":`${mph} mph · ${count(run.stops)}`);
+ put("stopIntro",`${esc(city.from)} at 08:00 → ${esc(city.to)} at ${tripTime(run.minutes)} on average. Arrival battery at destination ${pm(run.legs.at(-1).arrival_kwh,run.legs.at(-1).arrival_kwh_sd)} kWh.`);
+ put("visits",run.legs.slice(1).map(({station:s},i)=>{
+  const k=s.id,leg=run.legs[i];
+  return `<div class="pad card">
+   <div class="place"><span class="number">${i+1}</span><div><h3>${esc(name(k))}</h3><div class="small">${address(k)}<br>${ca?"CCS":"CHAdeMO"} · ${s.kw} kW listed · confirmed ${esc(s.verified)}</div></div></div>
+   <div class="target"><div><small>Arrival → departure</small>${tripTime(s.arrival_min)} → ${tripTime(s.arrival_min+s.minutes)}</div>
+    <div><small>Mean arrival → target</small>${f(100*s.arrival_kwh/cap)}% → ${Math.round(100*s.target_kwh/cap)}%</div></div>
+   ${metric("Incoming energy demand",pm(leg.kwh,leg.kwh_sd,2)+" kWh")}
+   ${metric("Conditional leg reach",pct(leg.energy_confidence))}
+   ${metric("Chance of plugging in",pct(s.probability_of_charging,2))}
+   ${metric("Added to battery",pm(s.added_kwh,s.added_kwh_sd,2)+" kWh")}
+   ${metric("Power at 50% charge",pm(s.power_50_kw,s.power_50_kw_sd,2)+" kW")}
+   ${metric("Average while charging",pm(s.session_kw,s.session_kw_sd,2)+" kW")}
+   ${metric("Energy transfer",pm(s.plug_minutes,s.plug_minutes_sd,2)+" min")}
+   ${metric("Full break",pm(s.minutes,s.minutes_sd,2)+" min")}
+   <p class="small stop-bottom">${s.arrival_kwh/cap>.65?"The car arrives high on the taper. Power during this top-up is far below the 50% reference.":"Power varies with battery level and temperature. Breaks include waiting and connecting, with zero minutes if no plug-in is needed."}</p>
+   ${ca?"":`<button class="stop-bottom" data-visit="${i}">Compare alternatives for stop ${i+1} ↓</button>`}
+  </div>`;
+ }).join(""));
+ $("visits").querySelectorAll("[data-visit]").forEach(b=>b.onclick=()=>{
+  showDecision(+b.dataset.visit,true);
+  $("explorer").scrollIntoView();
+ });
+}
+
+function showDecision(index,pickPlanned=false){
+ decision=speed.decisions[index];
+ $("prefix").value=index;
+ const planned=decision.options.find(o=>o.chosen);
+ const longLeg=city.speeds[60].decisions[0].options.find(o=>o.chosen);
+ const focus=(!pickPlanned&&index===0)?longLeg.id:planned.id;
+ const options=decision.options.slice().sort((a,b)=>b.chosen-a.chosen||a.km-b.km);
+ put("next",options.map(o=>`<option value="${o.id}">${o.chosen?"Planned · ":""}${esc(name(o.id))}</option>`).join(""));
+ $("search").value="";
+ $("sort").value="score";
+ showOption(focus);
+}
+function showOption(id){
+ next=decision.options.find(o=>o.id===id);
+ $("next").value=id;
+ const from=decision.from,target=decision.target_pct,planned=decision.options.find(o=>o.chosen);
+ const paths=[{lines:[city.paths[from+"/"+planned.id]],color:green,width:5}];
+ const pins=[pin(from,short(from)),pin(planned.id,short(planned.id),null)];
+ if(id!==planned.id){
+  paths.push({lines:[city.paths[from+"/"+id]],color:amber,width:4,dash:true});
+  pins.push(pin(id,short(id),null,true));
+ }
+ detail.load(paths,pins,true,paths.flatMap(p=>p.lines));
+ const meta=id==="end"?"Destination":`${city.sites[id].kw} kW · ${esc(city.sites[id].network||"Unlisted network")}`;
+ put("siteSummary",`<div>
+ <div class="tag">${next.chosen?"Planned leg":"Alternative leg"} · ${f(next.km)} km</div>
+ <h3 style="margin-top:5px">${esc(short(from))} → ${esc(name(id))}</h3>
+ <div class="small">${address(id)} · ${meta}</div></div>
+ <div>${metric("Road demand",pm(next.kwh,next.kwh_sd,2)+" kWh")}
+ ${metric("99.9% standalone need",f(next.required_kwh,2)+" kWh · "+next.required_pct+"%")}
+ ${metric("Required margin · standalone",f((next.required_kwh-next.kwh)/next.kwh_sd,2)+" SD")}
+ ${metric("Full battery · standalone",pct(next.full_reach))}</div>`);
+ $("charge").value=target;
+ $("restore").textContent=`Reset to ${target}%`;
+ updateSweep();
+ const se=next.reach_mc_se==null?"":` Monte Carlo standard error of this estimate is ${f(100*next.reach_mc_se,5)} percentage points.`;
+ const status=next.replay_status==="range"?`<strong class="warn"> This candidate missed the trip threshold on replay.</strong>`:"";
+ const alternative=next.itinerary?
+  `Leaving this point with a target of ${next.departure_pct}%, the best whole trip found via ${next.itinerary.map(k=>esc(short(k))).join(" and ")||"the destination"} takes ${pm(next.minutes,next.minutes_sd)} min, costs €${f(next.euros,2)} and has ${pct(next.plan_reach,5)} joint reach.${status}`:
+  next.reason==="insufficient_range"?(from==="start"?"The starting charge falls short of the energy target for this leg.":"Even a standalone full battery misses the energy target."):"The search found no complete plan within the station and charge constraints.";
+ put("alternative",`<div class="row"><span><i class="keyline"></i>Planned to ${esc(short(planned.id))}</span>${next.chosen?"":`<span><i class="keyline chosen"></i>Testing ${esc(short(next.id))}</span>`}</div>
+ <div style="margin-top:8px"><b>At the planned ${target}% floor</b>, reach is ${pct(next.reach,5)} given all earlier legs succeeded.${se} ${alternative}</div>`);
+ drawOptions();
+}
+function updateSweep(){
+ const target=+$("charge").value,kwh=city.request.capacity*target/100;
+ const curve=city.sweep[mph][decision.from][next.id],p=curve[target];
+ const sigma=(kwh-next.kwh)/next.kwh_sd;
+ const min=curve.findIndex(v=>v>=city.request.reach);
+ const msg=min===-1?"No whole-percent floor reaches 99.9%.":`First whole-percent floor at 99.9% conditional reach is ${min}%.`;
+ put("changeResults",`<div class="split"><strong>${target}% · ${f(kwh,2)} kWh</strong>
+ <span class="badge ${p>=city.request.reach?"":"warn"}">${p>=city.request.reach?"Meets leg target":"Below leg target"}</span></div>
+ <div class="split"><div class="big">${pct(p,4)}</div><strong>${f(sigma,2)} SD headroom</strong></div>
+ <p class="small">${msg}</p>`);
+ // A log scale for the failure probability keeps the 99.9% boundary visible.
+ const svg=$("chart"),w=Math.max(210,svg.clientWidth),h=122;
+ const x=i=>48+(w-61)*i/100, y=p=>102-21.3*Math.min(4,-Math.log10(Math.max(1-p,.0001)));
+ const line=curve.map((v,i)=>`${f(x(i))},${f(y(v))}`).join(" ");
+ svg.setAttribute("viewBox",`0 0 ${w} ${h}`);
+ svg.innerHTML=`<title>Conditional reach by departure floor. Upper scale clipped at 99.99%.</title>
+ <polygon points="48,102 ${line} ${x(100)},102" fill="#e6f4ee"/>
+ ${[0,.9,.99,.999,.9999].map(v=>`<line x1="48" x2="${w-10}" y1="${y(v)}" y2="${y(v)}" stroke="${v===.999?"#a75b13":"#cddbd6"}" stroke-dasharray="${v===.999?"4 3":"0"}"/>
+ <text x="44" y="${y(v)+4}" fill="${v===.999?"#994507":"#435c58"}" text-anchor="end" font-size="10">${+(100*v).toFixed(2)}%</text>`).join("")}
+ <polyline points="${line}" fill="none" stroke="#08685e" stroke-width="2.5" stroke-linejoin="round"/>
+ <line x1="${x(target)}" y1="8" x2="${x(target)}" y2="104" stroke="#143735" stroke-dasharray="3 2"/>
+ <circle cx="${x(target)}" cy="${y(p)}" r="5" fill="#143735" stroke="white" stroke-width="2"/>
+ ${[0,25,50,75,100].map(v=>`<text x="${x(v)}" y="118" fill="#435c58" text-anchor="middle" font-size="10">${v}%</text>`).join("")}`;
+}
+function drawOptions(){
+ const text=$("search").value.toLowerCase(),sort=$("sort").value,from=decision.from;
+ const matches=decision.options.filter(o=>[o.id,name(o.id),address(o.id)].join(" ").toLowerCase().includes(text));
+ const key=o=>sort==="reach"?-o.reach:(o[sort]??Infinity);
+ matches.sort((a,b)=>b.chosen-a.chosen||key(a)-key(b)||a.km-b.km);
+ const head=["Next waypoint","Reach at<br>"+decision.target_pct+"% floor","Demand · kWh<br>Mean ± SD","Floor margin<br>in SD","Needed<br>alone","Full pack<br>alone","Revised<br>floor","Trip · min<br>Mean ± SD","Score<br>EUR","Decision"];
+ put("optionTitle",`${decision.options.length} ${decision.options.length===1?"choice":"choices"} from ${esc(short(from))}`);
+ put("optionCaption",`${matches.length} shown · ${mph} mph · planned floor ${decision.target_pct}% · click a name to inspect`);
+ const body=matches.map(o=>{
+  const label=o.chosen?"Selected":o.replay_status==="range"?"Below target on replay":o.reason==="insufficient_range"?"Insufficient range":o.reason==="no_feasible_finish"?"No feasible finish":"Higher score";
+  return `<tr class="${o.id===next.id?"focused":o.chosen?"active":""}" data-id="${o.id}">
+  <td><button>${esc(name(o.id))}</button><small>${f(o.km)} km${o.id==="end"?"":` · ${esc(city.sites[o.id].city)}`}</small></td>
+  <td><b class="${o.reach<.999?"warn":""}">${pct(o.reach)}</b></td><td>${pm(o.kwh,o.kwh_sd,2)}</td><td>${f(o.margin_sd,2)}</td>
+  <td>${o.required_pct}%</td><td>${pct(o.full_reach)}</td>
+  <td>${o.departure_pct==null?"—":o.departure_pct+"%"}</td>
+  <td>${o.minutes==null?"—":pm(o.minutes,o.minutes_sd)}${o.stops==null?"":`<small>${count(o.stops)}</small>`}</td>
+  <td>${f(o.score,2)}</td><td>${o.chosen?`<span class="badge">Selected</span>`:`<span class="${o.replay_status==="range"?"warn":""}">${label}</span>`}${o.plan_reach!=null?`<small>${pct(o.plan_reach,5)} trip</small>`:""}</td></tr>`;
+ }).join("");
+ const old=$("listing");
+ put("listing",`<table><thead><tr>${head.map(h=>`<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${body||`<tr><td colspan="10">No matching waypoints</td></tr>`}</tbody></table>`);
+ old.querySelectorAll("[data-id]").forEach(r=>r.onclick=()=>{
+  showOption(r.dataset.id);
+  $("explorer").scrollIntoView();
+ });
+ put("optionFoot",`Reach is conditional on previous legs succeeding at the original targets. Floor margin is (planned charge − mean demand) / SD. Standalone values ignore earlier surplus. A value above 100% requires more than the pack holds. Trip estimates allow a revised target here and optimize onward stops. Scores include €0.80/min. Selection used 4,096 draws, and the table shows 32,768 fresh draws.
+ ${decision.options.length===1?"The study’s two-visit cap leaves only the destination.":"The selected waypoint stays first. A dash means no complete trip cleared the search constraints."}`);
+}
+
+function references(){
+ const rows=[`<tr class="active"><td><b>Probabling</b></td><td>${f(run.km)} km</td><td>${pm(run.drive,run.drive_sd,2)}</td><td>${pm(run.minutes,run.minutes_sd,2)}</td><td>${f(run.kwh)} kWh</td></tr>`];
+ for(const provider of ["osrm","valhalla"]){
+  const v=refs[provider];
+  rows.push(`<tr><td>${provider==="osrm"?"OSRM":"Valhalla"}</td><td>${f(v.km)} km</td><td>${f(v.seconds/60,2)}</td><td>${f(v.seconds/60+run.pause,2)}*</td><td>—</td></tr>`);
+ }
+ put("providers",table(["Planner","Distance","Driving · min","With breaks · min","Demand"],rows,
+ `* Adds our ${f(run.pause,2)} minutes of breaks to the online estimate for context. Different roads can require different amounts of energy. The public services received the same waypoints in order, without a departure time or cruise ceiling. Recorded on ${refs.osrm.requested.slice(0,10)}. Select a map layer above to compare road paths.`));
+}
+function sensitivity(){
+ const m=city.compare_mph;
+ put("sensitivityIntro",`The search was rerun for ${m} and 60 mph. Each result includes a fresh replay and can use different stops or charge targets.`);
+ const cell=v=>`<td>${pm(v.minutes,v.minutes_sd,2)}<small>${count(Array.isArray(v.stops)?v.stops.length:v.stops)} · ${f(v.pause)} min breaks</small></td>`;
+ const rows=[
+  ["warm","23 °C","3%"],["sd_1","15 °C","1%"],["default","15 °C","3%"],["sd_5","15 °C","5%"],["cold","−7 °C","3%"]
+ ].map(([k,t,d])=>{
+  const get=v=>k==="default"?city.speeds[v].replay:city.sensitivity[k].speeds[v];
+  const a=get(m),b=get(60);
+  return `<tr class="${k==="default"?"active":""}"><td>${t}</td><td>${d}</td>${cell(a)}${cell(b)}<td>${f(a.minutes-b.minutes,2)} min</td></tr>`;
+ });
+ put("scenarios",table(["Mean air","Power SD","Total at "+m+" mph · min","Total at 60 mph · min","Difference in means"],rows,
+ `Power SD is relative to the mean at fixed temperature before the station cap. Air temperature also changes drag. The cold sensitivity assumes no additional cabin heating. ${tag==="az"?"At −7 °C both plans have two visits, so the one-stop advantage depends on conditions.":"At −7 °C the slower plan still visits just one charger."}`));
+}
+function evidence(){
+ const leaf=db.field.leaf_kwh.default,id4=db.field.id4_plug_minutes;
+ put("evidence",`<div class="card pad"><h3>Battery energy · Michigan</h3><p>${leaf.below_q999} of ${leaf.count} later Leaf trips fell below the model’s 99.9th percentile. Only ${leaf.within_one_sd} fell within one SD. This small test used short 2013 Leaf trip fragments and a newer vehicle profile. The predicted tail missed too often to support a battery safety claim.</p></div>
+ <div class="card pad"><h3>Plug time · US and Canada</h3><p>On ${id4.default.count} later ID.4 sessions, ${id4.default.within_one_sd} were within one predicted SD. A fit to ${id4.fit_cases} earlier sessions gave ${pct(id4.fitted.relative_sd,1)} effective power SD and ${id4.earlier_fit.within_one_sd} of ${id4.default.count} within one SD. These sessions combine unobserved hardware, driver and temperature differences.</p></div>`);
+ const specifics=ca?`The ID.4 has a 77 kWh usable pack and the comparison limits charging to two visits. Targets are rounded up to whole percentages. Traffic, queue and power uncertainty contribute to deadline risk.`:
+  `The Leaf 40 has 36 kWh usable. The study considers ${Object.keys(city.sites).length} compatible public AFDC sites listed for 24-hour access, each with a confirmation date and up to 25 extra minutes of nominal driving. Only one compatible site per graph junction is kept. The same fastest directed road connects each ordered waypoint pair across ceilings. This study enumerates zero, one and two visits to distinct sites and whole-percent first targets. The final target is the smallest whole percent clearing the modeled leg and trip tests. The main planner allows any number of visits. At ${mph} mph this study examined ${speed.evaluations.toLocaleString("en-US")} complete target choices, with ${speed.feasible_sequences} feasible visit sequences. On the chosen trip ${f(speed.speed.reduced_from_legal_km)} km use a lower ceiling than the modeled limit. Peak modeled ceiling is ${f(speed.speed.max_ceiling_mph,2)} mph.`;
+ put("notes",`<p>${specifics}</p>
+ <p>The departure is Monday 28 December 2026 at 08:00 local time. Each trip starts at 80% with strict fallback. The objective includes €0.80/min, €0.32/kWh for initial energy consumed, €0.50/kWh purchased at stations, €1 per session and €0.08 per tagged toll km. Prices are illustrative. Each plug-in adds three minutes to connect plus a random wait of two minutes on average. Energy reach excludes station availability.</p>
+ <p>Weather is assumed. The default uses 15 ± 1 °C, 101.325 ± 0.6 kPa, east and north wind components of 0 ± 1.5 m/s, 7% relative rolling resistance SD and a shared energy multiplier with log SD 0.08. The model adjusts charging power with temperature and applies a positive session multiplier with 3% relative SD, then caps power at the connector. Power at 50% is a fixed reference for comparing chargers. Session averages use only actual plug-ins.</p>
+ <p>Selection uses 4,096 draws (seed 42). Estimates here use 32,768 different draws (seed 17819). The shared consumption residual is integrated over each sampled weather field. Expected demand includes difficult conditions where a battery could run out. Durations and costs are conditional on success. A single SD is a spread around the mean. Skewed distributions can put very different probabilities beyond the same number of SDs. </p>
+ <p>The simulator uses a historical 2012 California traffic prior, with no recent local observations. Estimated or inferred speed limits cover ${f(run.assumed_limit_km)} km including modeled access. Always observe actual local restrictions. Station status and expected queues are unverified. These are selected examples on a research map. The model does not establish a safe driving speed or an optimal real-world itinerary.</p>
+ <p>Published inputs include <a href="https://doi.org/10.2172/3012171">Argonne’s temperature comparisons</a>, <a href="https://doi.org/10.5281/zenodo.10373452">Carlson’s ID.4 charging records</a> and <a href="https://github.com/gsoh/VED">Vehicle Energy Dataset</a> measurements. Read the <a href="https://github.com/Wouittone/probabling/blob/feat/north-america-ev/docs/weather.md">model and calibration notes</a>.</p>`);
+}
+function chooseSpeed(value){
+ mph=value;
+ active("#speeds button",b=>+b.dataset.speed===mph);
+ speed=ca?null:city.speeds[mph];
+ run=ca?city.scenarios.dashboard:speed.replay;
+ siteIDs=run.legs.slice(1).map(l=>l.station.id);
+ mainMap();
+ if(ca)californiaSummary();
+ else{
+  cruiseSummary();
+  put("prefix",speed.decisions.map((d,i)=>`<option value="${i}">${i+1} · ${esc(name(d.from))} · ${d.target_pct}%</option>`).join(""));
+  showDecision(0);
+  sensitivity();
+ }
+ visits();references();evidence();
+}
+function chooseCase(key){
+ tag=key;city=db[tag];ca=tag==="ca";layer="local";
+ active("[data-case]",b=>b.dataset.case===key);
+ for(const id of ["selector","explorer","sensitivity"])$(id).hidden=ca;
+ const title=titleNames[tag].join(" → ");
+ document.title=title+" · Probabling";
+ $("title").textContent=title;
+ $("vehicle").textContent=ca?"Volkswagen ID.4 Pro · 77 kWh usable":"Nissan Leaf 40 · 36 kWh usable";
+ $("subtitle").textContent=`28 Dec 2026 · 08:00 local  /  Start at 80%  /  99.9% energy target`;
+ chooseSpeed(ca?0:city.compare_mph);
+}
+put("speeds",[60,65,70,75].map(v=>`<button data-speed="${v}">${v}</button>`).join(""));
+document.querySelectorAll("[data-case]").forEach(b=>b.onclick=()=>chooseCase(b.dataset.case));
+document.querySelectorAll("[data-speed]").forEach(b=>b.onclick=()=>chooseSpeed(+b.dataset.speed));
+document.querySelectorAll("[data-layer]").forEach(b=>b.onclick=()=>{layer=b.dataset.layer;mainMap();});
+$("prefix").onchange=e=>showDecision(+e.target.value,true);
+$("next").onchange=e=>showOption(e.target.value);
+$("charge").oninput=updateSweep;
+$("restore").onclick=()=>{$("charge").value=decision.target_pct;updateSweep();};
+$("chosen").onclick=()=>showOption(decision.options.find(o=>o.chosen).id);
+$("search").oninput=drawOptions;
+$("sort").onchange=drawOptions;
+new ResizeObserver(()=>{if(!ca&&next)updateSweep();}).observe($("chart"));
+$("download").onclick=()=>{
+ const link=document.createElement("a");
+ link.href=URL.createObjectURL(new Blob([db.csv],{type:"text/csv;charset=utf-8"}));
+ link.download="charging-decisions.csv";link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+chooseCase("az");
+</script>
+</body>
+</html>
