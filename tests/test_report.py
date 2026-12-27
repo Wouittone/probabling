@@ -82,3 +82,42 @@ def test_reject_duplicate_missing_or_infeasible_cases():
         report.validate_variants([case])
     with pytest.raises(ValueError, match="Status"):
         report.validate_variants([dict(example(), alternatives=[])])
+
+
+def test_compare_uses_every_eligible_route_and_recomputes_tradeoffs(monkeypatch):
+    import runpy
+
+    pytest.importorskip("scipy")
+    monkeypatch.syspath_prepend("scripts/continent")
+    share = runpy.run_path("scripts/continent/demo.py")["share_options"]
+    rows = []
+    for vot in [0.8, 2.0]:
+        for cap in [1, None]:
+            case = example(cap=cap)
+            case["request"].update(mode="neutral", vot=vot)
+            # Cheapest and fastest options are found by different runs.
+            minutes, euros, stops = {
+                (0.8, 1): (108, 12, 1),
+                (0.8, None): (90, 20, 2),
+                (2.0, 1): (100, 8, 1),
+                (2.0, None): (98, 18, 2),
+            }[vot, cap]
+            case["alternatives"][0].update(
+                minutes=minutes, euros=euros, stops=stops, penalty=0, trade_off="old"
+            )
+            rows.append(case)
+    limited, personal, _, work = share(rows)
+    assert limited["alternatives"][0]["minutes"] == 100
+    assert len(limited["alternatives"]) == 1
+    assert personal["alternatives"][0]["score"] == 88
+    assert work["alternatives"][0]["score"] == 200
+    assert work["alternatives"][0]["minutes"] == 90
+    assert "trade_off" not in work["alternatives"][0]
+    assert "below €1.20/min" in work["alternatives"][1]["trade_off"]
+    assert rows[-1]["alternatives"][0]["trade_off"] == "old"
+    rows[-1]["request"]["mode"] = "averse"
+    with pytest.raises(ValueError, match="risk-neutral"):
+        share(rows)
+    rows[-1]["request"].update(mode="neutral", seed=10)
+    with pytest.raises(ValueError, match="settings disagree"):
+        share(rows)

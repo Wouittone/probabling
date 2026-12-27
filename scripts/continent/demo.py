@@ -16,8 +16,8 @@ from probabling.charging import CURVES
 from probabling.cli import point
 from probabling.continent.driving import Trip
 from probabling.continent.graph import Network
-from probabling.continent.planner import Planner
-from probabling.continent.report import render_variants
+from probabling.continent.planner import Planner, explain, frontier
+from probabling.continent.report import render_variants, validate_variants
 
 VOT = (0.8, 2.0)
 
@@ -69,7 +69,59 @@ def compute(args):
     return network, records
 
 
-def report(network, records, output):
+def share_options(records):
+    """Compare every eligible saved option across otherwise identical queries.
+
+    At neutral risk, time and cash are sufficient for changing the time
+    value. A stop ceiling only filters the finished plans. Preserve the
+    raw runs and each query's original references separately.
+    """
+    validate_variants(records)
+    pools = {}
+    for row in records:
+        req = row["request"]
+        if req["mode"] != "neutral":
+            raise ValueError("Repricing requires risk-neutral queries")
+        key = req["curve"]
+        settings = {k: v for k, v in req.items() if k not in ("vot", "max_stops")}
+        previous, options = pools.setdefault(key, (settings, []))
+        if previous != settings:
+            raise ValueError("Comparison settings disagree for the same vehicle")
+        options.extend(row["alternatives"])
+    result = []
+    for row in records:
+        req = row["request"]
+        cap = req["max_stops"]
+        candidates = []
+        for plan in pools[req["curve"]][1]:
+            if cap is not None and plan["stops"] > cap:
+                continue
+            score = plan["euros"] + req["vot"] * plan["minutes"]
+            copy = {**plan, "score": score, "generalized": score}
+            copy.pop("trade_off", None)
+            candidates.append(copy)
+        choices = frontier(candidates, for_display=True)
+        for plan in choices[1:]:
+            plan["trade_off"] = explain(plan, choices[0])
+        if choices and row["status"] in (
+            "range_unreachable",
+            "range_without_charging",
+            "stop_limit",
+            "disconnected",
+        ):
+            raise ValueError("An energy or road failure contradicts another run")
+        result.append(
+            {
+                **row,
+                "alternatives": choices,
+                "status": "ok" if choices else row["status"],
+            }
+        )
+    return result
+
+
+def report(network, raw, output):
+    records = share_options(raw)
     render_variants(network, records, output / "compare.html")
     metrics = [
         "km",
@@ -84,8 +136,10 @@ def report(network, records, output):
     ]
     with (output / "demo.csv").open("w") as file:
         writer = csv.writer(file, lineterminator="\n")
-        writer.writerow(["curve", "vot", "max_stops", "status", *metrics])
-        for case in records:
+        writer.writerow(
+            ["curve", "vot", "max_stops", "status", *metrics, "single_run_score"]
+        )
+        for case, original in zip(records, raw, strict=True):
             request = case["request"]
             options = case["alternatives"]
             values = (
@@ -100,6 +154,9 @@ def report(network, records, output):
                     request["max_stops"],
                     case["status"],
                     *values,
+                    round(original["alternatives"][0]["score"], 6)
+                    if original["alternatives"]
+                    else None,
                 ]
             )
 

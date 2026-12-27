@@ -432,7 +432,7 @@ if(payload.variants){
   for(const leg of plan.legs)leg.xy=payload.paths[leg.path];
  }
  $('picker').hidden=$('summary').hidden=false;
- $('offline').textContent=payload.variants.length+' precomputed trips. Changes switch between saved results offline. Explore only while parked.';
+ $('offline').textContent=payload.variants.length+' offline scenarios. Each setting ranks all saved routes that fit the vehicle and stop limit. Explore only while parked.';
  const values=k=>[...new Set(payload.variants.map(item=>item.request[k]))];
  for(const key of values('curve'))$('vehicle').add(new Option(payload.lab[key].name,key));
  if(values('curve').includes('id4'))$('vehicle').value='id4';
