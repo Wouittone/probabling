@@ -1,24 +1,29 @@
-# Routing algorithm
+# EV routing algorithm
 
 For a departure and destination, choose a route, speed profile and resupply
 plan together. Compare feasible plans in euros using the driver's value of time
 (VOT). A slower road or speed may win if it avoids a charging stop. The
 [product scope](scope.md) defines release constraints and unresolved decisions.
+The [North America implementation](north-america.md#how-a-request-works)
+documents the assumptions in the current Python planner. The
+[evaluation](../benchmarks/north-america/README.md) records where the
+prototype falls short of these requirements.
 
 ## Inputs
 
 | Input | Meaning |
 | --- | --- |
 | Journey | Origin, destination, departure instant with time zone |
-| Vehicle | Fuel or electricity, current usable quantity, capacity, speed-dependent consumption, compatible stations and refill or charging characteristics |
+| Vehicle | Usable battery energy, pack capacity, speed-dependent consumption, connector compatibility, power caps and charging curve |
 | Value of time | Adjustable nonnegative €/min, personal default **0.80** (€48/h), professional **2.00** (€120/h) |
 | Risk mode | Risk-neutral, risk-averse or deadline-constrained |
 | Deadline | Arrival instant and minimum on-time probability, default **95%** when a deadline applies |
-| Prices | Fuel or electricity unit prices, tolls, station tariffs and fees |
+| Prices | Initial and public electricity prices, tolls and session fees |
+| Stops | Optional nonnegative integer ceiling on planned charging visits. Zero prohibits charging. Omission allows any number. |
 | Reachability | Per-leg confidence q, default **99.9%**, and strict or flexible fallback |
 | Flexible limits | Maximum added distance and time, and optionally maximum added monetary cost |
 
-Use km, km/h, minutes, euros and either kWh or liters consistently. Reject
+Use km, km/h, minutes, euros, kWh and kW consistently. Reject
 incompatible units, unknown nodes, invalid times, negative limits, quantities
 outside capacity and probabilities outside [0, 1]. Require a positive q,
 an arrival instant for deadline mode and explicit flexible limits until
@@ -37,13 +42,12 @@ and conditions. Upload only anonymized aggregates. The model must work without
 raw traces or persistent trip identifiers. Preserve enough information about
 dispersion to estimate tails. Counts and mean durations alone are insufficient.
 
-The first implementation will use Python. A proposed baseline uses PyMC for
-offline Bayesian fitting, ArviZ for diagnostics and NumPy for online sampling.
-For example, fit histogram counts with a multinomial likelihood whose bin
-probabilities come from a positive travel-time model. Partially pool related
-roads and periods. For sparse or old observations, rely more on priors,
-widen uncertainty and flag the evidence gap. Validate the choice of priors
-and bins before adopting them.
+Python, NumPy and SciPy support [Bayesian histogram estimates](calibration.md#travel-time-uncertainty)
+and simulation. Use Dirichlet smoothing toward an hourly prior. Reduce the
+effective count of older observations. For sparse or old observations,
+flag the evidence gap and test uncertainty on held-out data. The current
+prior can underestimate tail risk even after smoothing. The continental
+importer and road searches use C++20 with a Python interface.
 
 For each simulated journey, sample shared conditions and model parameters
 once, then edge-level variation conditional on them. Reuse scenarios across
@@ -63,21 +67,23 @@ as travel time. Recheck time-dependent limits and never advise exceeding them.
 1. Generate candidate paths that cover fast, inexpensive and reliable options.
    Extend partial paths with legal segment speeds and compatible station
    actions, including how much to buy. Include passing a station without
-   stopping. Apply the same process to fuel and electric vehicles.
-2. Track arrival time, remaining energy or fuel, expense and uncertainty at
+   stopping. Respect the visit ceiling even when some simulated journeys
+   arrive with enough energy to skip plugging in. A series of visits adds
+   no implicit upper bound beyond that ceiling and search feasibility.
+2. Track arrival time, remaining battery energy, expense and uncertainty at
    each extension. Enforce the [reachability rule](resupply.md) for every leg, including
    the first and last. A short low-charge path can be worse downstream than
    a longer path with more usable energy.
 3. Simulate each complete plan. Advance the clock through driving, queuing,
-   connecting or fueling, and service. Update inventory and tariffs at each
+   connecting and charging. Update inventory and tariffs at each
    stop. Track station availability separately from physical reachability.
 4. Apply hard constraints, score survivors, then select alternatives. Return
    a distinct reason for disconnected roads, insufficient range or a missed
    probability threshold when known. Distinguish an exhausted search budget
    from proven infeasibility.
 
-A proposed Python search uses multiple labels per node with discretized speed
-and refill choices. Retain different time and inventory states. Prune only
+The Python search uses multiple labels per charging branch with discretized
+speed choices and partial charge targets. Retain different time and inventory states. Prune only
 when future feasibility and objective dominance are established, or label
 the search approximate. Re-evaluate finalists without rounding inventory.
 Report the best plans found within the search budget. Exact enumeration on
@@ -89,11 +95,11 @@ Compute the following in each scenario, with VOT in €/min.
 
 ~~~text
 T = driving minutes + resupply break minutes
-C = energy or fuel cost + tolls + resupply cost
+C = starting electricity consumed + public charging purchases + session fees + tolls
 G = C + VOT × T
 ~~~
 
-Count each expense once. One proposed convention values starting inventory
+Count each expense once. The planner values starting inventory
 consumed at the supplied unit price, charges purchases at station tariffs,
 and includes session fees once. Track inventory by source, consuming starting
 stock first. Report purchased energy remaining at arrival so the user can
@@ -105,8 +111,8 @@ see the effect of this accounting choice.
 | Risk-averse | Minimize E[G] plus a penalty for uncertainty. |
 | Deadline-constrained | Require P(departure + T ≤ deadline) ≥ threshold, then minimize E[G]. |
 
-For the first risk-averse experiment use E[G] + λ × SD(G), with dimensionless
-λ > 0. The penalty and its calibration remain proposals. All modes enforce
+The first risk-averse experiment uses E[G] + 0.5 × SD(G). The penalty
+coefficient remains an assumption. All modes enforce
 resupply confidence. With a deadline, report the probability even outside
 deadline mode. Estimate it from the fraction of complete scenarios arriving
 on time, including equality. A failed journey cannot count as on time.

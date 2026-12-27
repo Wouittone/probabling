@@ -1,6 +1,7 @@
 # Product scope
 
-The first release targets individual drivers on iOS and Android. A professional
+The current implementation is an EV-only research planner. The first
+mobile release targets individual drivers on iOS and Android. A professional
 profile changes the default value of time. Car displays and OEM integrations
 are possible later extensions.
 

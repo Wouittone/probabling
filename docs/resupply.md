@@ -7,7 +7,7 @@ leg from the origin or a resupply stop to the next stop or destination.
 planned leg distance + allowed deviation distance ≤ range(q)
 ~~~
 
-Use the current usable energy or fuel for the first leg. For subsequent
+Use the current usable battery energy for the first leg. For subsequent
 legs use the quantity available after the planned purchase, including
 remaining inventory and respecting capacity. Partial charging is allowed.
 Recompute range when speed, load, conditions or the departure quantity changes.
@@ -33,9 +33,9 @@ P(A + B ≤ E) ≥ q
 P(E − A ≥ B) ≥ q
 ~~~
 
-Thus the minimum arrival quantity is the energy or fuel needed for the
+Thus the minimum arrival quantity is the energy needed for the
 deviation under the same scenarios. Preserve dependence between A and B.
-Do not add another fixed battery or fuel reserve. If no defensible deviation
+Do not add another fixed battery reserve. If no defensible deviation
 profile is available, mark flexible reachability unverified.
 
 For a constant uncertain consumption rate with q-quantile c in kWh/km,
@@ -48,10 +48,11 @@ Report the modeled success probability for each leg. A per-leg threshold
 does not guarantee the same probability for the entire journey or the
 availability of a charger. Carry uncertainty in remaining energy forward.
 Do not infer 99.9% reliability from a handful of successful simulations.
-A proposed numerical safeguard is to validate finalists on independent
-scenarios with a one-sided binomial lower bound, or use an analytic
-predictive distribution. Flag insufficient precision separately from
-insufficient physical range. Sampling precision cannot correct model bias.
+The continental engine uses the [analytic joint probability](north-america.md#probability-model)
+of completing the legs under a shared consumption multiplier. An optional
+[independent simulation](north-america.md#checking-an-arrival-deadline)
+checks deadline probabilities. Flag insufficient precision separately
+from insufficient physical range. Sampling precision cannot correct model bias.
 
 ## Missed or unavailable station
 
