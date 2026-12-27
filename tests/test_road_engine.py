@@ -425,3 +425,24 @@ def test_full_road_access_matches_walks_through_each_arc(graph, monkeypatch):
     empty = coverage(graph, table, {}, capacity, 0.07)
     assert sum(row["connected_arcs"] for row in empty.values()) == 0
     assert sum(row["connected"] for row in empty.values()) == 0
+
+
+def test_reentry_batch_matches_bounded_point_searches(graph):
+    table = distance_table()
+    pairs = [(i, j) for i in range(len(graph.coords)) for j in range(len(graph.coords))]
+    pairs.extend(pairs[:3])
+    for limit in (0, 2.5, 15):
+        answers = graph.bounded_routes(pairs, table, limit)
+        for (src, dst), answer in zip(pairs, answers, strict=True):
+            expected = graph.route(src, dst, table, limit=limit)
+            assert answer.weight == expected.weight
+            assert answer.settled == expected.settled
+            np.testing.assert_array_equal(answer.arcs, expected.arcs)
+    assert graph.bounded_routes([], table, 10) == []
+    with pytest.raises(IndexError):
+        graph.bounded_routes([(0, len(graph.coords))], table, 10)
+    with pytest.raises(ValueError):
+        graph.bounded_routes([(0, 1)], -table, 10)
+    for invalid in (-1, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            graph.bounded_routes([(0, 1)], table, invalid)

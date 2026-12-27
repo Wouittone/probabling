@@ -63,15 +63,23 @@ def _approximate(arr, energy, capacity):
 
 def _branches(network, vertices, sites, driving, budget):
     options = network.access(vertices, sites, driving.time, budget)
+    # A one-way street may put the nearest return point behind the exit.
+    # In that case also try a directed path back to the same turn state.
+    pairs = [
+        (node, int(vertices[i]))
+        for node, i, j, *_ in options
+        if j < i < len(vertices) - 1
+    ]
+    returns = (
+        iter(network.bounded_routes(pairs, driving.time, budget * 2)) if pairs else None
+    )
     selected = []
     for node, i, j, minutes, into, out in options:
         s = sites[node]
         if i >= len(vertices) - 1:
             continue
         if i > j:
-            # One-way streets can make the closest re-entry lie behind the
-            # exit. Try returning to the same turn state using a legal path.
-            path = network.route(node, int(vertices[i]), driving.time, limit=budget * 2)
+            path = next(returns)
             if not math.isfinite(path.weight):
                 continue
             j = i

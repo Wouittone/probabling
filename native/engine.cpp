@@ -293,14 +293,32 @@ public:
     }
     return result;
   }
-  // Balanced bidirectional A*. The lower bound is consistent because each
-  // stored length rounds up and every edge costs at least minimum per km.
   py::tuple route(Id start, Id end, const F64 &table, bool astar, double limit,
                   const std::unordered_map<Id, double> &penalty,
                   const LandmarkInput &tables) {
+    return search(start, end, Metric(table), astar, limit, penalty, tables);
+  }
+  // Many short, bounded searches use the same road weights. Validate the
+  // metric and compute its geographic lower bound only once per batch.
+  py::list bounded_routes(const std::vector<std::pair<Id, Id>> &pairs,
+                          const F64 &table, double limit) {
+    if (!std::isfinite(limit) || limit < 0)
+      throw std::invalid_argument("Invalid route limit");
+    Metric metric(table);
+    py::list result;
+    for (auto [start, end] : pairs)
+      result.append(search(start, end, metric, true, limit, {}, {}));
+    return result;
+  }
+
+private:
+  // Balanced bidirectional A*. The lower bound is consistent because each
+  // stored length rounds up and every edge costs at least minimum per km.
+  py::tuple search(Id start, Id end, const Metric &metric, bool astar,
+                   double limit, const std::unordered_map<Id, double> &penalty,
+                   const LandmarkInput &tables) {
     check(start);
     check(end);
-    Metric metric(table);
     // Positive observed delay cannot invalidate the geographic lower bound.
     for (auto [arc, extra] : penalty)
       if (arc >= ptr[n] || !std::isfinite(extra) || extra < 0)
@@ -365,6 +383,8 @@ public:
     }
     return py::make_tuple(path, best, count);
   }
+
+public:
   // Reachability for nonnegative additive energy and an arbitrary number
   // of full charges. The caller supplies energy in mean-demand units.
   py::tuple energy_path(Id start, Id end, const F64 &table, double budget,
@@ -462,6 +482,7 @@ PYBIND11_MODULE(_evroads, m) {
       .def("route", &Graph::route, py::arg("start"), py::arg("end"),
            py::arg("table"), py::arg("astar"), py::arg("limit"),
            py::arg("penalty"), py::arg("landmarks") = LandmarkInput{})
+      .def("bounded_routes", &Graph::bounded_routes)
       .def("distances", &Graph::distances)
       .def("nearest", &Graph::nearest)
       .def("energy_path", &Graph::energy_path)

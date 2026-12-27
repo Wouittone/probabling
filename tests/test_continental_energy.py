@@ -955,3 +955,33 @@ def test_batched_roads_match_separate_sums_with_empty_and_missing_paths(simulate
     assert feasible[0][0].mode == "normal"
     np.testing.assert_array_equal(feasible[0][1], drive.approach(site.meters))
     assert not list(_segments(drive, site, None, _roads(net, drive, [None, None])))
+
+
+def test_corridor_batches_one_way_returns_in_candidate_order(simulate):
+    from probabling.continent.search import _branches
+
+    class SideRoads(Line):
+        def access(self, vertices, sites, table, budget):
+            return [
+                (0, 1, 0, 2.0, [0], []),
+                (1, 3, 0, 2.0, [0], []),  # at the destination
+                (2, 1, 1, 0.0, [], [2]),  # return already on the path
+                (3, 2, 1, 0.5, [3], []),
+            ]
+
+        def bounded_routes(self, pairs, table, limit):
+            from probabling.continent.graph import PathResult
+
+            assert pairs == [(0, 1), (3, 2)] and limit == 24
+            return [
+                PathResult(np.array([1, 2]), 3.0, 1),
+                PathResult(np.array([]), np.inf, 1),
+            ]
+
+    network = SideRoads([1, 1, 1, 1])
+    sites = {k: station(k) for k in range(4)}
+    result = _branches(network, np.arange(4), sites, Driving(Trip()), 12.0)
+    assert [(b.station.node, b.enter, b.leave, b.outbound) for _, b in result] == [
+        (0, 1, 1, (1, 2)),
+        (2, 1, 1, (2,)),
+    ]

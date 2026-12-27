@@ -162,6 +162,13 @@ class Network:
             path, weight, visited = self.engine.route(*args)
         return PathResult(np.asarray(path, dtype=np.uint32), weight, visited)
 
+    def bounded_routes(self, pairs, table, limit):
+        """Geographic A* for directed searches with a shared weight limit."""
+        return [
+            PathResult(np.asarray(path, dtype=np.uint32), weight, visited)
+            for path, weight, visited in self.engine.bounded_routes(pairs, table, limit)
+        ]
+
     def vertices(self, origin, arc_ids):
         return np.r_[np.uint32(origin), self.arcs["head"][arc_ids]]
 
