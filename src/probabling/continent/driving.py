@@ -173,7 +173,10 @@ def hourly_slowdown():
 class Driving:
     """Profile-specific tables used for both path generation and rescoring."""
 
-    def __init__(self, req, *, diversion=None):
+    def __init__(self, req, *, diversion=None, cruise_mph=None):
+        if cruise_mph is not None and not 0 < cruise_mph < math.inf:
+            raise ValueError("Cruise ceiling must be positive and finite")
+        self.cruise_mph = cruise_mph
         self.req = req
         self.diversion = diversion
         self.home_stock = req.battery if diversion is None else diversion.initial_stock
@@ -205,6 +208,8 @@ class Driving:
             target = np.minimum(speed, np.maximum(50, speed * fraction))
             if mode == "eco" and req.eco_kmh is not None:
                 target = np.minimum(target, req.eco_kmh)
+            if cruise_mph is not None:
+                target = np.minimum(target, cruise_mph * 1.609344)
             self.speed[mode] = target
             v = target * flow
             self.base[mode] = np.stack([60 / v, fixed], axis=-1)
@@ -265,7 +270,11 @@ class Driving:
 
     def lower_weights(self, metric):
         """Time and energy coefficients for the optional landmark index."""
-        energy = self.req.consumption_factor if self.req.use_terrain else 0
+        energy = (
+            self.req.consumption_factor
+            if self.req.use_terrain and self.cruise_mph is None
+            else 0
+        )
         if metric == "energy":
             # The index bounds the stock speed menu. A slower eco speed can
             # cost less than that bound. Use geographic A* on this metric.
