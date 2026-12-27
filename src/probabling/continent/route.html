@@ -86,6 +86,16 @@ footer{color:var(--muted);font-size:13px;padding-block:22px 40px}
 footer p+p{margin-top:8px}
 @media(max-width:900px){main,header>div,footer{padding-inline:18px}.layout,#lab{grid-template-columns:minmax(0,1fr)}.map{min-height:390px}#choices{grid-template-columns:repeat(3,1fr)}.option .row{flex-wrap:wrap}.option small{padding-left:0}#figures{grid-template-columns:repeat(3,1fr)}#figures>div{padding:0;border:0}#figures>div:last-child{grid-column:span 2}#trade{min-height:0}#departure{text-align:left}}
 @media(max-width:650px){.tag{letter-spacing:0;font-size:11px}.brand{font-size:18px}#choices{grid-template-columns:1fr}.map{min-height:310px}.panel{padding:16px}.heading{padding:22px 0 16px}.option small{padding-left:35px}.option strong{font-size:18px}#figures{grid-template-columns:repeat(2,1fr)}.cap{font-size:10px}#lab select{max-width:70%}#lab{gap:16px}.map .key{font-size:11px}.layout{gap:14px}#settings{font-size:13px}}
+@media(max-width:440px){
+ h1{text-wrap:balance}
+ #picker .inputs{grid-template-columns:minmax(0,1fr)}
+ #picker label:first-child{grid-column:auto}
+ .map .key{font-size:10px;gap:6px;left:8px;bottom:8px;padding:6px 8px;white-space:nowrap}
+ .map .key .swatch{width:13px}
+ .badge{white-space:nowrap}
+ .tag{text-align:right}
+}
+@media(max-width:355px){.brand{font-size:16px}.tag{max-width:85px}.row h2{font-size:17px}.badge{font-size:11px}}
 </style>
 </head>
 <body>
