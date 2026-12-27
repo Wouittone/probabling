@@ -53,3 +53,59 @@ python scripts/continent/ev_reference.py taper --results artifacts/taper \
 
 With the published CSV and JSON files, regenerate the paired summary
 from the repository root with `python scripts/continent/taper_trials.py`.
+
+## Does gradient descent help?
+
+The [protocol](../../holdout/README.md#continuous-versus-discrete-charging-targets)
+was frozen at 1f65d5d before fitting. The [64 rows](gradient.csv)
+reproduce every baseline status and score to six decimals. Five trips
+were infeasible and nine had a single charging visit, leaving 50 for
+local refinement. These are development trips. Independent draws test
+sampling stability on those trips, without establishing generalization
+to new journeys or measured road conditions.
+
+| Compared with expanded search | Lower | Within €0.01 | Higher | Mean change |
+|---|---:|---:|---:|---:|
+| Continuous proposal | 4 | 45 | 1 | −€0.00373 |
+| Rounded proposal | 2 | 23 | 25 | +€0.19070 |
+| Select continuous or baseline, then replay | 5 | 45 | 0 | −€0.00472 |
+| Select rounded or baseline, then replay | 2 | 48 | 0 | −€0.00275 |
+
+All proposals passed the modeled range check. The largest raw continuous
+saving was €0.072. Mean break time changed by +0.00024 minutes. Median
+optimization took 18.9 ms plus simulation, compared with 1,713 ms to
+plan the same requests under shared load. Full [statistics](gradient.json)
+include both extremes. Continuous targets beat rounded proposals on
+26 trips and tied on 24. Rounding can incur substantial taper time,
+especially for the Leaf. The baseline already includes exact minimum
+energy and partial targets alongside the 1% search. Rounding its replacement
+is a sensitivity check, not a way to reproduce the original optimizer.
+
+### Method
+
+An edge can have a continuous travel-time distribution while a path
+still has discrete turn, road and plug decisions. For a fixed itinerary,
+we minimize expected public charging expense plus the time value of
+charging. The marginal cost of another pack kWh is the connector price
+divided by efficiency plus VOT times 60 divided by effective pack kW.
+Subtract the marginal value of that energy at the next active charger.
+Each of 64 shared consumption draws tracks the last target that actually
+added energy, so surplus can bypass visits. The draws are midpoints of
+equal probability bins through the requested consumption quantile.
+
+For setup and queue costs we integrate activation probability analytically.
+A visit buys energy when the consumption multiplier exceeds every
+prior-to-current target difference divided by intervening demand, with
+the simulator's tiny purchase tolerance. Differentiate the truncated
+lognormal tail at the binding threshold. Branch changes can produce
+kinks. Clip each descent step to capacity and minimum required energy,
+fix the final target at its minimum, and backtrack until the estimated
+cost decreases sufficiently. This local method has no global guarantee.
+
+The surrogate leaves out traffic changes caused by delayed departures.
+Full scoring restores them, random queue times and conditioning on actual
+completion probability. Choose the lower feasible score on seed 42
+before replaying on 17819, including sub-cent changes. The cent threshold
+is for reporting only. Given the small gains we kept this outside the
+default planner. Run `python scripts/continent/gradient_trials.py` from
+the root with the indexed network to regenerate both files.

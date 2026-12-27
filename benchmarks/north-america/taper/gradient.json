@@ -1,0 +1,56 @@
+{
+  "requests": 64,
+  "failed": 5,
+  "eligible": 50,
+  "fewer_than_two": 9,
+  "median_gradient_ms": 18.895071003498742,
+  "median_planning_ms": 1713.213070499478,
+  "continuous": {
+    "failed": 0,
+    "raw": {
+      "lower": 4,
+      "higher": 1,
+      "tied": 45,
+      "mean_delta": -0.003731390784072346,
+      "min_delta": -0.07215472231399644,
+      "max_delta": 0.011522838391215373
+    },
+    "selected_replay": {
+      "lower": 5,
+      "higher": 0,
+      "tied": 45,
+      "mean_delta": -0.004715601498324986,
+      "min_delta": -0.09943883219574445,
+      "max_delta": 0.0
+    },
+    "mean_pause_delta": 0.0002357710639379107
+  },
+  "rounded": {
+    "failed": 0,
+    "raw": {
+      "lower": 2,
+      "higher": 25,
+      "tied": 23,
+      "mean_delta": 0.19070380252449126,
+      "min_delta": -0.08107505493660483,
+      "max_delta": 4.7423687938876355
+    },
+    "selected_replay": {
+      "lower": 2,
+      "higher": 0,
+      "tied": 48,
+      "mean_delta": -0.002749643345663344,
+      "min_delta": -0.10248909992230892,
+      "max_delta": 0.004128620152300755
+    },
+    "mean_pause_delta": 0.21685004792386228
+  },
+  "continuous_minus_rounded": {
+    "lower": 26,
+    "higher": 0,
+    "tied": 24,
+    "mean_delta": -0.19443519330856363,
+    "min_delta": -4.741902658192203,
+    "max_delta": 0.009480477434749446
+  }
+}

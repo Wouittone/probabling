@@ -1208,3 +1208,35 @@ def test_curve_selection_matches_prior_shortlist_and_frozen_reference(monkeypatc
     ):
         assert all(a[k] == b[k] for k in ("panel", "id", "curve", "reference_score"))
         assert float(b["score"]) < float(a["reference_score"])
+
+
+def test_gradient_trials_reproduce_expanded_plans_and_replay_selection(monkeypatch):
+    import runpy
+
+    monkeypatch.syspath_prepend("scripts/continent")
+    summarize = runpy.run_path("scripts/continent/gradient_trials.py")["summarize"]
+    root = DATA / "taper"
+    rows = read(root / "gradient.csv")
+    assert summarize(rows) == load(root / "gradient.json")
+    for r, prior in zip(rows, read(root / "expanded/taper.csv"), strict=True):
+        assert all(r[k] == prior[k] for k in ("id", "curve", "status", "stops"))
+        if r["status"] != "ok":
+            assert not r["score"]
+            continue
+        assert round(float(r["score"]), 6) == float(prior["score"])
+        if int(r["stops"]) < 2:
+            assert not r["gradient_ms"]
+            continue
+        assert round(float(r["replay"]) - float(r["score"]), 6) == float(
+            prior["replay_score_delta"]
+        )
+        base = json.loads(r["baseline_targets"])
+        assert len(base) == 1 + int(r["stops"])
+        for label in ("continuous", "rounded"):
+            targets = json.loads(r[label + "_targets"])
+            assert len(targets) == len(base) and targets[0] == base[0]
+            assert min(targets) >= 0 and max(targets) <= CURVES[r["curve"]].usable_kwh
+            assert float(r[label + "_reach"]) >= 0.999 - 1e-12
+            assert r[label + "_status"] == "ok"
+            if float(r[label + "_score"]) >= float(r["score"]):
+                assert r[label + "_selected_replay"] == r["replay"]
