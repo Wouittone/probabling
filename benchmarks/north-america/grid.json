@@ -12,6 +12,10 @@
   "seed": 42,
   "departure_hour": 12,
   "initial_soc": 0.8,
+  "ac_kw": null,
+  "ac_plug": null,
+  "eco_kmh": null,
+  "stations_ac_sha256": null,
   "power_factor": 1.0,
   "consumption_factor": 1.0,
   "energy_sigma": 0.08,
@@ -52,10 +56,10 @@
   "numpy": "2.5.5",
   "machine": "x86_64",
   "latency_scope": "loaded graph to ranked alternatives and explanations, excluding geometry and file exports",
-  "load_seconds": 0.59,
-  "wall_seconds": 2417.979,
+  "load_seconds": 1.009,
+  "wall_seconds": 996.168,
   "reused_measurements": 0,
-  "first_request_ms": 234.48,
+  "first_request_ms": 357.183,
   "requests": 10156,
   "statuses": {
     "ok": 10049,
@@ -67,9 +71,9 @@
     "ok": 23
   },
   "ms_p50_p95_max_including_failures": [
-    80.54,
-    559.084,
-    15692.247
+    40.216,
+    189.781,
+    6585.285
   ],
   "with_charging": 166,
   "max_stops": 10,
@@ -97,14 +101,14 @@
     "disconnected": 5
   },
   "astar_ms_p50_p95_max": [
-    4.969,
-    40.696,
-    497.795
+    2.061,
+    14.145,
+    250.775
   ],
   "dijkstra_ms_p50_p95_max": [
-    1.07,
-    49.14,
-    1709.679
+    0.727,
+    17.437,
+    383.944
   ],
   "mean_replay_on_time_at_p95": 0.950197,
   "replay_score_abs_delta_p50_p95_max": [
@@ -125,9 +129,9 @@
         "ok": 3
       },
       "ms_p50_p95_max_including_failures": [
-        88.442,
-        561.917,
-        10255.36
+        47.335,
+        182.616,
+        1894.118
       ],
       "with_charging": 25,
       "max_stops": 6,
@@ -169,9 +173,9 @@
         "ok": 5
       },
       "ms_p50_p95_max_including_failures": [
-        75.268,
-        512.088,
-        7369.842
+        38.115,
+        163.478,
+        6585.285
       ],
       "with_charging": 22,
       "max_stops": 6,
@@ -213,9 +217,9 @@
         "ok": 3
       },
       "ms_p50_p95_max_including_failures": [
-        79.278,
-        510.286,
-        6349.014
+        36.686,
+        172.221,
+        3811.621
       ],
       "with_charging": 23,
       "max_stops": 6,
@@ -257,9 +261,9 @@
         "ok": 12
       },
       "ms_p50_p95_max_including_failures": [
-        80.537,
-        675.558,
-        15692.247
+        39.052,
+        240.026,
+        2946.193
       ],
       "with_charging": 96,
       "max_stops": 10,
