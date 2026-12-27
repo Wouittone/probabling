@@ -171,7 +171,8 @@ def journey(network, left, right):
             raise
         return "snap"
     req = localize(
-        Trip(curve="id4", battery=PACK, departure=when.isoformat()), network.coords[u]
+        Trip(conditions=None, curve="id4", battery=PACK, departure=when.isoformat()),
+        network.coords[u],
     )
     driver = Driving(req)
     path = network.route(u, v, driver.time, bounds=driver.lower_weights("time"))

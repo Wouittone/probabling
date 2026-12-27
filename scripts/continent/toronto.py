@@ -149,7 +149,7 @@ def graph_forecasts(network, segments):
             "hausdorff_m": round(error, 1),
         }
         for h in range(24):
-            req = Trip(departure_hour=h, deadline=1.5 * seconds / 60)
+            req = Trip(conditions=None, departure_hour=h, deadline=1.5 * seconds / 60)
             leg = Leg(None, req.battery, "normal", arcs, None)
             ev = Simulation(network, Driving(req)).run((leg,))
             predictions[i, h] = [ev["p50"] * 60, ev["p95"] * 60, ev["on_time"]]

@@ -128,7 +128,7 @@ def compare(req, fractions, powers, grid):
 def cases(samples, holdout):
     rng = np.random.default_rng(20261227)
     for curve in CURVES:
-        req = Trip(curve=curve, samples=samples)
+        req = Trip(conditions=None, curve=curve, samples=samples)
         if not holdout:
             for case, (fractions, powers, options) in FIXTURES.items():
                 yield case, replace(req, **options), fractions, powers

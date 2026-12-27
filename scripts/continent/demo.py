@@ -39,6 +39,7 @@ def compute(args):
     if any(n < 0 for n in args.caps):
         raise ValueError("Caps must be nonnegative")
     options = {
+        "conditions": None,
         "adaptive_speed": args.adaptive_speed,
         "station_links": args.station_links,
         "charge_step": args.charge_step,

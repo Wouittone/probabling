@@ -148,6 +148,7 @@ def route(network, fragment):
     t = fragment.when
     # The source supplies a fractional day. Treat its clock as local.
     req = Trip(
+        conditions=None,
         curve="leaf",
         departure_hour=t.hour + t.minute / 60 + t.second / 3600,
         battery=36,

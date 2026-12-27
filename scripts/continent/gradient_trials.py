@@ -30,6 +30,7 @@ def reproduce(graph):
     ]
     for (name, src, dst, curve), row in zip(cases, baseline, strict=True):
         req = Trip(
+            conditions=None,
             curve=curve,
             adaptive_speed=True,
             station_links=True,

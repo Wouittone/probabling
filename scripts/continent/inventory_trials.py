@@ -87,7 +87,9 @@ def run(graph, output):
     network = Counted(graph)
     planners = {"separate": Separate(network), "shared": Planner(network)}
     requests = {
-        name: Trip(curve=name, ac_kw=6.6, battery=0.03 * curve.usable_kwh)
+        name: Trip(
+            conditions=None, curve=name, ac_kw=6.6, battery=0.03 * curve.usable_kwh
+        )
         for name, curve in CURVES.items()
     }
     # Reuse the loaded road and station indexes for all measurements.

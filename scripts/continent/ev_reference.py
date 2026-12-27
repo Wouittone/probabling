@@ -363,7 +363,8 @@ def run(args):
     if metadata["suite"] != args.suite:
         raise ValueError("Reference and planner workloads differ")
     if (
-        metadata.get("hvac_kw", 0)
+        metadata.get("conditions") is not None
+        or metadata.get("hvac_kw", 0)
         or any(metadata.get(k) is not None for k in ("ac_kw", "ac_plug", "eco_kmh"))
         or any(metadata[k] != v for k, v in expected.items())
     ):
@@ -374,7 +375,7 @@ def run(args):
         raise ValueError("Missing or unexpected planner results")
     args.skip_road_check = True
     args.curves = list(CURVES)
-    cfg = identity(args, network, cases, Trip(), sha)
+    cfg = identity(args, network, cases, Trip(conditions=None), sha)
     cfg.update(soc=soc, script=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
     directory = args.output or Path("artifacts/ev-reference") / (
         "holdout" if args.holdout else ""
@@ -385,7 +386,9 @@ def run(args):
         checkpoint = Checkpoint(db, cfg, args.resume, perf_counter())
         for name, _, src, dst in cases:
             for profile, curve in CURVES.items():
-                req = Trip(curve=profile, battery=curve.usable_kwh * soc)
+                req = Trip(
+                    conditions=None, curve=profile, battery=curve.usable_kwh * soc
+                )
                 result = checkpoint.run(
                     f"{name}/{profile}",
                     evaluate,

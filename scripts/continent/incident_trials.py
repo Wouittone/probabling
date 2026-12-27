@@ -226,7 +226,7 @@ def run(graph, output, resume):
     planner = Planner(network)
     cases = list(inputs(network, "trips", holdout=True))
     limits = {"deviation_km": 10, "deviation_minutes": 20, "deviation_euros": 5}
-    options = {k: Trip(curve=k, **limits) for k in CURVES}
+    options = {k: Trip(conditions=None, curve=k, **limits) for k in CURVES}
     report = {
         "graph": network.stats,
         "stations_sha256": hashlib.sha256(

@@ -113,7 +113,7 @@ def estimate(trip, dataset):
 def score(trips):
 
     records = []
-    default = Trip(curve="leaf", battery=36)
+    default = Trip(conditions=None, curve="leaf", battery=36)
     for trip in trips:
         predictions = {}
         for label, kw in estimate(trip, trips).items():
