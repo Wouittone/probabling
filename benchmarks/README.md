@@ -168,3 +168,74 @@ uv run --locked --group continent python scripts/continent/sensitivity.py \
 By default this writes per-run checkpoints, CSV files and summaries to
 `artifacts/sensitivity`. Use `--collect-only` to repeat just the paired
 analysis after all six runs finish.
+
+## Road-aware EV references
+
+[ev_reference.py](../scripts/continent/ev_reference.py) makes charging
+decisions independently of the planner. The references share the road
+engine, compatible station records, vehicle model and final simulator.
+Neither uses a planner itinerary or candidate list. Each completed plan
+goes through the same stochastic evaluation with 4,096 draws, €0.80/min
+and the 99.9% energy threshold. The signed percentage gap is
+`100 × (planner score / reference score − 1)`. The comparison counts a
+difference of at most €0.01 in expected generalized cost as a tie. Missing
+plans are reported separately.
+
+### Battery-state Dijkstra
+
+Use the 35 [named pairs](trips.csv) and 80% initial charge. Place evenly
+spaced sample points on the fastest road at the nearest path vertices.
+Divide road length in km by 35 and round up, then clamp the number of
+intervals to 2–12. At each sample, take the two nearest compatible
+junctions within 25 km by local equirectangular distance. Connect the
+origin, these sites and the destination with directed fastest roads,
+independently of the original path. Test each road at all three speeds.
+
+Dijkstra's states are pairs of junction and departure battery percentage.
+Round the starting inventory down and the requested quantile of each leg's
+energy demand up to whole percentage points. At a stop, pay the session
+overhead and buy the first percentage point. Further 1% transitions pay
+only marginal plug time and energy cost. Use the actual tapered curve and
+station cap. At the destination no charge is required. The search uses
+a static departure-hour travel estimate, a mean queue, tolls and the
+public charging bill. Starting electricity is sunk during this search.
+
+This is exact for this finite graph and static surrogate. The common
+simulator then recalculates conditional purchases, time-dependent delays
+and the initial energy consumed. These two objectives differ. The
+discretization and station filter also make it possible to miss a
+feasible trip. Tests check the incremental search against NetworkX
+graphs with explicit transitions to every permitted charge target.
+
+The fixed-route charging decisions in [Huber and Bogenberger](https://doi.org/10.3141/2497-05)
+and the review of discrete charging and bicriteria algorithms in
+[Baum et al., pp. 2–3](https://arxiv.org/abs/1910.09812) motivate this
+reference. It is our restricted benchmark. We do not reproduce the
+papers' implementations or their performance claims.
+
+### All reachable first stops
+
+Use the 20 [urban pairs](urban.csv) and 3% initial charge. Find every
+reachable compatible charging junction by an energy-weighted Dijkstra
+search. Include the driveway energy when deciding whether it can be
+reached. Enumerate driving directly and stopping once at each such
+junction. For each leg, take the fastest and least-energy road paths and
+independently try each cruising policy plus the arc-wise energy minimum.
+The final charging target covers the remaining leg at the required
+confidence. The simulator preserves excess battery on arrival. Choose
+the lowest feasible simulated score. This enumeration is exhaustive over
+those options only. It cannot certify the best possible route.
+
+### Initial measurements
+
+The [initial results](north-america/initial/) correspond to commit
+`f444ab5`. On the 140 named requests, the two searches found 137 common
+solutions. The planner scored lower on 55, tied 79 and scored higher on
+three. The planner alone found one additional solution and neither found
+two. The largest positive gap was 1.76%.
+
+On the 80 low-battery urban requests, both methods succeeded 68 times.
+Checking every reachable first stop scored better on **40** requests.
+The planner scored better once and 27 tied. Its largest positive gap was
+26.92%. This exposed the cost of returning to a preselected road after
+charging. These workloads are development data for any later search changes.
