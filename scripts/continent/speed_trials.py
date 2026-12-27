@@ -48,6 +48,7 @@ FIELDS = (
     "curve",
     "status",
     "stops",
+    "minimum_stops",
     "adaptive_legs",
     "speed_evaluations",
     "km",
@@ -56,11 +57,14 @@ FIELDS = (
     "pause",
     "kwh",
     "charge",
+    "p50",
     "p95",
     "euros",
+    "penalty",
     "reach",
     "score",
     "original_score",
+    "replay_on_time_at_p95",
     "replay_score_delta",
     "ms",
 )
@@ -139,6 +143,37 @@ def summarize(base, trial):
     }
 
 
+def compare_reference(rows, reference):
+    """Compare with the independent road-aware solver for the same requests."""
+    planner, other = index(rows), index(reference)
+    if planner.keys() != other.keys():
+        raise ValueError("Unpaired EV reference results")
+    gaps, savings = [], []
+    counts = Counter()
+    for key, row in planner.items():
+        ref = other[key]
+        if row.get("original_score", "") != ref["planner_score"]:
+            raise ValueError(f"Different control in EV reference on {key}")
+        candidate, baseline = row["score"], ref["reference_score"]
+        if candidate and baseline:
+            savings.append(round(float(baseline) - float(candidate), 6))
+            if float(baseline) > 0:
+                gaps.append(100 * (float(candidate) / float(baseline) - 1))
+        elif candidate:
+            counts["planner_only"] += 1
+        elif baseline:
+            counts["reference_only"] += 1
+        else:
+            counts["neither"] += 1
+    return {
+        **compare(savings),
+        "planner_only": counts["planner_only"],
+        "reference_only": counts["reference_only"],
+        "neither": counts["neither"],
+        "max_gap_pct": round(max(gaps), 4) if gaps else None,
+    }
+
+
 def collect(baseline, runs, output, suites):
     contents = io.StringIO()
     writer = csv.DictWriter(
@@ -173,6 +208,12 @@ def collect(baseline, runs, output, suites):
             ],
             **result_summary,
         }
+        if meta["suite"] in ("trips", "urban"):
+            method = "one-stop" if meta["suite"] == "urban" else "battery-dijkstra"
+            directory = baseline / "holdout" if meta["holdout"] else baseline
+            reports[trial][method] = compare_reference(
+                after, records(directory / (method + ".csv"))
+            )
         writer.writerows({"trial": trial, **r} for r in after)
     output.mkdir(exist_ok=True, parents=True)
     (output / "adaptive.csv.gz").write_bytes(

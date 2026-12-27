@@ -58,3 +58,31 @@ def test_cent_boundaries_and_empty_comparisons(trial):
         "worst_saving": -5.0,
     }
     assert trial["compare"]([])["best_saving"] is None
+
+
+def test_reference_uses_the_same_control_and_counts_failures_separately(trial):
+    def result(i, **fields):
+        return {"id": str(i), "curve": "leaf", **fields}
+
+    rows, reference = [], []
+    for i, (score, alternative) in enumerate(
+        [("49", "50"), ("52", "50"), ("50.01", "50"), ("50", ""), ("", "50"), ("", "")]
+    ):
+        rows.append(result(i, original_score=score, score=score))
+        reference.append(result(i, planner_score=score, reference_score=alternative))
+    assert trial["compare_reference"](rows, reference[::-1]) == {
+        "lower": 1,
+        "higher": 1,
+        "tied": 1,
+        "best_saving": 1.0,
+        "worst_saving": -2.0,
+        "max_gap_pct": 4.0,
+        "planner_only": 1,
+        "reference_only": 1,
+        "neither": 1,
+    }
+    with pytest.raises(ValueError, match="Unpaired"):
+        trial["compare_reference"](rows, reference[:-1])
+    reference[0]["planner_score"] = "51"
+    with pytest.raises(ValueError, match="Different control"):
+        trial["compare_reference"](rows, reference)
