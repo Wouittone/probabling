@@ -120,6 +120,37 @@ a claim that the assumed 8% log-scale energy spread covers the true tail.
 Contains information licensed under the
 [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
 
+### Constant-speed tests in Arizona
+
+[Shirk and Wishart (2015)](https://doi.org/10.4271/2015-01-1190)
+measured four 2012 Nissan Leafs on a closed track in Arizona, including
+trials at 45, 60 and 70 mph after 50,000 miles of use. Two cars had
+previously used AC Level 2 charging and two had used DC fast charging.
+At 45 mph, dividing discharged energy by driven distance in
+[Table 2 of the preprint](https://www.osti.gov/servlets/purl/1236824)
+gives 201–208 Wh/mile when new and 187–206 Wh/mile after 50,000 miles.
+The newer Leaf preset predicts 224 Wh/mile on a flat uninterrupted
+highway at this speed.
+
+To compare the **effect of changing speed**, start with each group's
+measured 45 mph range in Figure 18. Multiply it by modeled consumption
+at 45 mph divided by consumption at the test speed. This assumes equal
+usable energy across speeds and cancels differences in pack size. The
+constant-consumption comparison keeps the measured 45 mph range.
+
+| Charging history | Observed 45 mph range | Observed / modeled at 60 mph | Observed / modeled at 70 mph |
+| --- | ---: | ---: | ---: |
+| AC Level 2 | 82 mi | 55 / 61.4 mi | 44 / 50.9 mi |
+| DC fast charging | 70 mi | 51 / 52.4 mi | 41 / 43.5 mi |
+
+Mean absolute error across the four higher-speed comparisons fell from
+28.25 miles for constant consumption to 4.30 miles for the speed model.
+All four predictions still overestimated remaining range. These are
+rounded group means on older cars. They give little evidence about the
+tails of individual trips or the effect of charging history. The tests
+do not change the preset. Run `python scripts/continent/track.py` in the
+activated environment to regenerate the [comparison](../benchmarks/track.json).
+
 ### Transfer to 2025 and 2026 models
 
 This check keeps the city and highway offsets from the four 2024 cars

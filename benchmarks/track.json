@@ -1,0 +1,60 @@
+{
+  "source": "https://doi.org/10.4271/2015-01-1190",
+  "leaf_preset_45mph_wh_per_mile": 224.44,
+  "observed_45mph_wh_per_mile": {
+    "new": [
+      201.13,
+      202.73,
+      205.18,
+      208.0
+    ],
+    "50000_miles": [
+      190.36,
+      186.89,
+      206.1,
+      196.08
+    ]
+  },
+  "range_at_50000_miles": [
+    {
+      "group": "ACL2",
+      "mph": 60,
+      "observed_mi": 55,
+      "constant_mi": 82,
+      "modeled_mi": 61.4151
+    },
+    {
+      "group": "ACL2",
+      "mph": 70,
+      "observed_mi": 44,
+      "constant_mi": 82,
+      "modeled_mi": 50.912
+    },
+    {
+      "group": "DCFC",
+      "mph": 60,
+      "observed_mi": 51,
+      "constant_mi": 70,
+      "modeled_mi": 52.4275
+    },
+    {
+      "group": "DCFC",
+      "mph": 70,
+      "observed_mi": 41,
+      "constant_mi": 70,
+      "modeled_mi": 43.4615
+    }
+  ],
+  "constant_rate": {
+    "mae_mi": 28.25,
+    "mape_pct": 60.86,
+    "overpredictions": 4,
+    "max_overestimate_mi": 38.0
+  },
+  "speed_dependent": {
+    "mae_mi": 4.304,
+    "mape_pct": 9.04,
+    "overpredictions": 4,
+    "max_overestimate_mi": 6.912
+  }
+}
