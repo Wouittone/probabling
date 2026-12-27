@@ -370,6 +370,27 @@ private:
   }
 
 public:
+  py::object via(Id start, Id end, const F64 &table, const F64 &weights,
+                 std::vector<Id> stations, double limit) {
+    graph.check(start);
+    graph.check(end);
+    if (weights.size() != heads_.size() || !std::isfinite(limit) || limit < 0)
+      throw std::invalid_argument(
+          "Invalid shortcut weights or station time limit");
+    for (Id &u : stations) {
+      graph.check(u);
+      u = index[u];
+      if (u == invalid)
+        return py::none();
+    }
+    Metric metric(table);
+    if (!stations.empty()) {
+      from_path({start}, metric, weights.data(), limit, false);
+      from_path({end}, metric, weights.data(), limit, true);
+    }
+    return through_costs(forward, reverse, stations);
+  }
+
   // With no direction requested, both an entry and an exit must be
   // reachable from the road corridor, possibly at different junctions.
   py::object connections(const std::vector<Id> &nodes,

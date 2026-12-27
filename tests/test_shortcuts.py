@@ -202,6 +202,43 @@ def test_directed_station_approaches_and_reentry_match_all_pairs(tmp_path):
     assert fast.shortcuts.queries == total
 
 
+def test_cost_through_each_charger_agrees_with_two_directed_searches(tmp_path):
+    net, network = sample(tmp_path)
+    folder = tmp_path / "shortcuts"
+    build = runpy.run_path("scripts/continent/shortcuts.py")["build"]
+    table = distance_table()
+    sites = [17, 18, 19, 20, 3, 0, 3]
+    build(net, folder, 24, [("time", table)], 1, pinned=sites)
+    fast = Network(tmp_path, shortcuts=folder)
+    dist = dict(nx.all_pairs_dijkstra_path_length(network))
+
+    def bounded(u, v, limit):
+        x = dist[u].get(v, math.inf)
+        return x if x <= limit else math.inf
+
+    calls = 0
+    for limit in [0, 7, 1000]:
+        for u in network:
+            for v in network:
+                costs = [[bounded(u, s, limit), bounded(s, v, limit)] for s in sites]
+                for engine in (net, fast):
+                    actual = engine.via(u, v, sites, table, limit)
+                    np.testing.assert_array_equal(actual, costs)
+                calls += 1
+    assert fast.shortcuts.queries == calls
+    # A newly added charger may have been eliminated from the shortcut graph.
+    fallback = fast.via(0, 0, [1], table, 10)
+    np.testing.assert_array_equal(fallback, net.via(0, 0, [1], table, 10))
+    assert fast.shortcuts.queries == calls
+    for engine in (net, fast):
+        assert engine.via(0, 0, [], table, 0).shape == (0, 2)
+        for invalid in (-1, float("nan"), math.inf):
+            with pytest.raises(ValueError):
+                engine.via(0, 0, sites, table, invalid)
+        with pytest.raises(IndexError):
+            engine.via(0, 0, [21], table, 1)
+
+
 def test_shortcut_audit_checks_paths_directions_and_fallbacks(tmp_path, monkeypatch):
     net, _ = sample(tmp_path)
     folder = tmp_path / "shortcuts"

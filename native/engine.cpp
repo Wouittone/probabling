@@ -117,6 +117,19 @@ struct Side {
   }
 };
 
+// Return two directed costs per candidate in caller order. Materializing
+// the paths here would duplicate long common prefixes for thousands of sites.
+F64 through_costs(const Side &out, const Side &in,
+                  const std::vector<Id> &sites) {
+  F64 result({static_cast<py::ssize_t>(sites.size()), py::ssize_t{2}});
+  double *row = result.mutable_data();
+  for (Id u : sites) {
+    *row++ = out.cost(u);
+    *row++ = in.cost(u);
+  }
+  return result;
+}
+
 #include "range.hpp"
 #include "landmarks.hpp"
 
@@ -462,6 +475,21 @@ public:
                       stop_limit, expand)
         .result();
   }
+  F64 via(Id start, Id end, const F64 &table, const std::vector<Id> &stations,
+          double limit) {
+    check(start);
+    check(end);
+    if (!std::isfinite(limit) || limit < 0)
+      throw std::invalid_argument("Invalid station time limit");
+    for (Id u : stations)
+      check(u);
+    Metric metric(table);
+    if (!stations.empty()) {
+      from_path(metric, {start}, false, limit);
+      from_path(metric, {end}, true, limit);
+    }
+    return through_costs(front, back, stations);
+  }
   py::list access(const std::vector<Id> &nodes, const std::vector<Id> &stations,
                   const F64 &table, double budget) {
     Metric metric(table);
@@ -522,6 +550,7 @@ PYBIND11_MODULE(_evroads, m) {
       .def("distances", &Graph::distances)
       .def("nearest", &Graph::nearest)
       .def("energy_path", &Graph::energy_path)
+      .def("via", &Graph::via)
       .def("access", &Graph::access)
       .def("approaches", &Graph::approaches, py::arg("origin"),
            py::arg("stations"), py::arg("table"), py::arg("limit"),
@@ -532,6 +561,7 @@ PYBIND11_MODULE(_evroads, m) {
       .def(py::init<Graph &, U32, U32, U32>(), py::keep_alive<1, 2>())
       .def("route", &Shortcuts::route)
       .def("energy_path", &Shortcuts::energy_path)
+      .def("via", &Shortcuts::via)
       .def("connections", &Shortcuts::connections)
       .def("weights", &Shortcuts::weights);
 }

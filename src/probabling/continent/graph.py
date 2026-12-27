@@ -229,6 +229,21 @@ class Network:
     def access(self, vertices, station_nodes, table, budget):
         return self._connections(vertices.tolist(), station_nodes, table, budget, None)
 
+    def via(self, origin, destination, station_nodes, table, limit):
+        """Directed costs from the origin to each site and from it to the destination.
+
+        Each column is independently bounded by limit. Missing or more
+        expensive paths have infinite cost. No paths are reconstructed.
+        """
+        targets = list(station_nodes)
+        if self.shortcuts:
+            costs = self.shortcuts.query(
+                "via", origin, destination, table, targets, limit
+            )
+            if costs is not None:
+                return costs
+        return self.engine.via(origin, destination, table, targets, limit)
+
     def approaches(self, origin, station_nodes, table, limit):
         """One directed, bounded search from the origin to candidate sites."""
         return self._connections([origin], station_nodes, table, limit, False)
