@@ -1494,3 +1494,79 @@ def test_level_two_search_keeps_dc_proposals_and_shared_deadline_check(simulate)
     other_port = replace(dc, name="same property", plug="j1772", kw=11)
     failed = replace(extended, unavailable=(other_port.name,))
     assert not Planner(net, [dc, *ac, other_port]).solve(0, 4, failed).alternatives
+
+
+def test_first_outage_restarts_before_driveway_with_shared_budgets(
+    simulate, monkeypatch
+):
+    import runpy
+
+    from probabling.continent.planner import Outcome, Planner
+
+    monkeypatch.syspath_prepend("scripts/continent")
+    trial = runpy.run_path("scripts/continent/incident_trials.py")
+    req = Trip(
+        capacity=19,
+        battery=10,
+        samples=512,
+        deviation_km=10,
+        deviation_minutes=20,
+        deviation_euros=5,
+    )
+    first = replace(station(1), meters=240.0)
+    alternative = replace(station(2), meters=110.0)
+    c = corridor(req, [5, 3, 50], {1: first})
+    network = c.network
+    winner = simulate(network, c.driving).run(c.solve()[0])
+    assert winner["status"] == "ok" and winner["stops"] == 1
+    original = Outcome(req, 0, 3, alternatives=[winner], status="ok")
+    planner = Planner(network, [first, alternative, station(1, name="alias")])
+    event, remaining = trial["conditions"](network, req, winner)
+    assert event.to_stop_km == 0.24
+    assert event.elapsed_minutes == pytest.approx(winner["legs"][0]["minutes"] - 0.96)
+    assert event.remaining_km == pytest.approx(53.48)
+    assert event.initial_stock == event.battery
+    assert event.battery == pytest.approx(
+        req.battery - winner["kwh"] + remaining["kwh"]
+    )
+    assert remaining.legs[1:] == winner.legs[1:]
+    row = trial["replay"](planner, original, 6.6)
+    assert row["strict"] == "alert" and row["dc"] == row["mixed"]
+    assert row["dc"][0]["replacement"] == alternative.name
+    assert row["dc"][0]["added_km"] == pytest.approx(3.11 - 0.24)
+    assert row["dc"][0]["km"] == pytest.approx(53.22)
+    blocked = trial["replay"](
+        Planner(network, [first, station(1, name="alias")]), original, 6.6
+    )
+    assert blocked["dc"] == blocked["mixed"] == []
+    summary = trial["summarize"](
+        [
+            row,
+            blocked,
+            {"status": "ok", "planned_stops": 0},
+            {"status": "range_unreachable"},
+        ]
+    )
+    assert summary["strict_alerts"] == 2 and summary["direct"] == 1
+    assert summary["both"] == summary["within_cent"] == summary["neither"] == 1
+    assert summary["mixed_higher"] == summary["mixed_lower"] == 0
+    assert summary["checked_alternatives"]["dc"] == len(row["dc"])
+
+
+def test_outage_study_keeps_cost_losses_and_unusable_continuations(
+    simulate, monkeypatch
+):
+    import runpy
+
+    monkeypatch.syspath_prepend("scripts/continent")
+    summary = runpy.run_path("scripts/continent/incident_trials.py")["summarize"]
+    rows = [
+        {"status": "ok", "incident": {}, "strict": "alert", "continuation": "range"},
+        {"status": "ok", "dc": [{"score": 1}], "mixed": [{"score": 1.02}]},
+        {"status": "ok", "dc": [], "mixed": [{"score": 40}]},
+        {"status": "ok", "dc": [{"score": 32}], "mixed": []},
+    ]
+    counts = summary(rows)
+    assert counts["continuations"] == {"range": 1}
+    assert counts["mixed_higher"] == counts["dc_only"] == counts["mixed_only"] == 1
+    assert counts["within_cent"] == counts["neither"] == 0
