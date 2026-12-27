@@ -307,6 +307,12 @@ uv run --locked --group continent probabling-na \
    Screen combinations at 32 consumption quantiles, then fully simulate
    the 12 lowest estimated scores and the fastest and cheapest choices.
    This helps when returning to the original road would add a detour.
+   On longer routes where the starting energy covers average demand but
+   misses the requested confidence on the fastest road, check the sites
+   along that road before station pruning. Compare direct fastest paths
+   to and from each such site using the same speed and charge screening.
+   A visit that seldom requires plugging in can be more attractive than
+   an earlier high-power stop.
 5. **Check off-corridor reachability.** If the preceding search has no
    admissible plan, check the whole directed graph for a feasible sequence
    of charging stops. This check is described below. An active diversion

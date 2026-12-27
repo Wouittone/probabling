@@ -764,3 +764,31 @@ def test_rejoin_can_skip_a_return_to_the_main_road(simulate):
     assert "one_stop" not in no_charge.diagnostics
     unavailable = planner.solve(0, 2, replace(req, unavailable=("3",)))
     assert not unavailable.alternatives
+
+
+def test_conditional_charging_keeps_sites_outside_power_shortlist(simulate):
+    from probabling.continent.connections import one_stop
+    from probabling.continent.driving import ENERGY
+
+    class AlongRoad(Line):
+        def departures(self, destination, sites, table, limit):
+            return {
+                v: path.arcs.tolist()
+                for v in sites
+                if (path := self.route(v, destination, table)).weight <= limit
+            }
+
+    network = AlongRoad([90, 40])
+    sites = {1: station(1, kw=50)}
+    km = 130
+    energy = float(Driving(Trip()).summarize(network.arcs, "normal")[:, ENERGY].sum())
+    req = Trip(battery=1.15 * energy)
+    d = Driving(req)
+    assert req.battery < d.required(energy, km)
+    baseline = {"kwh": energy, "drive": 80}
+    plans, stats = one_stop(network, 0, 2, d, sites, baseline, [1])
+    assert stats["sites"] == 1
+    ev = simulate(network, d).run(plans[0])
+    assert ev["status"] == "ok"
+    assert ev["legs"][1]["station"]["probability_of_charging"] < 0.5
+    assert not one_stop(network, 0, 2, d, sites, baseline, [])[0]

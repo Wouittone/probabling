@@ -318,6 +318,7 @@ class Planner:
 
         counts = []
         if req.max_stops != 0 and sites and needs_charge:
+            nearby = ()
             for budget in (12.0, 35.0):
                 for path in needs_charge:
                     corridor = Corridor(
@@ -329,6 +330,7 @@ class Planner:
                     fastest = np.array_equal(path, paths["time"])
                     policies = ["mixed", "eco"]
                     if fastest:
+                        nearby = corridor.nearby
                         policies.extend(("normal", "fixed80", "full"))
                     for policy in policies:
                         plans = corridor.solve(policy)
@@ -351,7 +353,7 @@ class Planner:
                 and hasattr(n, "departures")
             ):
                 proposals, stats = one_stop(
-                    n, origin, destination, driving, sites, refs["fastest_road"]
+                    n, origin, destination, driving, sites, refs["fastest_road"], nearby
                 )
                 if stats:
                     outcome.diagnostics["one_stop"] = stats

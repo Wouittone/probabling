@@ -72,34 +72,45 @@ def _screen(driving, site, inbound, outbound, draws):
             yield scores[i, j], times[i, j], money[i, j], (first_leg, last_leg)
 
 
-def one_stop(network, origin, destination, driving, sites, fastest):
-    """Connect nearby sites by independent directed paths on short journeys.
+def one_stop(network, origin, destination, driving, sites, fastest, nearby):
+    """Connect sites without requiring a return to the original road.
 
     A station off the fastest road can be reached from one direction and
     left in another. Four bounded sweeps avoid per-site shortest paths.
     Finalists are evaluated by the same simulator as all other candidates.
     """
-    if not sites or fastest["drive"] > 60:
-        return [], {}
     req = driving.req
     metric = driving.range_metric()
-    # Enough room to search around a short road route, without exploring
-    # a full pack's range from the destination in a dense city.
     time_budget = fastest["drive"] + 30
-    energy_budget = 1.5 * fastest["kwh"] + driving.deviation_rate * 10
-    inbound = network.approaches(
-        origin, sites, metric, min(req.battery / driving.factor, energy_budget) + 1e-10
-    )
-    if not inbound:
-        return [], {"sites": 0, "options": 0}
-    quick_in = network.approaches(origin, inbound, driving.time, time_budget)
+    if fastest["drive"] <= 60:
+        # Search around a short road route, without exploring a full
+        # pack's range from the destination in a dense city.
+        energy_budget = 1.5 * fastest["kwh"] + driving.deviation_rate * 10
+        inbound = network.approaches(
+            origin,
+            sites,
+            metric,
+            min(req.battery / driving.factor, energy_budget) + 1e-10,
+        )
+        if not inbound:
+            return [], {"sites": 0, "options": 0}
+        quick_in = network.approaches(origin, inbound, driving.time, time_budget)
+        outbound = network.departures(
+            destination,
+            inbound,
+            metric,
+            min(req.capacity / driving.factor, energy_budget) + 1e-10,
+        )
+    elif fastest["kwh"] <= req.battery and nearby:
+        # The mean fits but the requested quantile does not. Reconsider
+        # sites discarded before the SOC search. A small detour to check
+        # the battery can matter more than charger power in this case.
+        quick_in = network.approaches(origin, nearby, driving.time, time_budget)
+        inbound = dict.fromkeys(quick_in)
+        outbound = {}
+    else:
+        return [], {}
     quick_out = network.departures(destination, inbound, driving.time, time_budget)
-    outbound = network.departures(
-        destination,
-        inbound,
-        metric,
-        min(req.capacity / driving.factor, energy_budget) + 1e-10,
-    )
     q = (np.arange(32) + 0.5) * (req.reach / 32)
     draws = np.exp(req.energy_sigma * ndtri(q) - req.energy_sigma**2 / 2)
     choices = []

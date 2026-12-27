@@ -109,6 +109,9 @@ class Corridor:
         )
         # Retain short access and high power options every few km. Short packs
         # get a finer grid. This bounds labels on long, dense corridors.
+        # A site eliminated by the power/access ranking can still be a
+        # good low-detour visit if plugging in is rarely necessary.
+        self.nearby = tuple(b.station.node for _, b in options)
         self.available = len(options)
         self.branches = [Branch(None, 0, 0)]
         spacing = min(12, max(0.5, self.req.capacity / 5))
