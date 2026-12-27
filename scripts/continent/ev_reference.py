@@ -330,12 +330,14 @@ def evaluate(method, network, positions, request, sites):
 def run(args):
     low = args.suite == "urban"
     stem = "one-stop" if low else "battery-dijkstra"
+    if args.suite == "intercity":
+        stem = "intercity-battery-dijkstra"
     root = args.results or (ROOT / "holdout" if args.holdout else ROOT)
     source = (root / "low-soc" if low else root) / args.suite
     metadata = json.loads(source.with_suffix(".json").read_bytes())
     with source.with_suffix(".csv").open() as file:
         observed = {(row["id"], row["curve"]): row for row in csv.DictReader(file)}
-    network = Network(args.graph, landmarks=args.landmarks)
+    network = Network(args.graph, landmarks=args.landmarks, shortcuts=args.shortcuts)
     data = load(network.directory)
     plugs = {name: compatible(data, Trip(curve=name).connector, ()) for name in CURVES}
     sha = hashlib.sha256((network.directory / "stations.json").read_bytes()).hexdigest()
@@ -358,6 +360,8 @@ def run(args):
         "stop_limit": None,
     }
     metadata.setdefault("holdout", False)
+    if metadata["suite"] != args.suite:
+        raise ValueError("Reference and planner workloads differ")
     if any(metadata.get(k) is not None for k in ("ac_kw", "ac_plug", "eco_kmh")) or any(
         metadata[k] != v for k, v in expected.items()
     ):
@@ -431,6 +435,11 @@ def run(args):
         .round(3)
         .tolist(),
     }
+    if network.shortcuts:
+        report["shortcuts"] = {
+            k: network.shortcuts.info[k]
+            for k in ("degree", "vertices", "heads", "tables")
+        }
     prefix.with_suffix(".json").write_text(
         json.dumps(report, indent=2, allow_nan=False) + "\n"
     )
@@ -439,7 +448,7 @@ def run(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("suite", choices=["urban", "trips"])
+    parser.add_argument("suite", choices=["urban", "trips", "intercity"])
     parser.add_argument("--graph", type=Path, default=Path("data/processed/america"))
     parser.add_argument("--landmarks", type=Path)
     parser.add_argument(

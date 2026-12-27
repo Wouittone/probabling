@@ -522,7 +522,7 @@ def run(args):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("suite", choices=["grid", "trips", "urban", "long"])
+    p.add_argument("suite", choices=["grid", "trips", "urban", "long", "intercity"])
     p.add_argument("--graph", type=Path, default=Path("data/processed/america"))
     p.add_argument("--landmarks", type=Path)
     p.add_argument("--shortcuts", type=Path)

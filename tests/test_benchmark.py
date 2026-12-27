@@ -267,3 +267,32 @@ def test_extended_leaf_examples_respect_limits_and_replay_the_long_trip():
             cases[prefix + "-both"]["score"] < cases[prefix + suffix]["score"]
             for suffix in ("", "-ac", "-eco")
         )
+
+
+def test_intercity_pairs_are_distinct_and_separate_from_prior_workloads():
+    import csv
+    from collections import Counter
+    from pathlib import Path
+
+    def pairs(file):
+        with (Path("benchmarks") / file).open() as stream:
+            return [
+                tuple(
+                    float(r[p + "_" + d])
+                    for p in ("origin", "destination")
+                    for d in ("lat", "lon")
+                )
+                for r in csv.DictReader(stream)
+            ]
+
+    known = set()
+    for file in ("trips.csv", "holdout/trips.csv", "long.csv"):
+        known.update(pairs(file))
+    new = pairs("intercity.csv")
+    assert len(set(new)) == len(new) == 28 and known.isdisjoint(new)
+    with Path("benchmarks/intercity.csv").open() as stream:
+        assert Counter(r["region"].split("-")[0] for r in csv.DictReader(stream)) == {
+            "US": 18,
+            "CA": 7,
+            "MX": 3,
+        }
