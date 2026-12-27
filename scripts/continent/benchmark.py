@@ -6,9 +6,11 @@ import hashlib
 import json
 import math
 import platform
+import sqlite3
 import sys
 from collections import Counter
-from dataclasses import replace
+from contextlib import closing
+from dataclasses import asdict, replace
 from pathlib import Path
 from time import perf_counter
 
@@ -16,7 +18,7 @@ import numpy as np
 
 from probabling.charging import CURVES
 from probabling.continent.driving import Driving, Trip
-from probabling.continent.graph import Network, cost
+from probabling.continent.graph import ENGINE, Network, cost
 from probabling.continent.planner import Planner
 from probabling.continent.simulate import Simulation
 
@@ -39,6 +41,93 @@ METRICS = (
     "reach",
     "assumed_limit_km",
 )
+
+
+def identity(args, network, names, defaults, stations):
+    """Prevent reusing results after an input, model or workload change."""
+    digest = hashlib.sha256()
+    root = Path("src/probabling")
+    for path in [
+        Path(__file__),
+        ENGINE,
+        *sorted(root.rglob("*.py")),
+        root / "continent/coefficients.json",
+    ]:
+        digest.update(path.read_bytes())
+    maps = [
+        network.coords,
+        network.arcs,
+        network.offsets,
+        network.reverse,
+        network.reverse_offsets,
+        network.sizes,
+    ]
+    paths = [Path(m.filename) for m in maps]
+    if args.landmarks:
+        paths.extend(sorted(args.landmarks.glob("*.bin")))
+        paths.append(args.landmarks / "index.json")
+    return {
+        "request": asdict(defaults),
+        "cases": names,
+        "curves": args.curves,
+        "check_roads": not args.skip_road_check,
+        "stations": stations,
+        "files": [
+            (str(p.resolve()), p.stat().st_size, p.stat().st_mtime_ns) for p in paths
+        ],
+        "model": digest.hexdigest(),
+        "python": platform.python_version(),
+        "numpy": np.__version__,
+    }
+
+
+class Checkpoint:
+    """Commit each EV evaluation and independent road check as one transaction."""
+
+    def __init__(self, database, config, resume, start):
+        self.db = database
+        self.start = start
+        self.previous = 0.0
+        self.reused = 0
+        key = json.dumps(config, sort_keys=True, allow_nan=False)
+        database.execute("PRAGMA journal_mode=WAL")
+        database.execute("PRAGMA synchronous=NORMAL")
+        with database:
+            database.execute("CREATE TABLE IF NOT EXISTS config (identity TEXT)")
+            database.execute(
+                "CREATE TABLE IF NOT EXISTS results (id TEXT PRIMARY KEY, elapsed REAL, payload TEXT)"
+            )
+            existing = database.execute("SELECT identity FROM config").fetchone()
+            if resume and existing:
+                if key != existing[0]:
+                    raise ValueError(
+                        "Benchmark inputs changed. Use a new output directory or omit --resume."
+                    )
+                self.previous = database.execute(
+                    "SELECT coalesce(max(elapsed),0) FROM results"
+                ).fetchone()[0]
+            else:
+                database.execute("DELETE FROM config")
+                database.execute("DELETE FROM results")
+                database.execute("INSERT INTO config VALUES (?)", (key,))
+
+    def elapsed(self):
+        return self.previous + perf_counter() - self.start
+
+    def run(self, key, fn, *args):
+        saved = self.db.execute(
+            "SELECT payload FROM results WHERE id=?", (key,)
+        ).fetchone()
+        if saved:
+            self.reused += 1
+            return json.loads(saved[0])
+        payload = fn(*args)
+        with self.db:
+            self.db.execute(
+                "INSERT INTO results VALUES (?,?,?)",
+                (key, self.elapsed(), json.dumps(payload, allow_nan=False)),
+            )
+        return payload
 
 
 def inputs(network, suite):
@@ -245,16 +334,30 @@ def run(args):
 
     defaults = request(args.curves[0])
     metric = Driving(defaults).time
+    stations = hashlib.sha256(
+        (network.directory / "stations.json").read_bytes()
+    ).hexdigest()
+    settings = identity(args, network, names, defaults, stations)
+    if len(set(args.curves)) != len(args.curves):
+        raise ValueError("Duplicate benchmark profile")
     print(
         f"{len(names)} pairs × {len(args.curves)} profiles, loaded in {loaded:.3f}s",
         flush=True,
     )
-    with prefix.with_suffix(".jsonl").open("w") as log:
+    with (
+        closing(sqlite3.connect(prefix.with_suffix(".sqlite"))) as db,
+        prefix.with_suffix(".jsonl").open("a+") as log,
+    ):
+        checkpoint = Checkpoint(db, settings, args.resume, before)
+        log.seek(0)
+        log.truncate()
         for index, (key, region, src, dst) in enumerate(names):
             pair = None
             for curve in args.curves:
                 req = request(curve)
-                ev, pair = evaluate(planner, src, dst, req)
+                ev, pair = checkpoint.run(
+                    f"{key}/{curve}", evaluate, planner, src, dst, req
+                )
                 row = {"id": key, "region": region, "curve": curve, **ev}
                 rows.append(row)
                 print(json.dumps(row, allow_nan=False), file=log, flush=True)
@@ -268,7 +371,10 @@ def run(args):
                         flush=True,
                     )
             if pair and not args.skip_road_check:
-                roads.append({"id": key, **road_check(network, *pair, metric)})
+                reference = checkpoint.run(
+                    f"{key}/roads", road_check, network, *pair, metric
+                )
+                roads.append({"id": key, **reference})
             if index % 25 == 0:
                 print(
                     index + 1, len(names), round(perf_counter() - before, 1), flush=True
@@ -306,15 +412,14 @@ def run(args):
         "uses_terrain": defaults.use_terrain and network.terrain,
         "landmark_nodes": network.landmarks.nodes if network.landmarks else [],
         "graph": network.stats,
-        "stations_sha256": hashlib.sha256(
-            (network.directory / "stations.json").read_bytes()
-        ).hexdigest(),
+        "stations_sha256": stations,
         "python": platform.python_version(),
         "numpy": np.__version__,
         "machine": platform.machine(),
         "latency_scope": "loaded graph to ranked alternatives and explanations, excluding geometry and file exports",
         "load_seconds": round(loaded, 3),
-        "wall_seconds": round(perf_counter() - before, 3),
+        "wall_seconds": round(checkpoint.elapsed(), 3),
+        "reused_measurements": checkpoint.reused,
         "first_request_ms": round(rows[0]["ms"], 3),
         **summarize(rows, roads),
         "profiles": {
@@ -365,4 +470,9 @@ if __name__ == "__main__":
     p.add_argument("--risk", choices=["neutral", "averse"], default="neutral")
     p.add_argument("--vot", type=float, default=Trip.vot)
     p.add_argument("--skip-road-check", action="store_true")
+    p.add_argument(
+        "--resume",
+        action="store_true",
+        help="reuse completed evaluations in the output directory after verifying the inputs",
+    )
     sys.exit(run(p.parse_args()))
