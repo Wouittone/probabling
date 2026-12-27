@@ -1,0 +1,322 @@
+{
+  "az": {
+    "one": {
+      "stops": [
+        "afdc-228612"
+      ],
+      "osrm": {
+        "url": "https://router.project-osrm.org/route/v1/driving/-110.935865,32.1197091;-111.68335,32.88052;-112.074,33.4484?overview=full&steps=true&geometries=geojson&annotations=false",
+        "requested": "2026-12-27T21:50:26.917582+00:00",
+        "code": "200",
+        "sha256": "d2650e5031a8b140ae72e0a50a6b4dae25b1c0b097bf9ab83793ffcd3e239b3b",
+        "snap_m": [
+          0,
+          8.444580947,
+          18.36334379
+        ],
+        "km": 197.6813,
+        "seconds": 8448.6,
+        "legs": [
+          {
+            "km": 117.9432,
+            "seconds": 5057.9
+          },
+          {
+            "km": 79.7381,
+            "seconds": 3390.7
+          }
+        ]
+      },
+      "valhalla": {
+        "url": "https://valhalla1.openstreetmap.de/route?json=%7B%22locations%22%3A%5B%7B%22lat%22%3A32.1197091%2C%22lon%22%3A-110.935865%2C%22type%22%3A%22break%22%7D%2C%7B%22lat%22%3A32.88052%2C%22lon%22%3A-111.68335%2C%22type%22%3A%22break%22%7D%2C%7B%22lat%22%3A33.4484%2C%22lon%22%3A-112.074%2C%22type%22%3A%22break%22%7D%5D%2C%22costing%22%3A%22auto%22%2C%22units%22%3A%22kilometers%22%2C%22language%22%3A%22en-US%22%2C%22shape_format%22%3A%22geojson%22%7D",
+        "requested": "2026-12-27T21:50:42.918658+00:00",
+        "code": "200",
+        "sha256": "794841d627a73da543a384d236a3add9aefa522ab8585400cc709ba8e83c6da4",
+        "km": 204.815,
+        "seconds": 7573.111,
+        "legs": [
+          {
+            "km": 124.999,
+            "seconds": 4678.555
+          },
+          {
+            "km": 79.815,
+            "seconds": 2894.555
+          }
+        ]
+      }
+    },
+    "two": {
+      "stops": [
+        "afdc-322314",
+        "afdc-228612"
+      ],
+      "osrm": {
+        "url": "https://router.project-osrm.org/route/v1/driving/-110.935865,32.1197091;-110.977771,32.222214;-111.68335,32.88052;-112.074,33.4484?overview=full&steps=true&geometries=geojson&annotations=false",
+        "requested": "2026-12-27T21:50:58.918696+00:00",
+        "code": "200",
+        "sha256": "596b2aea4d00761e4b9a1479a381408b7182b35839ccb48325d44e6b5bb984b2",
+        "snap_m": [
+          0,
+          7.514034524,
+          8.444580947,
+          18.36334379
+        ],
+        "km": 198.2722,
+        "seconds": 8614.8,
+        "legs": [
+          {
+            "km": 15.5569,
+            "seconds": 1123.1
+          },
+          {
+            "km": 102.9772,
+            "seconds": 4101
+          },
+          {
+            "km": 79.7381,
+            "seconds": 3390.7
+          }
+        ]
+      },
+      "valhalla": {
+        "url": "https://valhalla1.openstreetmap.de/route?json=%7B%22locations%22%3A%5B%7B%22lat%22%3A32.1197091%2C%22lon%22%3A-110.935865%2C%22type%22%3A%22break%22%7D%2C%7B%22lat%22%3A32.222214%2C%22lon%22%3A-110.977771%2C%22type%22%3A%22break%22%7D%2C%7B%22lat%22%3A32.88052%2C%22lon%22%3A-111.68335%2C%22type%22%3A%22break%22%7D%2C%7B%22lat%22%3A33.4484%2C%22lon%22%3A-112.074%2C%22type%22%3A%22break%22%7D%5D%2C%22costing%22%3A%22auto%22%2C%22units%22%3A%22kilometers%22%2C%22language%22%3A%22en-US%22%2C%22shape_format%22%3A%22geojson%22%7D",
+        "requested": "2026-12-27T21:51:14.919737+00:00",
+        "code": "200",
+        "sha256": "b9ec0fef275a54ae57d607108d457bf47dbc3bd1dbd66e5d2ea7117c824e7e96",
+        "km": 205.745,
+        "seconds": 7866.712,
+        "legs": [
+          {
+            "km": 22.789,
+            "seconds": 1368.322
+          },
+          {
+            "km": 103.14,
+            "seconds": 3603.834
+          },
+          {
+            "km": 79.815,
+            "seconds": 2894.555
+          }
+        ]
+      }
+    },
+    "uptown": {
+      "stops": [
+        "afdc-461383",
+        "afdc-228612"
+      ],
+      "osrm": {
+        "url": "https://router.project-osrm.org/route/v1/driving/-110.935865,32.1197091;-111.013435,32.341931;-111.68335,32.88052;-112.074,33.4484?overview=full&steps=true&geometries=geojson&annotations=false",
+        "requested": "2026-12-27T22:02:31.354677+00:00",
+        "code": "200",
+        "sha256": "68841feb72b504a55dc7c170614950c586b28d8d5fdf4374b0f84096942f1e4a",
+        "snap_m": [
+          0,
+          41.03195832,
+          8.444580947,
+          18.36334379
+        ],
+        "km": 205.404,
+        "seconds": 9338.3,
+        "legs": [
+          {
+            "km": 32.4435,
+            "seconds": 2110.2
+          },
+          {
+            "km": 93.2224,
+            "seconds": 3837.4
+          },
+          {
+            "km": 79.7381,
+            "seconds": 3390.7
+          }
+        ]
+      },
+      "valhalla": {
+        "url": "https://valhalla1.openstreetmap.de/route?json=%7B%22locations%22%3A%5B%7B%22lat%22%3A32.1197091%2C%22lon%22%3A-110.935865%2C%22type%22%3A%22break%22%7D%2C%7B%22lat%22%3A32.341931%2C%22lon%22%3A-111.013435%2C%22type%22%3A%22break%22%7D%2C%7B%22lat%22%3A32.88052%2C%22lon%22%3A-111.68335%2C%22type%22%3A%22break%22%7D%2C%7B%22lat%22%3A33.4484%2C%22lon%22%3A-112.074%2C%22type%22%3A%22break%22%7D%5D%2C%22costing%22%3A%22auto%22%2C%22units%22%3A%22kilometers%22%2C%22language%22%3A%22en-US%22%2C%22shape_format%22%3A%22geojson%22%7D",
+        "requested": "2026-12-27T22:02:47.360730+00:00",
+        "code": "200",
+        "sha256": "2d04369e323005e1ad93bc65eb7f3a61c608ed2b664d2e82af0494a93a76594b",
+        "km": 214.966,
+        "seconds": 8476.095,
+        "legs": [
+          {
+            "km": 41.814,
+            "seconds": 2170.368
+          },
+          {
+            "km": 93.336,
+            "seconds": 3411.17
+          },
+          {
+            "km": 79.815,
+            "seconds": 2894.555
+          }
+        ]
+      }
+    }
+  },
+  "ok": {
+    "one": {
+      "stops": [
+        "afdc-156531"
+      ],
+      "osrm": {
+        "url": "https://router.project-osrm.org/route/v1/driving/-95.9928,36.154;-96.861499,35.710638;-97.5164,35.4676?overview=full&steps=true&geometries=geojson&annotations=false",
+        "requested": "2026-12-27T21:51:30.924450+00:00",
+        "code": "200",
+        "sha256": "b60195b56a1944654e934b0087e6672b64e5fdd3933fbe38341361d1708270b1",
+        "snap_m": [
+          0.08996406291,
+          7.214273924,
+          1.275439782
+        ],
+        "km": 178.6066,
+        "seconds": 7491.5,
+        "legs": [
+          {
+            "km": 103.2614,
+            "seconds": 4209
+          },
+          {
+            "km": 75.3452,
+            "seconds": 3282.5
+          }
+        ]
+      },
+      "valhalla": {
+        "url": "https://valhalla1.openstreetmap.de/route?json=%7B%22locations%22%3A%5B%7B%22lat%22%3A36.154%2C%22lon%22%3A-95.9928%2C%22type%22%3A%22break%22%7D%2C%7B%22lat%22%3A35.710638%2C%22lon%22%3A-96.861499%2C%22type%22%3A%22break%22%7D%2C%7B%22lat%22%3A35.4676%2C%22lon%22%3A-97.5164%2C%22type%22%3A%22break%22%7D%5D%2C%22costing%22%3A%22auto%22%2C%22units%22%3A%22kilometers%22%2C%22language%22%3A%22en-US%22%2C%22shape_format%22%3A%22geojson%22%7D",
+        "requested": "2026-12-27T21:51:46.934152+00:00",
+        "code": "200",
+        "sha256": "60736235275bb48a0f7263a16096fc2346f33d69aa9dd410c14c23fd0cc42c91",
+        "km": 179.039,
+        "seconds": 6473.392,
+        "legs": [
+          {
+            "km": 103.695,
+            "seconds": 3694.797
+          },
+          {
+            "km": 75.343,
+            "seconds": 2778.594
+          }
+        ]
+      }
+    },
+    "two": {
+      "stops": [
+        "afdc-190413",
+        "afdc-156531"
+      ],
+      "osrm": {
+        "url": "https://router.project-osrm.org/route/v1/driving/-95.9928,36.154;-96.3958,35.84323;-96.861499,35.710638;-97.5164,35.4676?overview=full&steps=true&geometries=geojson&annotations=false",
+        "requested": "2026-12-27T21:52:02.924068+00:00",
+        "code": "200",
+        "sha256": "d4f018f80620bcac8ab40e90d6f6a148a81837d7a471322d4b0996ab4f15fab3",
+        "snap_m": [
+          0.08996406291,
+          5.692835563,
+          7.214273924,
+          1.275439782
+        ],
+        "km": 183.4941,
+        "seconds": 8021.7,
+        "legs": [
+          {
+            "km": 53.6158,
+            "seconds": 2295.3
+          },
+          {
+            "km": 54.5331,
+            "seconds": 2443.9
+          },
+          {
+            "km": 75.3452,
+            "seconds": 3282.5
+          }
+        ]
+      },
+      "valhalla": {
+        "url": "https://valhalla1.openstreetmap.de/route?json=%7B%22locations%22%3A%5B%7B%22lat%22%3A36.154%2C%22lon%22%3A-95.9928%2C%22type%22%3A%22break%22%7D%2C%7B%22lat%22%3A35.84323%2C%22lon%22%3A-96.3958%2C%22type%22%3A%22break%22%7D%2C%7B%22lat%22%3A35.710638%2C%22lon%22%3A-96.861499%2C%22type%22%3A%22break%22%7D%2C%7B%22lat%22%3A35.4676%2C%22lon%22%3A-97.5164%2C%22type%22%3A%22break%22%7D%5D%2C%22costing%22%3A%22auto%22%2C%22units%22%3A%22kilometers%22%2C%22language%22%3A%22en-US%22%2C%22shape_format%22%3A%22geojson%22%7D",
+        "requested": "2026-12-27T21:52:18.931732+00:00",
+        "code": "200",
+        "sha256": "680322b66228159573e9c6cc848e634448f640b598de56bdece76039af25a39d",
+        "km": 183.633,
+        "seconds": 6887.679,
+        "legs": [
+          {
+            "km": 54.035,
+            "seconds": 2054.464
+          },
+          {
+            "km": 54.254,
+            "seconds": 2054.62
+          },
+          {
+            "km": 75.343,
+            "seconds": 2778.594
+          }
+        ]
+      }
+    },
+    "early": {
+      "stops": [
+        "afdc-154669",
+        "afdc-156531"
+      ],
+      "osrm": {
+        "url": "https://router.project-osrm.org/route/v1/driving/-95.9928,36.154;-96.053382,36.082198;-96.861499,35.710638;-97.5164,35.4676?overview=full&steps=true&geometries=geojson&annotations=false",
+        "requested": "2026-12-27T22:04:32.609397+00:00",
+        "code": "200",
+        "sha256": "da4596095f10cb4aa2e5f69874840f46937d2682717be55cdff70180e0849ea9",
+        "snap_m": [
+          0.08996406291,
+          3.019672575,
+          7.214273924,
+          1.275439782
+        ],
+        "km": 179.8639,
+        "seconds": 7652.8,
+        "legs": [
+          {
+            "km": 11.4812,
+            "seconds": 733.5
+          },
+          {
+            "km": 93.0375,
+            "seconds": 3636.8
+          },
+          {
+            "km": 75.3452,
+            "seconds": 3282.5
+          }
+        ]
+      },
+      "valhalla": {
+        "url": "https://valhalla1.openstreetmap.de/route?json=%7B%22locations%22%3A%5B%7B%22lat%22%3A36.154%2C%22lon%22%3A-95.9928%2C%22type%22%3A%22break%22%7D%2C%7B%22lat%22%3A36.082198%2C%22lon%22%3A-96.053382%2C%22type%22%3A%22break%22%7D%2C%7B%22lat%22%3A35.710638%2C%22lon%22%3A-96.861499%2C%22type%22%3A%22break%22%7D%2C%7B%22lat%22%3A35.4676%2C%22lon%22%3A-97.5164%2C%22type%22%3A%22break%22%7D%5D%2C%22costing%22%3A%22auto%22%2C%22units%22%3A%22kilometers%22%2C%22language%22%3A%22en-US%22%2C%22shape_format%22%3A%22geojson%22%7D",
+        "requested": "2026-12-27T22:04:48.611814+00:00",
+        "code": "200",
+        "sha256": "e628b2cd26fa653d3a560934da3e14b425624f8a2ec8ec9b61b69b2c20137352",
+        "km": 180.003,
+        "seconds": 6638.593,
+        "legs": [
+          {
+            "km": 11.572,
+            "seconds": 566.134
+          },
+          {
+            "km": 93.087,
+            "seconds": 3293.864
+          },
+          {
+            "km": 75.343,
+            "seconds": 2778.594
+          }
+        ]
+      }
+    }
+  }
+}
