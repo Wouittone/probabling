@@ -28,6 +28,25 @@ def blocks(arcs, points, step=500000):
         yield idx, rows, cell * STRATA + kind
 
 
+def quantiles(hist):
+    """Fit class priors and local quantiles to a flat cell-by-stratum array."""
+    prior = hist.reshape(-1, STRATA, 151).sum(axis=0).astype(float)
+    prior[np.arange(STRATA), DEFAULTS] += 1
+    prior /= prior.sum(axis=1, keepdims=True)
+    # Shrink sparse cells towards their continental road type.
+    groups = np.flatnonzero(hist.sum(axis=1))
+    medians = np.tile(
+        np.argmax(prior.cumsum(axis=1) >= 0.5, axis=1), len(hist) // STRATA
+    )
+    low = np.tile(np.argmax(prior.cumsum(axis=1) >= 0.10, axis=1), len(hist) // STRATA)
+    if len(groups):
+        counts = hist[groups] + 50 * prior[groups % STRATA]
+        cdf = counts.cumsum(axis=1) / counts.sum(axis=1, keepdims=True)
+        medians[groups] = np.argmax(cdf >= 0.5, axis=1)
+        low[groups] = np.argmax(cdf >= 0.10, axis=1)
+    return medians, low
+
+
 def fit(arcs, points, target, cell_output=None):
     # Histograms use one-degree cells, road class and ramp status. All
     # directions and turn-state copies of a way belong to the same fold.
@@ -44,18 +63,7 @@ def fit(arcs, points, target, cell_output=None):
         km += float(rows["dm"].sum()) / 10000
         unknown += int((~known).sum())
         training += int(train.sum())
-    prior = hist.reshape(-1, STRATA, 151).sum(axis=0).astype(float)
-    prior[np.arange(STRATA), DEFAULTS] += 1
-    prior /= prior.sum(axis=1, keepdims=True)
-    # Shrink sparse cells towards their continental road type.
-    groups = np.flatnonzero(hist.sum(axis=1))
-    medians = np.tile(np.argmax(prior.cumsum(axis=1) >= 0.5, axis=1), 181 * 361)
-    low = np.tile(np.argmax(prior.cumsum(axis=1) >= 0.10, axis=1), 181 * 361)
-    if len(groups):
-        counts = hist[groups] + 50 * prior[groups % STRATA]
-        cdf = counts.cumsum(axis=1) / counts.sum(axis=1, keepdims=True)
-        medians[groups] = np.argmax(cdf >= 0.5, axis=1)
-        low[groups] = np.argmax(cdf >= 0.10, axis=1)
+    medians, low = quantiles(hist)
     del hist
     out = np.memmap(target, ARC, mode="w+", shape=arcs.shape)
     metric_names = [
