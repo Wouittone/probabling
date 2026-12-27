@@ -1,6 +1,7 @@
 """Plan through charging stations without retracing a preselected corridor."""
 
 from heapq import nsmallest
+from itertools import batched
 
 import numpy as np
 from scipy.special import ndtri
@@ -8,20 +9,41 @@ from scipy.special import ndtri
 from .driving import AC_EFFICIENCY, BASE, DELAY, ENERGY, KM, MODES, TOLLED
 from .search import Leg
 
+SPEEDS = (*MODES, "range")
 
-def _segments(network, driving, start, end, paths):
+
+def _roads(network, driving, paths):
+    """Summarize directed paths in a batch, retaining empty and missing paths.
+
+    Number each arc by path and accumulate in traversal order. Keeping a
+    separate accumulator per path avoids subtracting two long prefix sums
+    when checking a short leg right at the range threshold.
+    """
+    ids = [
+        None if path is None else np.asarray(path, dtype=np.uint32) for path in paths
+    ]
+    valid = [path for path in ids if path is not None]
+    totals = np.zeros((len(ids), len(SPEEDS), 6))
+    if valid:
+        groups = np.repeat(
+            np.arange(len(ids)), [0 if path is None else len(path) for path in ids]
+        )
+        edges = network.arcs[np.concatenate(valid)]
+        for col, mode in enumerate(SPEEDS):
+            np.add.at(totals[:, col], groups, driving.summarize(edges, mode))
+    return list(zip(ids, totals, strict=True))
+
+
+def _segments(driving, start, end, roads):
     """Deduplicate equivalent speeds and discard over-budget legs."""
     req = driving.req
     supply = req.capacity if start else req.battery
     access = driving.approach(sum(s.meters for s in (start, end) if s))
     seen = set()
-    for path in paths:
-        if path is None:
+    for ids, rows in roads:
+        if ids is None:
             continue
-        ids = np.asarray(path, dtype=np.uint32)
-        edges = network.arcs[ids]
-        for mode in (*MODES, "range"):
-            row = driving.summarize(edges, mode).sum(axis=0) + access
+        for mode, row in zip(SPEEDS, rows + access, strict=True):
             key = row.tobytes()
             if key in seen:
                 continue
@@ -30,8 +52,7 @@ def _segments(network, driving, start, end, paths):
             if needed > supply + 1e-10:
                 continue
             target = float(min(supply, needed)) if start else supply
-            leg = Leg(start, target, mode, ids, end)
-            yield leg, row
+            yield Leg(start, target, mode, ids, end), row
 
 
 def _screen(driving, site, inbound, outbound, draws):
@@ -112,23 +133,23 @@ def one_stop(network, origin, destination, driving, sites, fastest, nearby):
     draws = np.exp(req.energy_sigma * ndtri(q) - req.energy_sigma**2 / 2)
     choices = []
     used = 0
-    for v, path in inbound.items():
-        site = sites[v]
-        first = list(_segments(network, driving, None, site, (quick_in.get(v), path)))
-        if not first:
-            continue
-        last = list(
-            _segments(
-                network,
-                driving,
-                site,
-                None,
-                (quick_out.get(v), outbound.get(v)),
-            )
+    for nodes in batched(inbound, 64):
+        paths = (
+            found.get(v)
+            for v in nodes
+            for found in (quick_in, inbound, quick_out, outbound)
         )
-        if last:
-            used += 1
-            choices.extend(_screen(driving, site, first, last, draws))
+        roads = _roads(network, driving, paths)
+        for i, v in enumerate(nodes):
+            site = sites[v]
+            group = roads[4 * i : 4 * (i + 1)]
+            first = list(_segments(driving, None, site, group[:2]))
+            if not first:
+                continue
+            last = list(_segments(driving, site, None, group[2:]))
+            if last:
+                used += 1
+                choices.extend(_screen(driving, site, first, last, draws))
     best = nsmallest(12, choices, key=lambda x: x[0])
     if choices:
         best.extend(
@@ -154,12 +175,8 @@ def reconnect(network, origin, destination, driving, legs):
         road = network.route(u, v, driving.time, bounds=(1, 0))
         keep = quick = leg
         if np.isfinite(road.weight) and not np.array_equal(road.arcs, leg.arcs):
-            options = [
-                candidate
-                for candidate, _ in _segments(
-                    network, driving, start, end, (road.arcs,)
-                )
-            ]
+            roads = _roads(network, driving, [road.arcs])
+            options = [leg for leg, _ in _segments(driving, start, end, roads)]
             if options:
                 # Modes are ordered from fastest to most conservative.
                 quick = options[0]

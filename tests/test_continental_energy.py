@@ -926,3 +926,32 @@ def test_lower_eco_target_can_cross_a_gap_without_changing_normal_roads(simulate
     for v in (0, 49, 151, float("nan")):
         with pytest.raises(ValueError):
             replace(req, eco_kmh=v)
+
+
+def test_batched_roads_match_separate_sums_with_empty_and_missing_paths(simulate):
+    from probabling.continent.connections import SPEEDS, _roads, _segments
+
+    rng = np.random.default_rng(42)
+    net = Line(rng.uniform(0.01, 1, 150))
+    net.arcs["grade"] = rng.integers(-90, 90, len(net.arcs))
+    net.arcs["speed"] = rng.integers(10, 140, len(net.arcs))
+    net.arcs["flags"] = rng.integers(0, 32, len(net.arcs))
+    drive = Driving(Trip(battery=2, deviation_minutes=5, deviation_km=1))
+    drive.range_metric()
+    paths = [[], None, [1, 7, 4], list(range(150)), [10] * 500, [], None]
+    roads = _roads(net, drive, iter(paths))
+    for (ids, totals), path in zip(roads, paths, strict=True):
+        if path is None:
+            assert ids is None
+            continue
+        assert ids.tolist() == path
+        for mode, total in zip(SPEEDS, totals, strict=True):
+            expected = drive.summarize(net.arcs[path], mode).sum(axis=0)
+            np.testing.assert_array_equal(total, expected)
+    site = replace(station(1), meters=200)
+    feasible = list(_segments(drive, None, site, roads))
+    assert len([leg for leg, _ in feasible if not len(leg.arcs)]) == 1
+    assert all(len(leg.arcs) < 150 for leg, _ in feasible)
+    assert feasible[0][0].mode == "normal"
+    np.testing.assert_array_equal(feasible[0][1], drive.approach(site.meters))
+    assert not list(_segments(drive, site, None, _roads(net, drive, [None, None])))
