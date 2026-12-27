@@ -12,6 +12,10 @@
   "seed": 42,
   "departure_hour": 12,
   "initial_soc": 0.8,
+  "ac_kw": null,
+  "ac_plug": null,
+  "eco_kmh": null,
+  "stations_ac_sha256": null,
   "power_factor": 1.0,
   "consumption_factor": 1.0,
   "energy_sigma": 0.08,
@@ -35,19 +39,19 @@
   "numpy": "2.5.5",
   "machine": "x86_64",
   "latency_scope": "loaded graph to ranked alternatives and explanations, excluding geometry and file exports",
-  "load_seconds": 0.474,
-  "wall_seconds": 4.788,
+  "load_seconds": 0.562,
+  "wall_seconds": 7.786,
   "reused_measurements": 0,
-  "first_request_ms": 209.583,
+  "first_request_ms": 390.701,
   "requests": 80,
   "statuses": {
     "ok": 80
   },
   "range_search": {},
   "ms_p50_p95_max_including_failures": [
-    28.652,
-    61.743,
-    209.583
+    46.405,
+    114.86,
+    390.701
   ],
   "with_charging": 0,
   "max_stops": 0,
@@ -74,14 +78,14 @@
     "equal": 20
   },
   "astar_ms_p50_p95_max": [
-    4.946,
-    13.291,
-    16.815
+    4.416,
+    14.163,
+    17.478
   ],
   "dijkstra_ms_p50_p95_max": [
-    1.896,
-    5.811,
-    7.309
+    3.344,
+    10.965,
+    11.4
   ],
   "mean_replay_on_time_at_p95": 0.951294,
   "replay_score_abs_delta_p50_p95_max": [
@@ -97,9 +101,9 @@
       },
       "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        37.673,
-        96.897,
-        209.583
+        59.73,
+        128.635,
+        390.701
       ],
       "with_charging": 0,
       "max_stops": 0,
@@ -136,9 +140,9 @@
       },
       "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        28.923,
-        62.775,
-        88.843
+        47.121,
+        122.668,
+        152.375
       ],
       "with_charging": 0,
       "max_stops": 0,
@@ -175,9 +179,9 @@
       },
       "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        24.847,
-        43.738,
-        68.198
+        44.86,
+        104.943,
+        106.018
       ],
       "with_charging": 0,
       "max_stops": 0,
@@ -214,9 +218,9 @@
       },
       "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        24.188,
-        54.662,
-        56.261
+        43.447,
+        106.063,
+        115.205
       ],
       "with_charging": 0,
       "max_stops": 0,
