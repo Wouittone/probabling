@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -95,8 +96,11 @@ def validate_weights(table, metrics, weights):
 class LandmarkIndex:
     """Map all tables once. Touch only the most useful rows during search."""
 
-    def __init__(self, net, directory):
+    def __init__(self, net, directory, minimum_km=30):
         path = Path(directory)
+        if not 0 <= minimum_km < math.inf:
+            raise ValueError("Invalid minimum distance for the landmark index")
+        self.minimum_km = minimum_km
         self.metrics = lower_metrics()
         info = manifest(path)
         if info["source"] != fingerprint(net, self.metrics):
@@ -116,8 +120,23 @@ class LandmarkIndex:
                     raise ValueError("Empty landmark table")
                 self.tables[name, direction] = rows
 
+    def is_local(self, start, end):
+        """Avoid touching all landmark tables on short, inexpensive trips."""
+        if not self.minimum_km:
+            return False
+        scale = math.pi / 1_800_000_000
+        a, b = self.coords[start], self.coords[end]
+        y1, y2 = a[0] * scale, b[0] * scale
+        dx = (int(b[1]) - int(a[1])) * scale
+        h = (
+            math.sin((y2 - y1) / 2) ** 2
+            + math.cos(y1) * math.cos(y2) * math.sin(dx / 2) ** 2
+        )
+        return 12_742 * math.asin(math.sqrt(min(1.0, h))) < self.minimum_km
+
     def select(self, start, end, table, weights):
-        validate_weights(table, self.metrics, weights)
+        if self.is_local(start, end):
+            return []
         groups = []
         for name, weight in zip(self.metrics, weights, strict=True):
             if not weight:
@@ -137,4 +156,6 @@ class LandmarkIndex:
             if all(max(row[start], row[end]) < 2**32 - 1 for row in pair):
                 # Leave margin for round-off after summing many small arcs.
                 groups.append((weight * (1 - 1e-10) / SCALE, pair))
+        if groups:
+            validate_weights(table, self.metrics, weights)
         return groups

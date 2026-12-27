@@ -118,5 +118,10 @@ if __name__ == "__main__":
     )
     parser.add_argument("--out", type=Path, default=Path("artifacts/landmarks.csv"))
     args = parser.parse_args()
-    graph = Network(args.graph, landmarks=args.landmarks or args.graph / "landmarks")
+    # Measure the index even below the planner's local-trip cutoff.
+    graph = Network(
+        args.graph,
+        landmarks=args.landmarks or args.graph / "landmarks",
+        landmark_min_km=0,
+    )
     run(graph, args.suites, args.out)

@@ -302,7 +302,14 @@ def test_landmark_route_and_guard_against_mismatched_metrics(graph, tmp_path):
     build = runpy.run_path("scripts/continent/landmarks.py")["build"]
     folder = tmp_path / "landmarks"
     build(graph, folder, [0, 1, 2], workers=2)
-    indexed = Network(graph.directory, landmarks=folder)
+    adaptive = Network(graph.directory, landmarks=folder)
+    assert adaptive.landmarks.is_local(0, 1)
+    metric = Driving(Trip()).time
+    assert adaptive.landmarks.select(0, 1, metric, (1, 0)) == []
+    with pytest.raises(ValueError, match="minimum distance"):
+        Network(graph.directory, landmarks=folder, landmark_min_km=-1)
+    indexed = Network(graph.directory, landmarks=folder, landmark_min_km=0)
+    assert indexed.landmarks.select(0, 1, metric, (1, 0))
     for req in (
         Trip(),
         Trip(curve="leaf", mode="averse", consumption_factor=1.3, vot=2),
@@ -316,7 +323,6 @@ def test_landmark_route_and_guard_against_mismatched_metrics(graph, tmp_path):
                 assert result.weight == pytest.approx(reference.weight)
                 if math.isfinite(result.weight):
                     indexed.check_path(a, b, result.arcs)
-    metric = Driving(Trip()).time
     with pytest.raises(ValueError, match="exceed"):
         indexed.route(1, 2, metric, bounds=(2, 0))
     with pytest.raises(ValueError, match="coefficients"):

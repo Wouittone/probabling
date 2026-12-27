@@ -87,7 +87,7 @@ class RangeResult:
 class Network:
     """One reusable query workspace per instance. Arc lengths are decimeters."""
 
-    def __init__(self, directory, *, landmarks=None):
+    def __init__(self, directory, *, landmarks=None, landmark_min_km=30):
         self.directory = Path(directory)
         self.stats = json.loads((self.directory / "graph.json").read_text())
         if self.stats["version"] != 1 or not np.little_endian:
@@ -132,7 +132,7 @@ class Network:
         if landmarks is not None:
             from .landmarks import LandmarkIndex
 
-            self.landmarks = LandmarkIndex(self, landmarks)
+            self.landmarks = LandmarkIndex(self, landmarks, landmark_min_km)
 
     def snap(self, point, radius=2000, min_component=100):
         """Return road node and straight-line access distance in meters."""
