@@ -202,6 +202,25 @@ def test_directed_station_approaches_and_reentry_match_all_pairs(tmp_path):
     assert fast.shortcuts.queries == total
 
 
+def test_shortcuts_settle_the_last_distinct_site_before_stopping(tmp_path):
+    # The expensive direct arc discovers the target first in both directions.
+    # An early exit on discovery would hide the cheaper path through 1.
+    net = graph(tmp_path, 6, [(0, 2, 20), (0, 1, 2), (1, 2, 3), (2, 3, 5), (3, 4, 3)])
+    table = distance_table()
+    build = runpy.run_path("scripts/continent/shortcuts.py")["build"]
+    folder = tmp_path / "shortcuts"
+    build(net, folder, 24, [("energy", table)], 1, pinned=list(range(6)))
+    fast = Network(tmp_path, shortcuts=folder)
+    queries = 0
+    for mode, start, end in [("approaches", 0, 2), ("departures", 2, 0)]:
+        for targets in ([end, end], [start, end], [end, 5], [], [start], [0, 3, 4]):
+            for limit in (4, 5, 50):
+                args = start, targets, table, limit
+                assert getattr(fast, mode)(*args) == getattr(net, mode)(*args)
+                queries += 1
+    assert fast.shortcuts.queries == queries
+
+
 def test_cost_through_each_charger_agrees_with_two_directed_searches(tmp_path):
     net, network = sample(tmp_path)
     folder = tmp_path / "shortcuts"

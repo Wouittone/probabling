@@ -345,11 +345,28 @@ public:
 
 private:
   void from_path(const std::vector<Id> &nodes, const Metric &metric,
-                 const double *costs, double limit, bool back) {
+                 const double *costs, double limit, bool back,
+                 const std::vector<Id> *targets = nullptr) {
     auto &local_side = back ? graph.back : graph.front;
     auto &core = back ? reverse : forward;
     local_side.reset();
     core.reset();
+    // A station-to-station search often asks for only a few nearby
+    // junctions. Stop once every distinct target has its final cost.
+    std::vector<bool> pending;
+    size_t remaining = 0;
+    if (targets) {
+      if (targets->empty())
+        return;
+      pending.resize(vertices_.size());
+      for (Id u : *targets) {
+        Id v = index[u];
+        if (!pending[v]) {
+          pending[v] = true;
+          ++remaining;
+        }
+      }
+    }
     for (Id i = 0; i < nodes.size(); ++i)
       if (local_side.cost(nodes[i]) > 0)
         local_side.push(nodes[i], i, invalid, 0, 0);
@@ -360,6 +377,11 @@ private:
       core.pq.pop();
       if (cost != core.cost(u))
         continue;
+      if (targets && pending[u]) {
+        pending[u] = false;
+        if (!--remaining)
+          break;
+      }
       for (Id i = ptr[u]; i < ptr[u + 1]; ++i) {
         Id v = head[i], arc = back ? transpose[i] : i;
         double d = cost + costs[arc];
@@ -409,7 +431,8 @@ public:
     Metric metric(table);
     for (bool back : {false, true})
       if (!backward || *backward == back)
-        from_path(nodes, metric, weights.data(), limit, back);
+        from_path(nodes, metric, weights.data(), limit, back,
+                  backward ? &stations : nullptr);
     Side scratch(graph.n);
     std::unordered_map<Id, std::vector<Id>> segments;
     auto trace = [&](Id u, bool back, std::vector<Id> &path) {
