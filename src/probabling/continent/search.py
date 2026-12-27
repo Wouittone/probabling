@@ -23,6 +23,27 @@ class Leg:
     mode: str
     arcs: np.ndarray
     destination: Station | None
+    cruise: bytes = b""  # optional one-byte index into MODES per arc
+
+    def __post_init__(self):
+        if self.mode == "adaptive":
+            if (
+                not isinstance(self.cruise, bytes)
+                or not self.cruise
+                or len(self.cruise) != len(self.arcs)
+                or max(self.cruise) >= len(MODES)
+            ):
+                raise ValueError("Expected one legal cruise mode per arc")
+        elif self.cruise:
+            raise ValueError("Per-arc cruise modes require an adaptive leg")
+
+    def select(self, values):
+        """Gather the same per-arc policy for timing, energy and reporting."""
+        if self.mode != "adaptive":
+            return values(self.mode)
+        choices = np.frombuffer(self.cruise, dtype=np.uint8)
+        all_modes = np.stack([values(mode) for mode in MODES], axis=1)
+        return all_modes[np.arange(len(choices)), choices]
 
 
 @dataclass(frozen=True)

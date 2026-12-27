@@ -377,7 +377,7 @@ function choose(i){
  $('legs').innerHTML=v.legs.map((leg,j)=>{
   const label=(j===0?'Start':'Stop '+j)+' → '+(j===v.legs.length-1?'Finish':'Stop '+(j+1));
   const climb=terrain?num(leg.ascent_m)+' / '+num(leg.descent_m)+' m':'—';
-  const values=[label,({normal:'Normal',steady:'Steady',eco:'Eco',range:'Min. energy'})[leg.profile],leg.km.toFixed(1),time(leg.minutes),climb,leg.kwh.toFixed(1)+' kWh',pct(leg.arrival_kwh/req.capacity),(100*leg.energy_confidence).toFixed(3)+'%'];
+  const values=[label,({normal:'Normal',steady:'Steady',eco:'Eco',range:'Min. energy',adaptive:'Adaptive'})[leg.profile],leg.km.toFixed(1),time(leg.minutes),climb,leg.kwh.toFixed(1)+' kWh',pct(leg.arrival_kwh/req.capacity),(100*leg.energy_confidence).toFixed(3)+'%'];
   return '<tr>'+values.map(value=>'<td>'+value+'</td>').join('')+'</tr>';
  }).join('');
  const factors=[];

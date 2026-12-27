@@ -180,9 +180,11 @@ class Outcome:
                     ids = network.vertices(source, leg.arcs)
                     coords = network.coords[ids].astype(float) / 1e7
                     edges = network.arcs[leg.arcs]
-                    speed = driving.speed[leg.mode][
-                        edges["road"], edges["speed"], edges["flags"]
-                    ]
+                    speed = leg.select(
+                        lambda m, edges=edges: driving.speed[m][
+                            edges["road"], edges["speed"], edges["flags"]
+                        ]
+                    )
                     known = (edges["flags"] & ASSUMED) == 0
                     out["legs"].append(
                         {
@@ -292,7 +294,8 @@ class Planner:
 
         def evaluate(legs):
             key = tuple(
-                (leg.station, leg.target, leg.mode, leg.arcs.tobytes()) for leg in legs
+                (leg.station, leg.target, leg.mode, leg.cruise, leg.arcs.tobytes())
+                for leg in legs
             )
             if key not in cache:
                 for leg in legs:

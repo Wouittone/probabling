@@ -125,7 +125,7 @@ class Simulation:
     def _travel(self, leg, elapsed, evidence):
         graph = self.network
         arcs = graph.arcs[leg.arcs]
-        data = self.driving.summarize(arcs, leg.mode)
+        data = leg.select(lambda m: self.driving.summarize(arcs, m))
         access = self.driving.approach(leg.station.meters if leg.station else 0)
         elapsed += access[BASE]
         if len(arcs):
@@ -189,7 +189,8 @@ class Simulation:
         chances = []
         for i, leg in enumerate(legs):
             arcs = self.network.arcs[leg.arcs]
-            energy = float(cost(self.driving.energy[leg.mode], arcs).sum())
+            demand = leg.select(lambda m, arcs=arcs: cost(self.driving.energy[m], arcs))
+            energy = float(demand.sum())
             distance = int(arcs["dm"].sum()) / 10000
             for site in (leg.station, leg.destination):
                 if site:

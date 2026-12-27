@@ -1256,3 +1256,36 @@ def test_energy_windows_use_reentry_for_overlapping_and_incident_branches():
         [0, 1, 2],
         [0, 1, 2, 3, 4],
     ]
+
+
+def test_per_arc_cruise_choices_match_energy_time_and_export(simulate):
+    from probabling.continent.driving import BASE, ENERGY
+    from probabling.continent.planner import Outcome
+    from probabling.continent.search import Leg
+
+    req = Trip(traffic_scale=0, samples=64)
+    driving = Driving(req)
+    net = Line([2, 4, 8], speed=120)
+    net.arcs["grade"] = [10, -9, 4]
+    arcs = np.arange(3)
+    leg = Leg(None, req.battery, "adaptive", arcs, None, bytes([2, 0, 1]))
+    sim = simulate(net, driving)
+    result = sim.run((leg,))
+    modes = ("eco", "normal", "steady")
+    totals = sum(
+        driving.summarize(net.arcs[i : i + 1], m)[0] for i, m in enumerate(modes)
+    )
+    assert result["kwh"] == pytest.approx(totals[ENERGY])
+    assert result["minutes"] == pytest.approx(totals[BASE])
+    payload = Outcome(req, 0, 3, alternatives=[result], status="ok").as_dict(net)
+    segment = payload["alternatives"][0]["legs"][0]
+    assert segment["modeled_kmh"] == pytest.approx([98.4, 120, 109.2])
+    assert all(
+        v <= cap
+        for v, cap in zip(segment["modeled_kmh"], segment["posted_kmh"], strict=True)
+    )
+    for bad in (b"", bytes([0, 1]), bytes([0, 1, 3]), [0, 1, 2]):
+        with pytest.raises(ValueError):
+            replace(leg, cruise=bad)
+    with pytest.raises(ValueError):
+        replace(leg, mode="normal")
