@@ -1,0 +1,72 @@
+{
+  "method": "one-stop",
+  "suite": "urban",
+  "holdout": true,
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "stations_sha256": "78b291da43197b7d853de54d0147414ed614f29b459dbc21f8567d6c21cb13d6",
+  "initial_soc": 0.03,
+  "seed": 42,
+  "samples": 4096,
+  "curves": [
+    "ioniq5",
+    "model3",
+    "id4",
+    "leaf"
+  ],
+  "uses_terrain": true,
+  "departure_hour": 12,
+  "risk": "neutral",
+  "vot": 0.8,
+  "energy_sigma": 0.08,
+  "power_factor": 1,
+  "consumption_factor": 1,
+  "stop_limit": null,
+  "all": {
+    "requests": 80,
+    "both": 74,
+    "neither": 6,
+    "reference_only": 0,
+    "planner_only": 0,
+    "planner_lower_over_one_cent": 3,
+    "reference_lower_over_one_cent": 0,
+    "within_one_cent": 71,
+    "planner_gap_pct_p0_p50_p95_max": [
+      -0.4076,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "beyond_direct_range": {
+    "requests": 71,
+    "both": 65,
+    "neither": 6,
+    "reference_only": 0,
+    "planner_only": 0,
+    "planner_lower_over_one_cent": 3,
+    "reference_lower_over_one_cent": 0,
+    "within_one_cent": 62,
+    "planner_gap_pct_p0_p50_p95_max": [
+      -0.4076,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "total_sites": 784,
+  "evaluations": 19103,
+  "reference_ms_p50_p95_max": [
+    4633.565,
+    23168.545,
+    34250.641
+  ]
+}
