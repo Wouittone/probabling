@@ -85,3 +85,33 @@ def test_cruise_comparison_restricts_only_its_own_controlled_experiment():
         with pytest.raises(ValueError):
             Comparison(roads, changed, 65)
     assert Comparison(roads, replace(req, battery=0), 75).search() is None
+
+
+def test_replay_preserves_station_choices_and_accounts_for_all_correlations():
+    from probabling.continent.weather import Conditions
+
+    req, roads = setup_trip()
+    roads.network.offsets = np.array([0, 1, 2, 3, 3], dtype=np.uint32)
+    req = replace(req, conditions=Conditions(), samples=512)
+    comparison = Comparison(roads, req, 75)
+    winner = comparison.search()
+    assert winner["stops"] == 2
+    summary = comparison.summary(winner, replay_samples=2048)
+    assert summary["replay_seed"] != req.seed
+    check = summary["replay"]
+    assert check["minutes_sd"] > 0
+    chosen = [
+        next(x for x in d["options"] if x["chosen"]) for d in summary["decisions"]
+    ]
+    assert np.prod([o["reach"] for o in chosen]) == pytest.approx(check["reach"])
+    for decision, selected, step in zip(
+        summary["decisions"], chosen, check["legs"], strict=True
+    ):
+        assert selected["search_score"] == winner["score"]
+        assert selected["reach_mc_se"] >= 0
+        assert selected["kwh_sd"] == pytest.approx(step["kwh_sd"])
+        assert selected["margin_sd"] == pytest.approx(
+            (decision["target_pct"] * req.capacity / 100 - step["kwh"]) / step["kwh_sd"]
+        )
+    with pytest.raises(ValueError):
+        comparison.choices(winner, replay=Comparison(roads, req, 60))

@@ -6,8 +6,16 @@ from itertools import pairwise, permutations
 
 import numpy as np
 
-from ..model import reliability
 from .driving import BASE, ENERGY, KM, Driving
+from .energy import (
+    Inventory,
+    cdf,
+    limit,
+    moments,
+    probability,
+    quantile,
+    standard_error,
+)
 from .search import Leg
 from .simulate import Simulation
 from .stations import Station
@@ -82,7 +90,7 @@ class Comparison:
         self.sim = Simulation(roads.network, d)
         self.last = len(roads.nodes) - 1
         self.rows = {}
-        self.targets = {}
+        self.required = {}
         totals = d.path_totals(roads.network, list(roads.paths.values()), ["normal"])
         for (i, j), v in zip(roads.paths, totals, strict=True):
             value = v[0].copy()
@@ -90,14 +98,46 @@ class Comparison:
                 if s:
                     value += d.approach(s.meters)
             self.rows[i, j] = value
-            self.targets[i, j] = target_pct(
-                d.required(value[ENERGY], value[KM]), req.capacity
-            )
         self.finals = {}
         self.evaluations = 0
 
+    def demand(self, key):
+        if not self.sim.weather:
+            return self.rows[key][ENERGY]
+        (leg,) = self.plan(key, [0.0])
+        return self.sim.weather.demand(leg)
+
+    def floor(self, key):
+        """Whole SOC percent covering this leg alone, ignoring surplus."""
+        if key not in self.required:
+            self.required[key] = quantile(
+                self.demand(key), self.req.energy_sigma, self.req.reach
+            )
+        return target_pct(self.required[key], self.req.capacity)
+
     def chance(self, energy, demand):
-        return reliability(energy, demand, self.req.energy_sigma)
+        return probability(limit(energy, demand), self.req.energy_sigma)
+
+    def _final_target(self, prefix, key):
+        """Raise the last stand-alone floor if the joint trip needs more."""
+        req = self.req
+        demand = self.demand(key)
+
+        def enough(pct):
+            end = prefix.advance(req.capacity * pct / 100, demand)
+            return probability(end.safe, req.energy_sigma) + 1e-12 >= req.reach
+
+        low = self.floor(key)
+        if low > 100 or enough(low):
+            return low
+        high = 101
+        while high - low > 1:
+            mid = (low + high) // 2
+            if enough(mid):
+                high = mid
+            else:
+                low = mid
+        return high
 
     def plan(self, indices, targets):
         r = self.roads
@@ -106,27 +146,36 @@ class Comparison:
             for (i, j), target in zip(pairwise(indices), targets, strict=True)
         )
 
-    def search(self, *, step=1):
+    def search(self):
         req = self.req
+        sigma = req.energy_sigma
         for n in range(3):
             for stops in permutations(range(1, self.last), n):
                 indices = (0, *stops, self.last)
                 pairs = list(pairwise(indices))
                 if any(k not in self.rows for k in pairs):
                     continue
-                need = self.rows[pairs[0]][ENERGY]
-                if self.chance(req.battery, need) + 1e-12 < req.reach:
+                prefix = Inventory().advance(req.battery, self.demand(pairs[0]))
+                if probability(prefix.safe, sigma) + 1e-12 < req.reach:
                     continue
-                floors = [self.targets[k] for k in pairs[1:]]
-                if any(p > 100 for p in floors):
+                if n and self.floor(pairs[-1]) > 100:
                     continue
-                # The final charge need only cover the destination. At the
-                # earlier site compare every whole percent up to a full pack.
-                levels = [None] if n < 2 else range(floors[0], 101, step)
+                # A departure floor must cover its own leg. Also test the
+                # entire journey, accounting for shared weather and surplus.
+                levels = range(self.floor(pairs[1]), 101) if n == 2 else [None]
                 for level in levels:
+                    targets = [req.battery]
+                    state = prefix
                     if level is not None:
-                        floors[0] = level
-                    targets = [req.battery, *(req.capacity * p / 100 for p in floors)]
+                        targets.append(req.capacity * level / 100)
+                        state = state.advance(targets[-1], self.demand(pairs[1]))
+                        if probability(state.safe, sigma) + 1e-12 < req.reach:
+                            continue
+                    if n:
+                        last = self._final_target(state, pairs[-1])
+                        if last > 100:
+                            continue
+                        targets.append(req.capacity * last / 100)
                     result = self.sim.run(self.plan(indices, targets))
                     self.evaluations += 1
                     if result["status"] != "ok":
@@ -134,11 +183,9 @@ class Comparison:
                     current = self.finals.get(stops)
                     if current is None or result["score"] < current["score"]:
                         self.finals[stops] = result
-        if not self.finals:
-            return None
-        return min(self.finals.values(), key=lambda ev: ev["score"])
+        return min(self.finals.values(), key=lambda ev: ev["score"], default=None)
 
-    def choices(self, best):
+    def choices(self, best, *, replay=None):
         """Compare every next waypoint from each prefix of the winning trip.
 
         Keep earlier departures fixed for the reach calculation. For comparing
@@ -147,8 +194,30 @@ class Comparison:
         needs revision before the last stop.
         """
         r = self.roads
+        audit = replay or self
+        if replay and (
+            replay.roads is not r
+            or replay.mph != self.mph
+            or replace(replay.req, samples=self.req.samples, seed=self.req.seed)
+            != self.req
+        ):
+            raise ValueError("A replay can change only the sample count and seed")
+        # Freeze the search rankings. A new random stream measures each
+        # shortlisted plan without changing how it was originally selected.
+        checked = {}
+
+        def measure(proposal):
+            if replay is None:
+                return proposal
+            key = id(proposal)
+            if key not in checked:
+                checked[key] = replay.sim.run(proposal.legs)
+            return checked[key]
+
         selected = next(stops for stops, ev in self.finals.items() if ev is best)
         decisions = []
+        prefix = Inventory()
+        sigma = self.req.energy_sigma
         prefix_chance = 1.0
         for pos, (source, next_site) in enumerate(pairwise((0, *selected, self.last))):
             visited = selected[:pos]
@@ -166,27 +235,35 @@ class Comparison:
                     row["reason"] = "outside_path_budget"
                     continue
                 leg = self.rows[source, j]
-                demand = leg[ENERGY]
-                # Surplus from any prior target may exceed the current floor.
-                # All legs share one lognormal energy multiplier.
-                chances = [self.chance(departure, demand)]
-                total = demand
-                for earlier in range(pos - 1, -1, -1):
-                    total += best["legs"][earlier]["kwh"]
-                    chances.append(self.chance(best.legs[earlier].target, total))
-                cumulative = min(prefix_chance, max(chances))
+                demand = audit.demand((source, j))
+                state = prefix.advance(departure, demand)
+                per_state = cdf(state.safe, sigma)
+                cumulative = float(np.mean(per_state))
                 full = self.chance(self.req.capacity, demand)
+                mean, sd = moments(demand, sigma)
+                required = audit.floor((source, j))
                 row.update(
                     km=leg[KM],
-                    kwh=demand,
-                    required_pct=self.targets[source, j],
+                    kwh=mean,
+                    kwh_sd=sd,
+                    margin_sd=(departure - mean) / sd if sd else None,
+                    required_pct=required,
+                    required_kwh=audit.required[source, j],
                     reach=cumulative / prefix_chance,
                     cumulative_reach=cumulative,
                     full_reach=full,
                 )
+                if self.sim.weather:
+                    # Delta-method SE for a ratio with the same weather draws.
+                    error = standard_error(
+                        per_state - row["reach"] * cdf(prefix.safe, sigma)
+                    )
+                    row["reach_mc_se"] = (
+                        error / prefix_chance if error is not None else None
+                    )
                 if j != self.last:
                     row["direct_finish_full"] = self.chance(
-                        self.req.capacity, self.rows[j, self.last][ENERGY]
+                        self.req.capacity, audit.demand((j, self.last))
                     )
 
                 def follows(stops, j=j, visited=visited):
@@ -198,10 +275,16 @@ class Comparison:
 
                 candidates = [ev for stops, ev in self.finals.items() if follows(stops)]
                 if candidates:
-                    winner = min(candidates, key=lambda ev: ev["score"])
+                    proposal = min(candidates, key=lambda ev: ev["score"])
+                    winner = measure(proposal)
                     row.update(
+                        search_score=proposal["score"],
+                        search_reach=proposal["reach"],
+                        replay_status=winner["status"],
                         minutes=winner["minutes"],
                         score=winner["score"],
+                        minutes_sd=winner.data.get("minutes_sd"),
+                        euros=winner["euros"],
                         stops=winner["stops"],
                         pause=winner["pause"],
                         plan_reach=winner["reach"],
@@ -210,12 +293,23 @@ class Comparison:
                         ),
                         itinerary=[leg.station.name for leg in winner.legs[1:]],
                     )
+                    if j != self.last:
+                        session = winner["legs"][pos + 1]["station"]
+                        row.update(
+                            stop_minutes=session["minutes"],
+                            stop_minutes_sd=session.get("minutes_sd"),
+                            probability_of_charging=session["probability_of_charging"],
+                            charge_to_pct=round(
+                                100 * session["target_kwh"] / self.req.capacity, 6
+                            ),
+                        )
                     row["reason"] = "selected" if row["chosen"] else "higher_cost"
                 elif (full if pos else cumulative) + 1e-12 < self.req.reach:
                     row["reason"] = "insufficient_range"
                 else:
                     row["reason"] = "no_feasible_finish"
             chosen = next(a for a in alternatives if a["chosen"])
+            prefix = prefix.advance(departure, audit.demand((source, next_site)))
             prefix_chance = chosen["cumulative_reach"]
             decisions.append(
                 {
@@ -224,33 +318,24 @@ class Comparison:
                     "options": alternatives,
                 }
             )
-        if abs(prefix_chance - best["reach"]) > 1e-10:
+        if abs(prefix_chance - measure(best)["reach"]) > 1e-10:
             raise ValueError("Decision probabilities differ from the simulator")
         return decisions
 
-    def summary(self, best):
-        r = self.roads
-        req = self.req
-        replay = replace(req, seed=req.seed + 17777, samples=32768)
-        check = Simulation(r.network, Driving(replay, cruise_mph=self.mph)).run(
-            best.legs
-        )
-        paths = []
-        for leg in best.legs:
-            start = r.nodes[0] if not leg.station else leg.station.node
-            ids = r.network.vertices(start, leg.arcs)
-            paths.append((r.network.coords[ids] / 1e7).tolist())
+    def summary(self, best, *, replay_samples=32768):
+        """Independent holdout of the winner and every next-waypoint decision."""
+        req = replace(self.req, seed=self.req.seed + 17777, samples=replay_samples)
+        replay = Comparison(self.roads, req, self.mph)
+        check = replay.sim.run(best.legs)
         return {
             "mph": self.mph,
             "evaluations": self.evaluations,
             "feasible_sequences": len(self.finals),
-            "best": best.data,
-            "decisions": self.choices(best),
-            "paths": paths,
-            "replay": {
-                k: check[k]
-                for k in ("minutes", "drive", "pause", "p95", "score", "reach")
-            },
+            "search": {k: best[k] for k in ("minutes", "score", "reach", "stops")},
+            "decisions": self.choices(best, replay=replay),
+            "replay": check.data,
+            "replay_samples": req.samples,
+            "replay_seed": req.seed,
             "fastest_minutes": min(ev["minutes"] for ev in self.finals.values()),
             "by_count": {
                 str(n): min(
