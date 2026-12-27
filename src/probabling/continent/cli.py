@@ -11,7 +11,7 @@ from ..cli import point
 from .clock import instant
 from .driving import Trip
 from .graph import Network
-from .stations import COMPATIBLE
+from .stations import AFDC_AC, COMPATIBLE
 
 
 def parser():
@@ -45,6 +45,16 @@ def parser():
         type=float,
         default=350,
         help="additional DC output ceiling in kW",
+    )
+    p.add_argument(
+        "--ac-kw",
+        type=float,
+        help="allow Level 2 stops up to this onboard AC input in kW",
+    )
+    p.add_argument(
+        "--ac-plug",
+        choices=sorted(AFDC_AC.values()),
+        help="override AC compatibility with --ac-kw (NACS AC for model3, otherwise J1772)",
     )
     p.add_argument(
         "--capacity", type=float, help="override usable profile capacity in kWh"
@@ -104,7 +114,7 @@ def parser():
     )
     for option, unit in {
         "home_price": "EUR per grid kWh at home",
-        "public_price": "EUR per DC kWh at the connector",
+        "public_price": "EUR per public kWh at the connector",
         "session_fee": "EUR per paid session",
         "toll_per_km": "EUR per tagged toll km",
         "queue": "mean wait in minutes",
@@ -232,8 +242,11 @@ def distance_context(plan, fastest):
 
 def show(result, seconds):
     req = result.request
+    inputs = req.connector.upper()
+    if req.ac_connector:
+        inputs += f" + {req.ac_connector.upper()} at up to {req.ac_kw:g} kW"
     print(
-        f"{CURVES[req.curve].name} · {req.connector.upper()} · {req.battery:.1f}/{req.capacity:g} kWh · {req.mode} · €{req.vot:.2f}/min"
+        f"{CURVES[req.curve].name} · {inputs} · {req.battery:.1f}/{req.capacity:g} kWh · {req.mode} · €{req.vot:.2f}/min"
     )
     print(f"{result.status} in {seconds:.3f} s on a loaded graph")
     if result.alternatives or result.baselines:
@@ -276,7 +289,7 @@ def show(result, seconds):
             s = leg["station"]
             if s:
                 print(
-                    f"  {s['id']} • {s['kw']:g} kW • target {s['target_kwh'] / req.capacity:.1%} • {describe_charge(s)}"
+                    f"  {s['id']} • {s['connector'].upper()} {s['kw']:g} kW • target {s['target_kwh'] / req.capacity:.1%} • {describe_charge(s)}"
                 )
         for i, item in enumerate(result.alternatives[1:]):
             print(f"{'BC'[i]} vs A • {explain(item, winner)}")

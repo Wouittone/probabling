@@ -181,7 +181,9 @@ $('timeline').scrollTop=0;
 $('replacement').hidden=true;
 $('journeyView').hidden=!plans.length;
 $('noPlan').hidden=!!plans.length;
-$('settings').textContent=data.lab[req.curve].name+' · '+({ccs:'CCS1',chademo:'CHAdeMO',nacs:'NACS'})[data.connector]+' · '+req.capacity+' kWh · '+pct(req.battery/req.capacity)+' at start';
+const plugs={ccs:'CCS1',chademo:'CHAdeMO',nacs:'NACS',j1772:'J1772 AC','nacs-ac':'NACS AC'};
+const ac=data.ac_connector?' + '+plugs[data.ac_connector]+' up to '+req.ac_kw+' kW':'';
+$('settings').textContent=data.lab[req.curve].name+' · '+plugs[data.connector]+ac+' · '+req.capacity+' kWh · '+pct(req.battery/req.capacity)+' at start';
 $('departure').innerHTML='<b>'+eur(req.vot)+'/min</b> · '+req.mode+' risk<br><span class="small">Depart '+req.departure.slice(0,16).replace('T',' ')+' local</span>';
 plans.forEach((v,i)=>{
  const b=document.createElement('button');b.className='option';b.style.setProperty('--route',colors[i]);
@@ -364,7 +366,7 @@ function choose(i){
   const duration=p?'<b>'+time(s.minutes/p)+'</b><small>per session</small>':'—';
   const chance=p>0&&p<1?'<small>Charged on '+(p*100).toFixed(2)+'% of simulated trips</small>':'';
   const label=escapeText((s.label||s.id).replace(/^(.+), \1$/,'$1'));
-  b.innerHTML='<span class="marker">'+j+'</span><span class="description"><b>'+label+' · '+s.kw+' kW'+(s.estimated_kw?' estimated':'')+'</b><small>'+pct(s.arrival_kwh/req.capacity)+' mean arrival · target '+pct(s.target_kwh/req.capacity)+' · '+amount+'</small>'+chance+'<small>'+(s.label?escapeText(s.id)+' · ':'')+s.coordinates.map(t=>t.toFixed(4)).join(', ')+' · '+num(s.access_m)+' m from junction</small><small>'+escapeText(s.reported_hours||'Hours unknown')+' · '+(s.verified?'Last confirmed '+escapeText(s.verified):'Date unknown')+'</small></span><span class="duration">'+duration+'</span>';
+  b.innerHTML='<span class="marker">'+j+'</span><span class="description"><b>'+label+' · '+plugs[s.connector]+' '+s.kw+' kW'+(s.estimated_kw?' estimated':'')+'</b><small>'+pct(s.arrival_kwh/req.capacity)+' mean arrival · target '+pct(s.target_kwh/req.capacity)+' · '+amount+'</small>'+chance+'<small>'+(s.label?escapeText(s.id)+' · ':'')+s.coordinates.map(t=>t.toFixed(4)).join(', ')+' · '+num(s.access_m)+' m from junction</small><small>'+escapeText(s.reported_hours||'Hours unknown')+' · '+(s.verified?'Last confirmed '+escapeText(s.verified):'Date unknown')+'</small></span><span class="duration">'+duration+'</span>';
   b.onclick=()=>{zoom=4;tx=ty=0;mapDraw();const [x,y]=point(leg.xy[0]);tx=w/2-x;ty=h/2-y;mapDraw();$('map').scrollIntoView({block:'center'})};
   $('timeline').append(b);
  });
@@ -377,6 +379,7 @@ function choose(i){
   return '<tr>'+values.map(value=>'<td>'+value+'</td>').join('')+'</tr>';
  }).join('');
  const factors=[];
+ if(req.ac_kw)factors.push('Level 2 charging is enabled. The pack retains an assumed 90% of AC and 95% of DC input. Check site access and parking time limits.');
  if(req.consumption_factor!==1)factors.push('Consumption multiplier '+req.consumption_factor+'×.');
  if(req.power_factor!==1)factors.push('Charging acceptance '+pct(req.power_factor)+'.');
  if(req.deviation_km)factors.push('Allowance for '+req.deviation_km+' km of deviation per leg.');

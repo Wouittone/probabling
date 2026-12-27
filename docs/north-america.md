@@ -147,6 +147,48 @@ written only on success. A previous report can still exist after failure.
 Road geometry connects junctions with straight lines. Distances use the
 intervening OSM shape points. The report is unsuitable for turn-by-turn use.
 
+### Optional Level 2 stops
+
+The default search uses compatible DC sites. Where these are far apart,
+try including slower public Level 2 stations. First prepare the separate
+AFDC overlay. Specify the vehicle's maximum **AC input** in kW on each
+request that should consider these sites.
+
+```sh
+uv run --locked --group continent python scripts/continent/stations.py \
+    data/processed/america --level2
+uv run --locked --group continent probabling-na \
+    --from 36.1699,-115.1398 --to 40.7608,-111.8910 \
+    --curve leaf --ac-kw 6.6 --html artifacts/level2.html
+```
+
+The 6.6 kW limit is an example. Check the car, cable and adapters before
+choosing a value. The default AC connector is J1772 except on the Model 3,
+which uses NACS AC. Override with `--ac-plug j1772` or `--ac-plug nacs-ac`.
+The DC connector and `--charger-kw` are independent. Both types of stop
+count against `--max-stops`. A reported outage suppresses all connectors
+at the failed site. Normal station selection prefers DC if both types
+map to one junction. The energy feasibility check prefers the shortest
+access path.
+
+The [US Department of Energy's equipment guide](https://afdc.energy.gov/fuels/electricity-stations)
+gives a Level 2 range of 2.9–19.2 kW. The importer keeps public,
+in-service, unrestricted sites with a positive port count and a reported
+power in that range. The snapshot contained 82,051 records. After
+filtering and snapping, 74,612 distinct AFDC IDs remained, with 71,527
+J1772 and 4,756 NACS AC records in the US and Canada. The optional
+`stations-ac.json` has SHA-256
+`7a5f190996aada100ccf56348ae62c7a235007028f065a68d952f310666f554b`.
+Changes to the live feed can change results.
+
+For AC, the pack receives the smaller of 90% of the AC input limit
+(station or car) and the [modeled pack acceptance](calibration.md#charging-duration)
+in kW. This approximates the taper using the same pack-side limit as DC.
+For each stop, `added_kwh` is energy retained and `input_kwh` is the
+purchase at the connector. The simulator applies the same public tariff
+and session fee to either type. Long visits can take hours. The planner
+does not check parking restrictions, opening hours or occupancy.
+
 ### Offline settings comparison
 
 Generate one portable San Francisco to Los Angeles report with all four

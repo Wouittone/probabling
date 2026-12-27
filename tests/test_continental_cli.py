@@ -109,3 +109,17 @@ def test_local_traffic_hour_includes_clock_changes_and_zone_boundaries():
     autumn = Clock("2026-11-01T05:55:00Z")
     assert autumn.hours_at(ny, np.array([0, 5, 65])).tolist() == [1, 1, 2]
     assert autumn.arrival(nf, 10) == "2026-11-01T02:35:00-03:30"
+
+
+def test_level2_requires_explicit_onboard_limit():
+    p = parser()
+    assert request(p.parse_args([])).ac_connector is None
+    leaf = request(p.parse_args(["--curve", "leaf", "--ac-kw", "6.6"]))
+    assert leaf.ac_kw == 6.6 and leaf.ac_connector == "j1772"
+    assert leaf.connector == "chademo"
+    adapted = request(
+        p.parse_args(["--curve", "model3", "--ac-kw", "9.6", "--ac-plug", "j1772"])
+    )
+    assert adapted.ac_connector == "j1772" and adapted.connector == "nacs"
+    with pytest.raises(ValueError):
+        request(p.parse_args(["--ac-plug", "j1772"]))
