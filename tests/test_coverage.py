@@ -28,6 +28,8 @@ def test_offline_grid_preview_from_outside_checkout(tmp_path):
     assert data["arcs"] == summary["graph"]["arcs"]
     assert set(data["curves"]) == set(summary["curves"])
     assert data["cities"] and all(data["map"][k] for k in ("land", "lakes", "borders"))
+    assert set(data["charging"]["cells"]) == set(data["limits"])
+    assert "0/0" not in data["charging"]["cells"]
 
 
 def test_survey_keeps_one_way_sources_and_sinks_without_counting_unused_slots(

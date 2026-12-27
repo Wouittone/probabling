@@ -438,3 +438,74 @@ def test_level2_urban_outcomes_and_road_checks_on_both_workloads():
             Counter(r["road_check"] for r in roads)
             == load(DATA / f"options/{label}.json")["road_checks"]
         )
+
+
+def test_every_road_and_junction_in_the_directed_access_survey():
+    report = load(DATA / "charger-access.json")
+    audit = load(DATA / "audit.json")
+    grid = load(DATA / "grid.json")
+    assert report["graph"] == audit["graph"] == grid["graph"]
+    assert report["stations_sha256"] == grid["stations_sha256"]
+    assert report["confidence"] == 0.999 and report["energy_sigma"] == 0.08
+    assert report["terrain"] and report["calibrated_limits"]
+    assert report["deviation_km"] == 10
+    census = report["census"]
+    assert all(v == audit["audit"][k] for k, v in census.items())
+    assert (
+        census["road_junctions"] + census["isolated_junction_slots"]
+        == grid["graph"]["junctions"]
+    )
+    assert report["outside_road_cells"] == {"0/0": census["isolated_zero_coordinates"]}
+    roads = {row["id"]: int(row["arcs"]) for row in read(DATA / "limit-cells.csv")}
+    grouped = {}
+    areas = {}
+    for row in read(DATA / "charger-access.csv"):
+        key = row.pop("id")
+        series = row.pop("curve"), row.pop("mode")
+        values = {k: int(v) for k, v in row.items()}
+        totals = grouped.setdefault(series, {})
+        assert key not in totals
+        totals[key] = values
+        assert min(values.values()) >= 0
+        assert values["arcs"] == roads.get(key, 0)
+        sizes = tuple(values[k] for k in ("arcs", "junctions", "dm", "isolated_slots"))
+        assert values["arcs"] or values["junctions"]
+        assert sizes == areas.setdefault(key, sizes)
+        assert values["reach_3"] <= values["reach_20"] <= values["reach_80"]
+        assert values["reach_80_deviation"] <= values["reach_80"] <= values["reach_100"]
+        assert values["reach_100"] <= values["connected"] <= values["junctions"]
+        for unit in ("arcs", "dm"):
+            assert (
+                values["deviation_" + unit]
+                <= values["full_" + unit]
+                <= values["connected_" + unit]
+                <= values[unit]
+            )
+    assert grouped.keys() == set(product(CURVES, ("normal", "range")))
+    assert roads.keys() == areas.keys()
+    for (curve, mode), records in grouped.items():
+        assert records.keys() == areas.keys()
+        total = Counter()
+        for cell, row in records.items():
+            total.update(row)
+            other = grouped[curve, "range"][cell]
+            for k, v in row.items():
+                assert other[k] >= v
+                if k.startswith("connected"):
+                    assert other[k] == v
+        assert dict(total) == report["profiles"][curve][mode]
+        assert total["junctions"] == census["road_junctions"]
+        assert (
+            total["isolated_slots"] + sum(report["outside_road_cells"].values())
+            == census["isolated_junction_slots"]
+        )
+        assert total["arcs"] == grid["graph"]["arcs"]
+        assert total["dm"] / 10000 == pytest.approx(
+            audit["limits"]["directed_km_including_turn_copies"], abs=0.051
+        )
+    for mode in ("normal", "range"):
+        # These vehicles both use CCS1. Reach depends on the battery
+        # and consumption, physical network connectivity does not.
+        for cell, counts in grouped["ioniq5", mode].items():
+            for field in ("connected", "connected_arcs", "connected_dm"):
+                assert counts[field] == grouped["id4", mode][cell][field]

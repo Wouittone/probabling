@@ -118,6 +118,10 @@
   },
   "audit": {
     "checked_vertices": 48933238,
+    "road_junctions": 48330247,
+    "isolated_junction_slots": 72299,
+    "isolated_zero_coordinates": 4366,
+    "isolated_turn_states": 1,
     "terrain": true,
     "checked_arcs": 116947851,
     "max_strong_component": 45889921,
