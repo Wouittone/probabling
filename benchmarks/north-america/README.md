@@ -86,6 +86,25 @@ outage or missing restriction and understated by absent station records.
 These percentages do not give the probability that a particular trip
 will succeed.
 
+### Heating while driving
+
+An additional **2.2 kW** for cabin heating reduced access most sharply
+for the Leaf. At 80% charge it could reach a DC site from 1,165,289 fewer
+junctions. The [heated survey](heating/charger-access.json) repeats the
+same test with the same chargers, default pack capacities and default
+charging power. The [cell results](heating/charger-access.csv.gz) cover
+the identical directed links and junctions. No cell gained access with
+heating. The connected road lengths and junction counts were unchanged.
+This is a [sensitivity case](../../docs/calibration.md#what-a-cabin-load-changes).
+Temperature can also affect the pack and its charging rate.
+
+| Vehicle | Junctions at 3% | At 20% | At 80% | Roads at normal speed | Roads at least energy | Least energy with 10 km allowance |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ioniq 5 | 45.46% | 79.99% | 89.35% | 87.09% | 87.51% | 87.09% |
+| Model 3 | 36.32% | 79.12% | 89.83% | 86.65% | 87.10% | 86.68% |
+| ID.4 | 46.16% | 80.31% | 89.53% | 87.39% | 87.75% | 87.41% |
+| Leaf | 13.43% | 58.82% | 80.37% | 67.36% | 68.55% | 65.60% |
+
 ### If the next charger fails
 
 At the 27,151 DC junction and connector combinations, a
@@ -370,6 +389,7 @@ landmarks=data/processed/america/landmarks
 out=artifacts/continental
 python scripts/continent/check_limits.py
 python scripts/continent/charger_access.py --workers 2 --output "$out"
+python scripts/continent/charger_access.py --workers 2 --hvac-kw 2.2 --output "$out/heating" --resume
 python scripts/continent/benchmark.py grid --landmarks "$landmarks" --output "$out"
 python scripts/continent/benchmark.py urban --output "$out"
 python scripts/continent/benchmark.py urban --soc 0.03 --output "$out/low-soc"

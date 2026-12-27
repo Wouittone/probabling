@@ -30,6 +30,9 @@ def test_offline_grid_preview_from_outside_checkout(tmp_path):
     assert data["cities"] and all(data["map"][k] for k in ("land", "lakes", "borders"))
     assert set(data["charging"]["cells"]) == set(data["limits"])
     assert "0/0" not in data["charging"]["cells"]
+    dc = data["charging"]
+    assert dc["hvac_kw"] == 0 and dc["heating"]["hvac_kw"] == 2.2
+    assert dc["cells"].keys() == dc["heating"]["cells"].keys()
     energy = data["energy"]
     assert set(energy["cells"]) == set(data["limits"])
     assert set(energy["all"]) == {"model3", "leaf"}

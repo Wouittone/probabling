@@ -440,8 +440,10 @@ def test_level2_urban_outcomes_and_road_checks_on_both_workloads():
         )
 
 
-def test_every_road_and_junction_in_the_directed_access_survey():
-    report = load(DATA / "charger-access.json")
+@pytest.mark.parametrize("folder", ["", "heating"])
+def test_every_road_and_junction_in_the_directed_access_survey(folder):
+    report = load(DATA / folder / "charger-access.json")
+    assert report.get("hvac_kw", 0) == (2.2 if "heating" in folder else 0)
     audit = load(DATA / "audit.json")
     grid = load(DATA / "grid.json")
     assert report["graph"] == audit["graph"] == grid["graph"]
@@ -459,7 +461,7 @@ def test_every_road_and_junction_in_the_directed_access_survey():
     roads = {row["id"]: int(row["arcs"]) for row in read(DATA / "limit-cells.csv")}
     grouped = {}
     areas = {}
-    for row in read(DATA / "charger-access.csv"):
+    for row in read(DATA / folder / "charger-access.csv"):
         key = row.pop("id")
         series = row.pop("curve"), row.pop("mode")
         values = {k: int(v) for k, v in row.items()}
@@ -509,6 +511,20 @@ def test_every_road_and_junction_in_the_directed_access_survey():
         for cell, counts in grouped["ioniq5", mode].items():
             for field in ("connected", "connected_arcs", "connected_dm"):
                 assert counts[field] == grouped["id4", mode][cell][field]
+
+
+@pytest.mark.parametrize("smaller,larger,same_sites", [("heating", "", True)])
+def test_paired_coverage_at_each_road_cell(smaller, larger, same_sites):
+    left = read(DATA / smaller / "charger-access.csv")
+    right = read(DATA / larger / "charger-access.csv")
+    fixed = {"curve", "mode", "id", "junctions", "arcs", "dm", "isolated_slots"}
+    for a, b in zip(left, right, strict=True):
+        assert a.keys() == b.keys()
+        for field in a:
+            if field in fixed or (same_sites and field.startswith("connected")):
+                assert a[field] == b[field]
+            else:
+                assert int(a[field]) <= int(b[field])
 
 
 def test_published_shortcut_paths_and_station_sweeps_cover_all_road_workloads():
