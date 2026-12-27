@@ -313,6 +313,15 @@ removed all six losses. Against DC alone, the revised search improved
 ten scores, tied 63, added one feasible trip and left six failures.
 Its intercity p95 was 38.79 seconds on a shared machine.
 
+### Finding stations on other roads
+
+On [96 new requests](via/README.md), adding `--via-minutes 60` improved
+11 scores, tied 73 and left 12 shared failures under both seeds. P95 rose
+from 12.39 to 20.44 seconds. Against battery-state Dijkstra the expanded
+search won 64 and tied six, found 14 more plans and shared 12 failures.
+The separate development examples include a remaining €0.94 loss on
+Detroit–Louisville in the Leaf.
+
 ### Independent checks and limitations
 
 * On the [35 named pairs](../trips.csv), the planner beat

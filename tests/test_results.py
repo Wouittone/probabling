@@ -940,3 +940,57 @@ def test_replacements_are_paired_at_every_dc_junction_and_connector():
                 same_plug = grouped["ioniq5", inventory][key]
                 for field in row.keys() - {"normal_10", "range_10"}:
                     assert row[field] == same_plug[field]
+
+
+def test_other_road_search_scores_and_losses_are_reproducible(monkeypatch):
+    root = DATA / "via"
+    verify_sequence_panel(root, "via", monkeypatch)
+    totals = load(root / "paired.json")["via"]
+    assert totals["requests"] == 96
+    assert totals["statuses"] == {"ok": 84, "range_unreachable": 12}
+    assert totals["change_in_stops"] == 5
+    for population in ("original_draws", "replay"):
+        counts = totals[population]
+        assert (counts["lower"], counts["tied"], counts["higher"]) == (11, 73, 0)
+    for name in ("control", "via"):
+        ref = totals[name + "_vs_battery_dijkstra"]
+        assert (ref["lower"], ref["tied"], ref["higher"]) == (64, 6, 0)
+        assert (ref["planner_only"], ref["reference_only"], ref["neither"]) == (
+            14,
+            0,
+            12,
+        )
+    for a, b in zip(
+        read(root / "control/via.csv"), read(root / "wide/via.csv"), strict=True
+    ):
+        assert a["status"] == b["status"]
+        assert b["via_original_score"] == a["score"]
+        if a["status"] == "ok":
+            assert float(b["score"]) <= float(a["score"]) + 1e-6
+        else:
+            assert b["range_status"] == a["range_status"] == "exhausted"
+    # The four earlier losses are separate from the 96 preselected requests.
+    sources = {
+        "trips": "holdout/battery-dijkstra.csv",
+        "intercity": "sequences/reference/intercity-battery-dijkstra.csv",
+        "multileg": "multileg/reference/multileg-battery-dijkstra.csv",
+    }
+    old = read(root / "development.csv")
+    assert len({r["id"] for r in old}) == len(old) == 4
+    losses = []
+    for case in old:
+        (ref,) = (
+            r
+            for r in read(DATA / sources[case["panel"]])
+            if r["id"] == case["id"] and r["curve"] == case["curve"]
+        )
+        assert case["reference_score"] == ref["reference_score"]
+        score = float(case["score"])
+        assert score == pytest.approx(
+            float(case["euros"]) + 0.8 * float(case["minutes"]), abs=2e-6
+        )
+        assert score < float(case["via_original_score"])
+        assert float(case["via_original_score"]) > float(ref["reference_score"]) + 0.01
+        if score > float(ref["reference_score"]) + 0.01:
+            losses.append(case["id"])
+    assert losses == ["detroit-louisville"]

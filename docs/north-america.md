@@ -633,7 +633,9 @@ The best multi-stop route can still be missed.
 
 `diagnostics.via` reports eligible and retained sites, road searches,
 feasible direct legs, additional simulations and the best score before
-this pass. Results can vary with coverage, vehicle and charging limits.
+this pass. The [96-request comparison](../benchmarks/north-america/via/README.md)
+reports the added search cost, changes in charging visits and cases where
+a reference algorithm found a better plan.
 
 ### Choosing speeds on individual links
 

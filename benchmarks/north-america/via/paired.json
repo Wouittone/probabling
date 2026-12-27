@@ -1,0 +1,69 @@
+{
+  "via": {
+    "requests": 96,
+    "statuses": {
+      "ok": 84,
+      "range_unreachable": 12
+    },
+    "newly_feasible": 0,
+    "adaptive_winners": 28,
+    "change_in_stops": 5,
+    "original_draws": {
+      "lower": 11,
+      "tied": 73,
+      "higher": 0,
+      "best_saving": 132.044119,
+      "worst_saving": 0.0
+    },
+    "replay": {
+      "lower": 11,
+      "tied": 73,
+      "higher": 0,
+      "best_saving": 131.337233,
+      "worst_saving": 0.0
+    },
+    "median_saving_when_lower": {
+      "minutes": 5.835566,
+      "drive": 8.063373,
+      "pause": 0.013671,
+      "kwh": -0.010199,
+      "euros": -0.271451,
+      "score": 4.397002
+    },
+    "requests_with_eligible_sites": 77,
+    "requests_with_direct_legs": 77,
+    "extra_evaluations": 401,
+    "control_ms_p50_p95_max": [
+      3584.958,
+      12393.712,
+      15442.689
+    ],
+    "via_ms_p50_p95_max": [
+      5696.941,
+      20438.126,
+      43977.119
+    ],
+    "control_vs_battery_dijkstra": {
+      "lower": 64,
+      "tied": 6,
+      "higher": 0,
+      "best_saving": 35.5179,
+      "worst_saving": 0.0,
+      "planner_only": 14,
+      "reference_only": 0,
+      "neither": 12,
+      "max_gap_pct": 0.0
+    },
+    "via_vs_battery_dijkstra": {
+      "lower": 64,
+      "tied": 6,
+      "higher": 0,
+      "best_saving": 99.120356,
+      "worst_saving": 0.0,
+      "planner_only": 14,
+      "reference_only": 0,
+      "neither": 12,
+      "max_gap_pct": 0.0
+    }
+  }
+}
