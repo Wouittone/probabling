@@ -10,13 +10,15 @@
   "samples": 4096,
   "seed": 42,
   "departure_hour": 12,
+  "initial_soc": 0.8,
   "power_factor": 1.0,
   "consumption_factor": 1.0,
   "energy_sigma": 0.08,
-  "max_stops": 0,
+  "stop_limit": null,
   "risk": "neutral",
   "vot": 0.8,
   "uses_terrain": true,
+  "landmark_nodes": [],
   "graph": {
     "version": 1,
     "ways": 30869935,
@@ -32,19 +34,22 @@
   "numpy": "2.5.5",
   "machine": "x86_64",
   "latency_scope": "loaded graph to ranked alternatives and explanations, excluding geometry and file exports",
-  "load_seconds": 5.05,
-  "wall_seconds": 11.228,
-  "first_request_ms": 229.851,
+  "load_seconds": 0.425,
+  "wall_seconds": 5.013,
+  "reused_measurements": 0,
+  "first_request_ms": 353.695,
   "requests": 80,
   "statuses": {
     "ok": 80
   },
+  "range_search": {},
   "ms_p50_p95_max_including_failures": [
-    43.234,
-    104.215,
-    229.851
+    31.659,
+    64.196,
+    353.695
   ],
   "with_charging": 0,
+  "max_stops": 0,
   "recovered_beyond_direct_range": 0,
   "stopped_for_range": 0,
   "comparisons": {
@@ -68,14 +73,14 @@
     "equal": 20
   },
   "astar_ms_p50_p95_max": [
-    4.379,
-    11.906,
-    19.755
+    3.316,
+    10.063,
+    16.037
   ],
   "dijkstra_ms_p50_p95_max": [
-    3.098,
-    10.309,
-    15.499
+    2.38,
+    7.871,
+    9.495
   ],
   "mean_replay_on_time_at_p95": 0.951294,
   "replay_score_abs_delta_p50_p95_max": [
@@ -89,10 +94,11 @@
       "statuses": {
         "ok": 20
       },
+      "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        61.327,
-        171.768,
-        229.851
+        36.198,
+        90.832,
+        353.695
       ],
       "with_charging": 0,
       "max_stops": 0,
@@ -127,10 +133,11 @@
       "statuses": {
         "ok": 20
       },
+      "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        37.147,
-        69.109,
-        77.228
+        32.876,
+        53.109,
+        63.7
       ],
       "with_charging": 0,
       "max_stops": 0,
@@ -165,10 +172,11 @@
       "statuses": {
         "ok": 20
       },
+      "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        33.117,
-        78.514,
-        82.701
+        30.739,
+        52.813,
+        62.379
       ],
       "with_charging": 0,
       "max_stops": 0,
@@ -203,10 +211,11 @@
       "statuses": {
         "ok": 20
       },
+      "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        55.326,
-        95.855,
-        142.569
+        34.455,
+        56.662,
+        79.261
       ],
       "with_charging": 0,
       "max_stops": 0,
@@ -236,6 +245,5 @@
         0.087
       ]
     }
-  },
-  "stop_limit": null
+  }
 }
