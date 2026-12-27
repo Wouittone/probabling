@@ -161,7 +161,7 @@ every original path can be split at its retained vertices. This preserves
 the minimum additive cost, including turn restrictions represented in the
 graph. Equal-cost roads can differ, which can affect later charging choices.
 The reduced graph also supports charger access searches and the minimum
-number of stops under the energy model. The subsequent EV ranking remains
+number of stops under the nominal energy model. The subsequent EV ranking remains
 heuristic.
 
 The full build took 21 min 22 s with three workers and peaked at
@@ -216,6 +216,16 @@ shown per visit. A scheduled visit never requires buying energy when the
 battery already exceeds the target. For a conditional session the report
 shows how often plugging in was necessary and the mean duration and
 purchase on those draws. Trip totals include the zero-purchase visits.
+
+The [weather and charging model](weather.md) is enabled by default in
+both `probabling-na` and Python `Trip()`. Set the mean and SD for each
+weather input, for example `--temperature-c 5 --temperature-sd-c 2`,
+and set the conditional charging uncertainty with
+`--power-relative-sd 0.03`. Each ± in the CLI and route report means
+one predictive standard deviation. Use `--legacy-model` or
+`Trip(conditions=None)` to reproduce the original benchmark assumptions.
+The [interactive speed study](../benchmarks/north-america/cruise/)
+shows how these uncertainties affect charger choice.
 
 The value of time defaults to €0.80/min. `--professional` sets €2/min.
 All prices are user assumptions in euros. Only the exchange of money for
@@ -765,6 +775,16 @@ reports the original score, seed itineraries and extra evaluations.
 
 ### What a failed energy search means
 
+The following guarantees apply to the **nominal additive search**.
+Its preliminary energy weights omit the weather correction. The current
+planner evaluates each complete proposal with correlated conditions and
+random session power. The preliminary search may miss an itinerary that
+would work with favorable winds, or find one that fails the joint check.
+With weather enabled the planner reports `search_exhausted` when no
+plan is found after this search. The nominal result and stop count remain
+in `diagnostics.range_search`. The specific `range_unreachable` and
+`stop_limit` conclusions below apply to the legacy model.
+
 The [range search](../native/range.hpp) asks whether the vehicle can
 reach the destination under the stop and energy constraints. The
 algorithm uses the following properties of this particular model.
@@ -825,41 +845,32 @@ and compare the minimum number of stops with NetworkX.
 
 ### Probability model
 
-The energy multiplier is lognormal with mean one and a single normal
-draw shared across all legs. Weather, payload and other persistent
-conditions motivate shared error. The default log standard deviation
-is an assumption of 0.08. Change it with `--energy-sigma` or change the
-mean with `--consumption-factor`. `--power-factor` independently scales
-charge acceptance. These controls allow sensitivity tests without
-changing the global default based on a single city.
+[Road demand and charging power](weather.md) are random even with
+fixed roads, speeds and station choices. The simulator samples weather,
+surface effects, traffic, queues and charging curves on 4,096 shared
+scenarios by default. Local temperature affects both air density and
+battery acceptance. Set the mean road load with `--consumption-factor`
+and scale the thermal response with `--power-factor`.
 
-For a fixed multiplier x, target charging means departing with at least
-the scheduled target and keeping excess carried into the stop. On arrival
-at the end of leg j, battery inventory is therefore
+Within each scenario, one independent mean-one lognormal consumption
+multiplier with log SD 0.08 (`--energy-sigma`) acts on all legs. The
+planner integrates this multiplier analytically, accounting for surplus
+carried between stops. It averages the resulting probabilities over the
+weather field. The default `--reach 0.999` checks the **joint** event
+of covering every leg and its [diversion allowance](resupply.md).
+No fixed battery reserve is added. Energy reach assumes functioning
+compatible stations and excludes queues and outages. The planner reports
+conditional reach by leg and numerical Monte Carlo SE for the trip.
 
-~~~text
-max over i ≤ j of (target_i − x × sum of mean demand from i through j)
-~~~
-
-The initial target equals starting kWh. Add the consumption of the allowed
-deviation to each cumulative demand when testing fallback. The implied
-reserve uses the vehicle's flat-road 125 km/h consumption and the same
-uncertainty multiplier. For each leg the maximum target-to-demand ratio
-defines the largest successful x. The minimum over legs defines the joint
-success interval. The lognormal CDF gives its probability exactly **under
-this model**. The resulting constraint is the [range rule](resupply.md)
-expressed in kWh for mixed speeds. No fixed battery reserve is added. A
-shared multiplier does not capture independent failures on different legs.
-
-The simulator draws 4,096 scenarios by default. It samples energy conditional
-on physically completing the trip. Expected time and cost use those
-successful journeys. On-time probability multiplies the conditional
-fraction meeting the deadline by the probability of physical completion.
-A missed deadline or failed journey counts against this probability. The
-reported Monte Carlo standard error covers sampling only. By default the
-deadline gate uses the point estimate and can be unstable near the threshold.
-Energy reachability assumes a working compatible station. It excludes
-station uptime and queue uncertainty.
+The road search still uses nominal proposal weights. For each variable
+charge proposal, solve for a common margin in SD units to raise targets
+when needed. Evaluate the entire itinerary again with surplus retained.
+Travel times and monetary costs are conditional on physically completing
+the trip. To estimate arrival by a deadline, weight a timely draw in each
+weather state by its physical completion probability. Default deadline
+and energy gates use point estimates that can change across random
+seeds near the threshold. Increasing the sample count reduces sampling
+noise. It cannot remove model error.
 
 Traffic delays use the historical hourly prior with assumed scaling by road
 class. The hour is recomputed at roughly ten-minute blocks, after stops and
@@ -879,10 +890,13 @@ constraints. Simulate each again on a new set of `--samples` draws for
 consumption, regional congestion and queues. All candidates share the new
 scenarios. The original seed reproduces both sets of draws.
 
-For a validation level L, take α = (1 − L) / m. If k of n new trips
-conditional on physical completion meet the deadline, use the lower α
-quantile of Beta(k, n − k + 1), or zero if k is zero. Multiply by the
-analytical probability of physical completion. A zero-length trip with
+For a validation level L, take α = (1 − L) / m. With weather enabled,
+retain a timely draw as a hit only when a fresh independent uniform draw
+falls below that weather state's completion probability. This counts
+joint successes exactly once. With k hits in n draws, take the lower α
+quantile of Beta(k, n − k + 1), or zero if k is zero. In legacy mode
+the hit count is conditional on completion and the resulting bound is
+multiplied by the analytical probability of completion. A zero-length trip with
 no stops has known on-time probability one. The one-sided
 [Clopper–Pearson interval](https://doi.org/10.1093/biomet/26.4.404)
 and Bonferroni correction give at least L simultaneous coverage under the
@@ -897,7 +911,7 @@ within one request. They cannot correct traffic model error, missing
 chargers or repeated selection across requests.
 
 For a [worked example](../benchmarks/north-america/scenarios.json),
-keep the Toronto–Montréal settings above and replace `--arrive-by` with
+use `--legacy-model` with the Toronto–Montréal settings above and replace `--arrive-by` with
 `--deadline 409`. With 256 draws, the top plan estimated 96.00% on time.
 The best of four lower bounds was 91.34%, so no plan passed. With 4,096
 draws, the leading plan estimated 95.29%. Its independent estimate was

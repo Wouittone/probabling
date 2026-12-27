@@ -48,8 +48,10 @@ Report the modeled success probability for each leg. A per-leg threshold
 does not guarantee the same probability for the entire journey or the
 availability of a charger. Carry uncertainty in remaining energy forward.
 Do not infer 99.9% reliability from a handful of successful simulations.
-The continental engine uses the [analytic joint probability](north-america.md#probability-model)
-of completing the legs under a shared consumption multiplier. An optional
+The continental engine integrates a shared consumption multiplier
+analytically within each [weather scenario](weather.md#joint-reach-arrival-times-and-scores).
+It averages the resulting joint success probabilities across conditions
+and reports each leg conditional on all earlier successes. An optional
 [independent simulation](north-america.md#checking-an-arrival-deadline)
 checks deadline probabilities. Flag insufficient precision separately
 from insufficient physical range. Sampling precision cannot correct model bias.

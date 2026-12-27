@@ -15,6 +15,7 @@ prototype falls short of these requirements.
 | --- | --- |
 | Journey | Origin, destination, departure instant with time zone |
 | Vehicle | Usable battery energy, pack capacity, speed-dependent consumption, connector compatibility, power caps and charging curve |
+| Conditions | Means and SDs for air temperature, pressure and wind, effective rolling variation, pack warming and session power variation |
 | Value of time | Adjustable nonnegative €/min, personal default **0.80** (€48/h), professional **2.00** (€120/h) |
 | Risk mode | Risk-neutral, risk-averse or deadline-constrained |
 | Deadline | Arrival instant and minimum on-time probability, default **95%** when a deadline applies |
@@ -61,6 +62,24 @@ For example, a prototype can use the greater of sampled traffic time and
 unrestricted driver pace subject to road rules. Use the resulting driving
 conditions for consumption. Account for uncertainty in consumption as well
 as travel time. Recheck time-dependent limits and never advise exceeding them.
+
+### EV uncertainty
+
+Use the [joint weather and charging model](weather.md) on the continental
+graph. Evaluate road demand at the chosen flow speed with correlated
+wind, air density, effective rolling resistance and a residual vehicle
+error. Share local temperature with the charger. Draw one positive power
+factor for the entire visit and integrate the resulting taper, clipping
+at the station limit. Retain any energy above the departure
+target. Check both every leg and the probability of satisfying the
+[energy requirement](resupply.md) across the entire trip.
+
+Use standard deviations in the units of the prediction. Report kWh for
+battery demand, kW for charging power, minutes for driving and breaks,
+and euros for generalized cost. Derive headroom in SD from the departure
+floor and the demand distribution. Evaluate the actual distribution for
+a requested probability. A fixed number of SDs does not determine a
+quantile for a skewed mixture. Report sampling error separately.
 
 ## Search and evaluation
 

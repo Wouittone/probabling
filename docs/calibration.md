@@ -6,6 +6,13 @@ Vehicle labels test energy scale. Historical freeway observations test a
 delay distribution. None measures current trip reliability at a named
 charger. The planner is a research prototype.
 
+The current [weather and power model](weather.md) adds uncertainty to
+the nominal curves and effective road loads below. The [chronological
+checks](weather.md#what-the-field-data-show) report standard deviations,
+forecast errors and tail coverage for energy and charging together.
+Earlier results on this page refer to the original model and its
+controlled sensitivity tests unless specified otherwise.
+
 ## Charging duration
 
 The four presets pair a usable pack with an approximate warm-pack DC
@@ -77,7 +84,9 @@ the inclusion criteria and source details. See [results](../benchmarks/laborator
 
 The seven paired cold-soak and nominal tests have a median 10–80%
 average-power ratio of 0.623, ranging from 0.376 to 1.327. Use
-`--power-factor 0.62` to stress a trip under uniformly reduced acceptance.
+`--legacy-model --power-factor 0.62` to reproduce a uniform derating.
+The current model instead uses 23 °C and −7 °C as thermal anchors.
+An explicit `--power-factor` multiplies the temperature response.
 The factor multiplies pack acceptance before applying the station cap.
 This sensitivity test does not model battery heating or automatically
 predict a vehicle's response to −7 °C.
@@ -789,6 +798,7 @@ uv run --group continent python scripts/continent/laboratory.py
 uv run --group continent python scripts/continent/elprix.py
 # The next check requires 7z and the compiled North America graph.
 uv run --group continent python scripts/continent/field.py
+uv run --group continent python scripts/continent/weather_field.py
 uv run --group continent python scripts/continent/cabin.py
 uv run --group continent python scripts/continent/local_traffic.py
 uv run --group continent python scripts/continent/toronto.py

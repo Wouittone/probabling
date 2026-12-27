@@ -84,6 +84,11 @@ breakdowns. Use `--curve ioniq5`, `model3`, `id4` or `leaf` to select the
 vehicle. `--max-stops 0` excludes charging, a positive value sets a ceiling
 and omission permits any number of planned stops. `--soc` is a fraction.
 Distances use km, energy uses kWh and prices use euros.
+Both the CLI and Python `Trip()` use [weather-dependent consumption
+and charging distributions](docs/weather.md). Try `--temperature-c 5`,
+`--wind-east-mps -4` or `--power-relative-sd 0.05`. Use `--legacy-model`
+for earlier fixed-power results.
+
 Use `--adaptive-speed` to try different speeds on individual links,
 `--ac-kw 6.6` to allow compatible Level 2 stops with that onboard limit,
 or `--risk deadline --deadline 420 --deadline-validation 0.95` to check a
