@@ -1,7 +1,9 @@
 """Reproduce the external model inputs without requiring the optional forests."""
 
+import json
 import runpy
 from collections import Counter
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -163,3 +165,51 @@ def test_scales_use_all_early_drives_and_no_late_measurements(field):
     assert field["evaluate"](records)["fit"] == result["fit"]
     with pytest.raises(ValueError, match="Both fit"):
         field["evaluate"](records[:2])
+
+
+def test_published_field_predictions_match_existing_paths_and_observations(study):
+    root = Path("benchmarks")
+    previous = json.loads((root / "field.json").read_bytes())
+    report = json.loads((root / "north-america/routee/field.json").read_bytes())
+    for key in ("source", "graph", "terrain", "total", "excluded", "first_test_day"):
+        assert report[key] == previous[key]
+    assert report["release"] == study["RELEASE"]
+    assert report["library_revision"] == study["REVISION"]
+    name, metadata, forest = study["MODELS"]["leaf"]
+    assert report["model"] == name
+    assert report["sha256"] == {"metadata.json": metadata, "model.onnx": forest}
+    fit = report["fit"]
+    assert report["train"] == previous["all_routed"]["train"] == 228
+    assert round(fit["kwh_per_km"], 6) == previous["all_routed"]["fit"]["kwh_per_km"]
+    for group in ("all_routed", "distance_within_10pct"):
+        panel, old = report[group], previous[group]
+        assert panel["test"] == old["test"]
+        assert round(panel["measured_km"], 1) == old["test_measured_km"]
+        predictions = panel["predictions"]
+        assert predictions["constant_rate"]["kwh"] == pytest.approx(
+            fit["kwh_per_km"] * panel["routed_km"], abs=4e-6
+        )
+        for key in ("planner", "routee"):
+            assert predictions[key + "_scaled"]["kwh"] == pytest.approx(
+                fit[key + "_factor"] * predictions[key]["kwh"], abs=2e-6
+            )
+        for p in predictions.values():
+            difference = p["kwh"] - panel["measured_kwh"]
+            assert p["bias"] == pytest.approx(difference / panel["test"], abs=6e-7)
+            assert p["bias_pct"] == pytest.approx(
+                100 * difference / panel["measured_kwh"], abs=6e-5
+            )
+            assert abs(p["bias"]) <= p["mae"] <= p["p95_absolute"]
+        for field in ("mae", "bias_pct"):
+            places = 4 if field == "mae" else 2
+            assert (
+                round(predictions["planner"][field], places)
+                == old["battery_kwh"]["default"][field]
+            )
+    # The earlier sensitivity analysis refit a rate on a smaller subset.
+    # Only the full population used the same reference rate in both studies.
+    rate = report["all_routed"]["predictions"]["constant_rate"]
+    assert (
+        round(rate["mae"], 4)
+        == previous["all_routed"]["battery_kwh"]["constant_rate"]["mae"]
+    )

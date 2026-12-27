@@ -529,6 +529,22 @@ found regional differences in EV efficiency and range associated with
 temperature. These fragments cannot isolate that effect from trip selection,
 different routes, historical sensor reporting or vehicle configuration.
 
+### A second powertrain model on the same roads
+
+We also applied the published RouteE-Powertrain Leaf forest to the
+same 320 paths. On the 92 later fragments its mean absolute error was
+0.292 kWh compared with 0.303 for the planner and 0.249 for a constant
+local rate. The absolute p95 errors were 0.961, 0.935 and 0.708 kWh,
+respectively. Both powertrain models overpredicted the total draw.
+The Leaf years and battery sizes differ across all three sources.
+
+Fitting a separate ratio of total measured to total predicted energy on
+the 228 earlier drives increased both models' errors. This ratio differs
+from the log-ratio fit above. The
+[paired study](../benchmarks/north-america/routee/README.md#michigan-leaf-fragments)
+also reports the subset within 10% of measured distance. It uses all 228
+earlier drives for fitting in both comparisons.
+
 ### What a cabin load changes
 
 The [cabin experiment](../scripts/continent/cabin.py) compares the same

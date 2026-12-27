@@ -1,0 +1,120 @@
+{
+  "source": "gsoh/VED@6baa4963782d515a67d32a5490bd5d11f5d9bf0d",
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "terrain": true,
+  "first_test_day": "2018-07-01",
+  "total": 504,
+  "excluded": {
+    "short": 119,
+    "cadence": 64,
+    "same_junction": 1
+  },
+  "release": "2.2.0",
+  "library_revision": "4fcbf7ddacb80a4fa7c1407d37157859887a401f",
+  "model": "nissan/leaf_24_kwh_bev/2016/rf_c3326385/v1",
+  "sha256": {
+    "metadata.json": "d365eaa90e74075615d410ff553f4a4be82caad2ac8e87f69b55826dfc4f5973",
+    "model.onnx": "b572be25e0bce731c29e296a77052764620d25979cdf912ff4c769c3729d8949"
+  },
+  "train": 228,
+  "fit": {
+    "kwh_per_km": 0.1681977,
+    "planner_factor": 1.07146685,
+    "routee_factor": 1.26871723
+  },
+  "all_routed": {
+    "test": 92,
+    "measured_km": 561.102171,
+    "routed_km": 536.7192,
+    "measured_kwh": 76.281951,
+    "predictions": {
+      "constant_rate": {
+        "kwh": 90.274933,
+        "mae": 0.249422,
+        "bias": 0.152098,
+        "bias_pct": 18.3438,
+        "p95_absolute": 0.707616
+      },
+      "planner": {
+        "kwh": 94.817819,
+        "mae": 0.30323,
+        "bias": 0.201477,
+        "bias_pct": 24.2992,
+        "p95_absolute": 0.935324
+      },
+      "planner_scaled": {
+        "kwh": 101.59415,
+        "mae": 0.358162,
+        "bias": 0.275133,
+        "bias_pct": 33.1824,
+        "p95_absolute": 1.07116
+      },
+      "routee": {
+        "kwh": 84.492775,
+        "mae": 0.291694,
+        "bias": 0.089248,
+        "bias_pct": 10.7638,
+        "p95_absolute": 0.961242
+      },
+      "routee_scaled": {
+        "kwh": 107.19744,
+        "mae": 0.444946,
+        "bias": 0.336038,
+        "bias_pct": 40.5279,
+        "p95_absolute": 1.518309
+      }
+    }
+  },
+  "distance_within_10pct": {
+    "test": 69,
+    "measured_km": 406.125243,
+    "routed_km": 402.4318,
+    "measured_kwh": 56.265567,
+    "predictions": {
+      "constant_rate": {
+        "kwh": 67.688102,
+        "mae": 0.215383,
+        "bias": 0.165544,
+        "bias_pct": 20.3011,
+        "p95_absolute": 0.616636
+      },
+      "planner": {
+        "kwh": 71.653047,
+        "mae": 0.267747,
+        "bias": 0.223007,
+        "bias_pct": 27.348,
+        "p95_absolute": 0.846587
+      },
+      "planner_scaled": {
+        "kwh": 76.773865,
+        "mae": 0.32685,
+        "bias": 0.297222,
+        "bias_pct": 36.4491,
+        "p95_absolute": 1.006918
+      },
+      "routee": {
+        "kwh": 64.257927,
+        "mae": 0.239394,
+        "bias": 0.115831,
+        "bias_pct": 14.2047,
+        "p95_absolute": 0.822293
+      },
+      "routee_scaled": {
+        "kwh": 81.52514,
+        "mae": 0.412326,
+        "bias": 0.366081,
+        "bias_pct": 44.8935,
+        "p95_absolute": 1.418617
+      }
+    }
+  }
+}
