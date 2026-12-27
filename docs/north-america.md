@@ -38,6 +38,10 @@ uv run --locked --group continent python scripts/continent/audit.py data/process
 
 # Optional offline map context
 uv run --locked --group continent python scripts/continent/geography.py
+
+# Optional index for longer road searches, built after fitting limits and terrain
+uv run --locked --group continent python scripts/continent/landmarks.py \
+    data/processed/america --workers 4
 ```
 
 The downloaded files and processed graph are ignored by Git. Without
@@ -63,6 +67,33 @@ directory throughout, and pass `--graph` on queries. The speed prior pools
 only the imported roads. The regional result therefore need not agree with
 the continental one. The terrain step can be skipped for flat-road tests.
 The fitted traffic and vehicle parameters ship with the Python package.
+
+### Optional landmark index
+
+The compiled road graph, fitted speed caps, station links and terrain
+tables occupy about 7.54 GB together. The optional index adds 12.53 GB.
+Its 64 tables took about 18½ minutes to compute with four workers on the
+benchmark VM. Repeating the build reuses complete tables. Rebuild in a
+fresh directory when the graph or lower-bound model changes. To activate
+the index, pass `--landmarks data/processed/america/landmarks` on queries
+and benchmarks. The planner skips it below 30 km straight-line distance,
+where table lookups often cost more than the search work they save.
+
+The implementation follows the directed landmark inequalities in
+[Goldberg and Harrelson, *Computing the Shortest Path*](https://www.microsoft.com/en-us/research/publication/computing-the-shortest-path-a-search-meets-graph-theory/).
+For each of 16 landmarks it computes distances both from and to the
+landmark, for a lower bound on road minutes and a separate lower bound
+on energy across the four vehicles. Arc costs are rounded down in units
+of 0.00001 minute or kWh. At query time the index selects one landmark
+per direction and metric. For a vertex v and target t, both
+`d(L,t) − d(L,v)` and `d(v,M) − d(t,M)` bound the remaining cost below.
+The maximum of these bounds and zero is valid on directed roads. The
+corresponding bound from the start supplies the reverse potential.
+The engine balances the two for bidirectional search. It checks that
+the weighted base metrics are lower bounds on the supplied road weights.
+Unusable landmark components drop out. This optimization concerns the
+additive road search alone. Charger selection and probabilistic ranking
+remain separate.
 
 ## Query and inspect
 
@@ -116,6 +147,32 @@ written only on success. A previous report can still exist after failure.
 Road geometry connects junctions with straight lines. Distances use the
 intervening OSM shape points. The report is unsuitable for turn-by-turn use.
 
+### Offline settings comparison
+
+Generate one portable San Francisco to Los Angeles report with all four
+vehicles, two values of time and eight settings for maximum stops.
+
+```sh
+uv run --locked --group continent python scripts/continent/demo.py \
+    --landmarks data/processed/america/landmarks --resume
+```
+
+Open `artifacts/demo/compare.html` while parked. No server, map download
+or browser network connection is needed to explore the generated file.
+Use `--from`, `--to` and `--caps` to build a different set of examples.
+`--report-only` regenerates the HTML and CSV from the saved `cases.json`.
+The separate charging calculator only changes its own plug-time estimate.
+
+The demo saves each independent plan, then ranks every saved alternative
+eligible for the selected vehicle and stop ceiling. The driving time,
+energy and cash distributions of a fixed itinerary stay the same when
+only the value of time changes. For neutral risk the score can therefore
+be recomputed exactly from mean minutes and euros. Pooling candidates
+ensures that relaxing a ceiling never removes a previously available
+option in this comparison. The CSV includes the original single-query
+score because a standalone heuristic search can miss a good option that
+a different setting discovers.
+
 ## Outages
 
 Use repeatable `--unavailable ID` options when outages are known before
@@ -152,6 +209,22 @@ removes the failed station and nearby duplicate records, subtracts completed
 stops, updates the clock and deadline, and checks a new plan against both
 the first replacement leg and the remaining itinerary. Time and money caps
 apply to expected increments. A search failure leaves the user in control.
+
+The replacement search looks for both short and quick directed
+approaches from the current position. It keeps eligible nearby sites
+through the corridor's usual station pruning. The first leg uses only
+the unspent distance allowance, including any extra distance to the
+replacement. The planner reports the new ETA and cost and checks the
+remainder against the original plan. To replay a simulated failed
+charger near Kelso, Washington, run
+
+```sh
+uv run --locked --group continent probabling-na \
+    --from 46.13988,-122.90126 --to 45.5152,-122.6784 \
+    --curve ioniq5 --risk averse --incident benchmarks/kelso.json \
+    --deviation-km 10 --deviation-minutes 20 --deviation-euros 5 \
+    --html artifacts/replacement.html
+```
 
 ## Data and attribution
 
@@ -213,9 +286,11 @@ apply to expected increments. A search failure leaves the user in control.
    remaining initial stock, stops and a predecessor. The first pass tries
    the minimum required kWh plus 40%, 65%, 80% and full. A fixed path also
    supports the normal-speed, 80%-target and full-recharge baselines.
-   Retain labels in 5% energy bins with a stop count when capped. Keep
-   at most eight labels per station, including low-stop and high-inventory
-   options. There is no preset maximum number of stops.
+   Retain labels in 5% energy bins. A positive stop cap adds a second
+   pass stratified by visit count. Both passes keep at most eight labels
+   per station, including low-stop and high-inventory options. Filter
+   every complete proposal by the requested ceiling. There is no preset
+   maximum number of stops.
 5. **Check off-corridor reachability.** If the preceding search has no
    admissible plan, check the whole directed graph for a feasible sequence
    of charging stops. This check is described below. An active diversion
@@ -268,11 +343,25 @@ expanded. Each charger needs to be activated at most once per side.
 
 The first successful depth gives a minimum-stop path for these modeled
 roads, compatible sites, speed choices and the shared energy multiplier.
-The [planner](../src/probabling/continent/feasibility.py) also tries faster
-paths and speeds between those chargers, adjusts charge targets and scores
-the resulting plans normally. A deadline still applies. The minimum-stop
-property applies to this recovery search alone. A route returned directly
-by the main optimizer can prefer more stops to save time or money.
+The [planner](../src/probabling/continent/feasibility.py) keeps this
+minimum-stop path. It can involve long stretches on slow streets and
+repeated charges to nearly 100%. The planner also tries the quickest
+roads between stops. On a leg where those roads exceed the available
+energy or require at least 80% charge, it samples four additional weights
+`kWh + λ × minutes` with λ of 0.1, 0.03, 0.008 and 0.002 kWh/min.
+This use of weighted sums is motivated by the constrained path relaxation
+of [Handler and Zang (1980)](https://doi.org/10.1002/net.3230100403).
+Sampling a few weights can miss feasible paths. The original feasible
+sequence remains available throughout.
+
+For each leg the search checks every allowed speed policy and estimates
+the cost of charging to the required target. If the stop limit permits,
+it then searches for extra chargers along the resulting path and tries
+faster roads between the new stops. At most two such passes are used.
+The complete simulator evaluates the candidates, including the actual
+distribution of arrival energy and the deadline. The minimum-stop
+property applies to the first successful energy search alone. The final
+ranking may favor additional visits to avoid time spent in a slow taper.
 
 `range_unreachable` means that one side exhausted all reachable charging
 sites. `stop_limit` means that the configured number of stops was reached
