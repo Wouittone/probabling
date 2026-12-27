@@ -105,6 +105,33 @@ Temperature can also affect the pack and its charging rate.
 | ID.4 | 46.16% | 80.31% | 89.53% | 87.39% | 87.75% | 87.41% |
 | Leaf | 13.43% | 58.82% | 80.37% | 67.36% | 68.55% | 65.60% |
 
+### Adding Level 2 to the DC network
+
+The Leaf gains the most from including compatible Level 2 sites. At 3%
+charge it can reach a charger from 44.50% of junctions, up from 22.45%.
+At 80%, it gains 630,341 junctions. With heating, adding Level 2 raises
+its 80% coverage from 80.37% to 82.48%. Heating still leaves it short of
+the 82.78% measured with DC alone and no extra cabin load.
+
+| Vehicle | Extra kW | Junctions at 3% | At 20% | At 80% | Roads at normal speed | Roads at least energy | Least energy with 10 km allowance |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ioniq 5 | 0 | 60.29% | 83.74% | 90.64% | 89.32% | 89.60% | 89.38% |
+| Model 3 | 0 | 49.81% | 83.77% | 90.84% | 89.33% | 89.67% | 89.46% |
+| ID.4 | 0 | 60.60% | 83.82% | 90.70% | 89.40% | 89.67% | 89.48% |
+| Leaf | 0 | 44.50% | 74.72% | 84.09% | 81.26% | 81.88% | 80.62% |
+| Ioniq 5 | 2.2 | 54.23% | 81.71% | 89.45% | 87.79% | 88.11% | 87.79% |
+| Model 3 | 2.2 | 41.34% | 80.46% | 89.98% | 87.29% | 87.68% | 87.32% |
+| ID.4 | 2.2 | 54.73% | 81.95% | 89.61% | 88.02% | 88.29% | 88.02% |
+| Leaf | 2.2 | 35.45% | 70.51% | 82.48% | 76.62% | 77.36% | 75.49% |
+
+Both surveys ran from `253a9a0` with the same US and Canadian Level 2
+inventory, NACS AC for the Model 3 and J1772 for the others. See the
+[default results](ac/charger-access.json) and [cells](ac/charger-access.csv.gz),
+and [heated results](ac-heating/charger-access.json) and
+[cells](ac-heating/charger-access.csv.gz). The 6.6 kW onboard limit enables
+the AC inventory. Charging duration is outside this reachability test.
+Recharging at a slow station can take hours.
+
 ### If the next charger fails
 
 At the 27,151 DC junction and connector combinations, a
@@ -398,6 +425,8 @@ out=artifacts/continental
 python scripts/continent/check_limits.py
 python scripts/continent/charger_access.py --workers 2 --output "$out"
 python scripts/continent/charger_access.py --workers 2 --hvac-kw 2.2 --output "$out/heating" --resume
+python scripts/continent/charger_access.py --workers 2 --ac-kw 6.6 --output "$out/ac" --resume
+python scripts/continent/charger_access.py --workers 2 --ac-kw 6.6 --hvac-kw 2.2 --output "$out/ac-heating" --resume
 python scripts/continent/benchmark.py grid --landmarks "$landmarks" --output "$out"
 python scripts/continent/benchmark.py urban --output "$out"
 python scripts/continent/benchmark.py urban --soc 0.03 --output "$out/low-soc"

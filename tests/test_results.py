@@ -440,10 +440,15 @@ def test_level2_urban_outcomes_and_road_checks_on_both_workloads():
         )
 
 
-@pytest.mark.parametrize("folder", ["", "heating"])
+@pytest.mark.parametrize("folder", ["", "heating", "ac", "ac-heating"])
 def test_every_road_and_junction_in_the_directed_access_survey(folder):
     report = load(DATA / folder / "charger-access.json")
     assert report.get("hvac_kw", 0) == (2.2 if "heating" in folder else 0)
+    mixed = folder.startswith("ac")
+    assert report.get("ac_kw") == (6.6 if mixed else None)
+    reference = load(DATA / "replacements.json")
+    for field in ("ac_connectors", "stations_ac_sha256"):
+        assert report.get(field) == (reference[field] if mixed else None)
     audit = load(DATA / "audit.json")
     grid = load(DATA / "grid.json")
     assert report["graph"] == audit["graph"] == grid["graph"]
@@ -513,7 +518,15 @@ def test_every_road_and_junction_in_the_directed_access_survey(folder):
                 assert counts[field] == grouped["id4", mode][cell][field]
 
 
-@pytest.mark.parametrize("smaller,larger,same_sites", [("heating", "", True)])
+@pytest.mark.parametrize(
+    "smaller,larger,same_sites",
+    [
+        ("heating", "", True),
+        ("ac-heating", "ac", True),
+        ("", "ac", False),
+        ("heating", "ac-heating", False),
+    ],
+)
 def test_paired_coverage_at_each_road_cell(smaller, larger, same_sites):
     left = read(DATA / smaller / "charger-access.csv")
     right = read(DATA / larger / "charger-access.csv")

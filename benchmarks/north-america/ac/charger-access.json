@@ -1,0 +1,191 @@
+{
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "census": {
+    "road_junctions": 48330247,
+    "isolated_junction_slots": 72299,
+    "isolated_zero_coordinates": 4366,
+    "isolated_turn_states": 1
+  },
+  "terrain": true,
+  "calibrated_limits": true,
+  "stations_sha256": "78b291da43197b7d853de54d0147414ed614f29b459dbc21f8567d6c21cb13d6",
+  "energy_sigma": 0.08,
+  "confidence": 0.999,
+  "energy_multiplier": 1.2763680509226882,
+  "deviation_km": 10,
+  "unit": "dm denotes directed decimetres including turn copies",
+  "ac_kw": 6.6,
+  "stations_ac_sha256": "7a5f190996aada100ccf56348ae62c7a235007028f065a68d952f310666f554b",
+  "ac_connectors": {
+    "ioniq5": "j1772",
+    "model3": "nacs-ac",
+    "id4": "j1772",
+    "leaf": "j1772"
+  },
+  "outside_road_cells": {
+    "0/0": 4366
+  },
+  "profiles": {
+    "ioniq5": {
+      "normal": {
+        "isolated_slots": 67933,
+        "junctions": 48330247,
+        "connected": 46493081,
+        "reach_3": 28789121,
+        "reach_20": 40322167,
+        "reach_80": 43664197,
+        "reach_100": 44221385,
+        "reach_80_deviation": 43534115,
+        "arcs": 116947851,
+        "dm": 241308277643,
+        "connected_arcs": 113338428,
+        "connected_dm": 235333930402,
+        "full_arcs": 103388981,
+        "full_dm": 215525946497,
+        "deviation_arcs": 103178911,
+        "deviation_dm": 215024270736
+      },
+      "range": {
+        "isolated_slots": 67933,
+        "junctions": 48330247,
+        "connected": 46493081,
+        "reach_3": 29140061,
+        "reach_20": 40469338,
+        "reach_80": 43805237,
+        "reach_100": 44499238,
+        "reach_80_deviation": 43673385,
+        "arcs": 116947851,
+        "dm": 241308277643,
+        "connected_arcs": 113338428,
+        "connected_dm": 235333930402,
+        "full_arcs": 103719465,
+        "full_dm": 216203246180,
+        "deviation_arcs": 103487381,
+        "deviation_dm": 215681012500
+      }
+    },
+    "model3": {
+      "normal": {
+        "isolated_slots": 67933,
+        "junctions": 48330247,
+        "connected": 45960812,
+        "reach_3": 23666797,
+        "reach_20": 40258618,
+        "reach_80": 43767465,
+        "reach_100": 44145233,
+        "reach_80_deviation": 43690637,
+        "arcs": 116947851,
+        "dm": 241308277643,
+        "connected_arcs": 112015176,
+        "connected_dm": 233195112964,
+        "full_arcs": 104845660,
+        "full_dm": 215551826132,
+        "deviation_arcs": 104630831,
+        "deviation_dm": 214982365560
+      },
+      "range": {
+        "isolated_slots": 67933,
+        "junctions": 48330247,
+        "connected": 45960812,
+        "reach_3": 24070991,
+        "reach_20": 40486898,
+        "reach_80": 43903277,
+        "reach_100": 44238579,
+        "reach_80_deviation": 43799255,
+        "arcs": 116947851,
+        "dm": 241308277643,
+        "connected_arcs": 112015176,
+        "connected_dm": 233195112964,
+        "full_arcs": 105193455,
+        "full_dm": 216391879581,
+        "deviation_arcs": 105014153,
+        "deviation_dm": 215877169248
+      }
+    },
+    "id4": {
+      "normal": {
+        "isolated_slots": 67933,
+        "junctions": 48330247,
+        "connected": 46493081,
+        "reach_3": 28971426,
+        "reach_20": 40382547,
+        "reach_80": 43701481,
+        "reach_100": 44279143,
+        "reach_80_deviation": 43584317,
+        "arcs": 116947851,
+        "dm": 241308277643,
+        "connected_arcs": 113338428,
+        "connected_dm": 235333930402,
+        "full_arcs": 103473596,
+        "full_dm": 215738348189,
+        "deviation_arcs": 103280590,
+        "deviation_dm": 215302769166
+      },
+      "range": {
+        "isolated_slots": 67933,
+        "junctions": 48330247,
+        "connected": 46493081,
+        "reach_3": 29289960,
+        "reach_20": 40512349,
+        "reach_80": 43834409,
+        "reach_100": 44551412,
+        "reach_80_deviation": 43717430,
+        "arcs": 116947851,
+        "dm": 241308277643,
+        "connected_arcs": 113338428,
+        "connected_dm": 235333930402,
+        "full_arcs": 103817417,
+        "full_dm": 216384230156,
+        "deviation_arcs": 103608652,
+        "deviation_dm": 215929446502
+      }
+    },
+    "leaf": {
+      "normal": {
+        "isolated_slots": 67933,
+        "junctions": 48330247,
+        "connected": 46557108,
+        "reach_3": 21165111,
+        "reach_20": 35852702,
+        "reach_80": 40392882,
+        "reach_100": 41256144,
+        "reach_80_deviation": 40057682,
+        "arcs": 116947851,
+        "dm": 241308277643,
+        "connected_arcs": 113481714,
+        "connected_dm": 235543049377,
+        "full_arcs": 95509542,
+        "full_dm": 196078266408,
+        "deviation_arcs": 94850363,
+        "deviation_dm": 192902718788
+      },
+      "range": {
+        "isolated_slots": 67933,
+        "junctions": 48330247,
+        "connected": 46557108,
+        "reach_3": 21507003,
+        "reach_20": 36112625,
+        "reach_80": 40639084,
+        "reach_100": 41402980,
+        "reach_80_deviation": 40215961,
+        "arcs": 116947851,
+        "dm": 241308277643,
+        "connected_arcs": 113481714,
+        "connected_dm": 235543049377,
+        "full_arcs": 95857732,
+        "full_dm": 197585158068,
+        "deviation_arcs": 95233753,
+        "deviation_dm": 194532961888
+      }
+    }
+  }
+}

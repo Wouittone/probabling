@@ -31,8 +31,21 @@ def test_offline_grid_preview_from_outside_checkout(tmp_path):
     assert set(data["charging"]["cells"]) == set(data["limits"])
     assert "0/0" not in data["charging"]["cells"]
     dc = data["charging"]
-    assert dc["hvac_kw"] == 0 and dc["heating"]["hvac_kw"] == 2.2
-    assert dc["cells"].keys() == dc["heating"]["cells"].keys()
+    for layer, kw in [(dc, None), (dc["ac"], 6.6)]:
+        for case, cabin in [(layer, 0), (layer["heating"], 2.2)]:
+            assert case["hvac_kw"] == cabin
+            assert case["ac_kw"] == kw
+            assert case["cells"].keys() == dc["cells"].keys()
+            assert case["fields"] == dc["fields"]
+            if kw:
+                assert case["ac_connectors"] == {
+                    "ioniq5": "j1772",
+                    "model3": "nacs-ac",
+                    "id4": "j1772",
+                    "leaf": "j1772",
+                }
+            else:
+                assert case["ac_connectors"] is None
     energy = data["energy"]
     assert set(energy["cells"]) == set(data["limits"])
     assert set(energy["all"]) == {"model3", "leaf"}

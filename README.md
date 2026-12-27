@@ -33,7 +33,10 @@ and open `artifacts/coverage.html`. The map shows one local road test for
 each of the four vehicles in all 2,539 occupied one-degree cells. Select a
 cell to see the route outcome and the local speed-limit calibration.
 Choose a charging measure to explore how much of the network is within
-reach of a compatible DC charger at 3%, 20%, 80% or full charge.
+reach of a compatible charger at 3%, 20%, 80% or full charge.
+Switch between DC alone and DC plus Level 2, then try a 2.2 kW heating
+load. At 3% initial charge, adding Level 2 nearly doubles the share of
+junctions where the Leaf can reach a charger under the default model.
 Select **Energy model comparison** to compare the Leaf and Model 3
 presets against [RouteE-Powertrain](benchmarks/north-america/routee/README.md)
 on the same roads at normal and eco speeds.
