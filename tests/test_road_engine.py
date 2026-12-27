@@ -131,6 +131,23 @@ def test_replacement_approaches_use_only_forward_paths(graph):
             graph.approaches(0, nodes, metric, invalid)
 
 
+def test_reverse_station_search_matches_point_to_point_routes(graph):
+    metric = distance_table()
+    nodes = range(len(graph.coords))
+    for dest in nodes:
+        for targets in ([], [dest, dest], [0], nodes):
+            paths = graph.departures(dest, targets, metric, 2.5)
+            assert paths.keys() <= set(targets)
+            for site in targets:
+                baseline = graph.route(site, dest, metric, astar=False)
+                assert (site in paths) == (baseline.weight <= 2.5)
+                if site in paths:
+                    arcs = np.asarray(paths[site], dtype=np.uint32)
+                    graph.check_path(site, dest, arcs)
+                    actual = cost(metric, graph.arcs[arcs]).sum()
+                    assert actual == pytest.approx(baseline.weight)
+
+
 def test_sparse_congestion_penalty_has_same_cost_in_both_searches(graph):
     a = graph.snap((40, -100), min_component=1)[0]
     b = graph.snap((40.02, -100), min_component=1)[0]

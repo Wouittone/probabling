@@ -7,6 +7,7 @@
 #include <optional>
 #include <queue>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace py = pybind11;
 using namespace roads;
@@ -131,7 +132,8 @@ class Graph {
     }
   }
   void from_path(const Metric &metric, const std::vector<Id> &nodes,
-                 bool backwards, double budget) {
+                 bool backwards, double budget,
+                 std::unordered_set<Id> *pending = nullptr) {
     Side &side = backwards ? back : front;
     side.reset();
     for (Id i = 0; i < nodes.size(); i++) {
@@ -144,6 +146,8 @@ class Graph {
       side.pq.pop();
       if (cost != side.labels[u].cost)
         continue;
+      if (pending && pending->erase(u) && pending->empty())
+        break;
       neighbors(u, backwards, [&](Id v, Id arc) {
         auto d = cost + metric.weight(edges[arc]);
         if (d <= budget && d < side.labels[v].cost)
@@ -385,22 +389,28 @@ public:
     }
     return result;
   }
-  // A missed charger constrains the drive from the current position.
-  // There is no requirement to be able to drive back to that position.
+  // One bounded Dijkstra expansion connects a fixed endpoint to many
+  // stations. A reverse search returns paths in forward driving order.
   py::dict approaches(Id origin, const std::vector<Id> &stations,
-                      const F64 &table, double limit) {
+                      const F64 &table, double limit, bool backwards) {
     check(origin);
     if (!std::isfinite(limit) || limit < 0)
       throw std::invalid_argument("Invalid approach limit");
-    from_path(Metric(table), {origin}, false, limit);
-    py::dict result;
-    for (auto v : stations) {
+    for (auto v : stations)
       check(v);
-      if (front.cost(v) > limit)
+    py::dict result;
+    if (stations.empty())
+      return result;
+    std::unordered_set<Id> pending(stations.begin(), stations.end());
+    from_path(Metric(table), {origin}, backwards, limit, &pending);
+    const Side &side = backwards ? back : front;
+    for (auto v : stations) {
+      if (side.cost(v) > limit)
         continue;
       std::vector<Id> path;
-      front.trace(v, path);
-      std::reverse(path.begin(), path.end());
+      side.trace(v, path);
+      if (!backwards)
+        std::reverse(path.begin(), path.end());
       result[py::int_(v)] = py::cast(path);
     }
     return result;
@@ -415,6 +425,8 @@ PYBIND11_MODULE(_evroads, m) {
       .def("distances", &Graph::distances)
       .def("energy_path", &Graph::energy_path)
       .def("access", &Graph::access)
-      .def("approaches", &Graph::approaches)
+      .def("approaches", &Graph::approaches, py::arg("origin"),
+           py::arg("stations"), py::arg("table"), py::arg("limit"),
+           py::arg("backwards") = false)
       .def("snap", &Graph::snap);
 }
