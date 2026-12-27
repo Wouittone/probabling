@@ -213,3 +213,88 @@ def test_published_field_predictions_match_existing_paths_and_observations(study
         round(rate["mae"], 4)
         == previous["all_routed"]["battery_kwh"]["constant_rate"]["mae"]
     )
+
+
+def test_published_road_energy_reconciles_every_vehicle_class_and_cell(study):
+    import csv
+    import gzip
+
+    from probabling.continent.graph import CLASSES
+
+    root = Path("benchmarks/north-america")
+    data = root / "routee"
+    report = json.loads((data / "energy.json").read_bytes())
+    audit = json.loads((root / "audit.json").read_bytes())
+    graph = audit["graph"]
+    assert report["graph"] == graph and report["terrain"]
+    assert report["library_revision"] == study["REVISION"]
+    assert report["release"] == study["RELEASE"]
+    assert report["models"] == {k: v[0] for k, v in study["MODELS"].items()}
+    assert report["hour"] == 12 and report["reach"] == 0.999
+    assert report["energy_multiplier"] == Driving(Trip(curve="leaf")).factor
+    profiles = report["profiles"]
+    assert profiles.keys() == study["MODELS"].keys()
+    with gzip.open(root / "charger-access.csv.gz", "rt") as file:
+        roads = {
+            r["id"]: (int(r["arcs"]), int(r["dm"]))
+            for r in csv.DictReader(file)
+            if r["curve"] == "leaf" and r["mode"] == "normal"
+        }
+    cells = {curve: {} for curve in profiles}
+    with gzip.open(data / "energy.csv.gz", "rt") as file:
+        for record in csv.DictReader(file):
+            curve, cell = record.pop("curve"), record.pop("id")
+            assert cell not in cells[curve]
+            row = {
+                k: float(v) if k.endswith("_kwh") else int(v) for k, v in record.items()
+            }
+            assert (row["arcs"], row["dm"]) == roads[cell]
+            cells[curve][cell] = row
+    for name, profile in profiles.items():
+        total = profile["all"]
+        assert total["arcs"] == graph["arcs"]
+        assert profile["cells"] == len(roads) == 2539
+        assert cells[name].keys() == roads.keys()
+        assert profile["classes"].keys() == set(CLASSES)
+        for road, counts in profile["classes"].items():
+            assert counts["dm"] / 10000 == pytest.approx(
+                audit["audit"]["km_per_class"][road], abs=0.051
+            )
+        recorded = audit["audit"]["model_kwh_per_100_directed_km"][name]
+        for mode in ("normal", "eco"):
+            kwh_per_100 = total[mode + "_planner_kwh"] * 1_000_000 / total["dm"]
+            assert kwh_per_100 == pytest.approx(recorded[mode], abs=0.000051)
+        for group in (profile["classes"], cells[name]):
+            summed = Counter()
+            for row in group.values():
+                summed.update(row)
+                assert 0 <= row["opposite_dm"] <= row["changed_dm"] <= row["dm"]
+                assert 0 <= row["changed_arcs"] <= row["arcs"]
+                for mode in ("normal", "eco"):
+                    assert 0 <= row[mode + "_negative_arcs"] <= row["arcs"]
+                    assert 0 <= row[mode + "_negative_dm"] <= row["dm"]
+                    assert (
+                        0
+                        <= row[mode + "_above_dm"]
+                        <= row["dm"] - row[mode + "_negative_dm"]
+                    )
+                    planner = row[mode + "_planner_kwh"]
+                    external = row[mode + "_routee_kwh"]
+                    assert planner > 0
+                    assert row[mode + "_absolute_kwh"] + 2e-8 >= abs(planner - external)
+                for model in ("planner", "routee"):
+                    delta = row[f"normal_{model}_kwh"] - row[f"eco_{model}_kwh"]
+                    assert row[model + "_saving_kwh"] == pytest.approx(delta, abs=2e-8)
+                    if row["changed_dm"] == 0:
+                        assert delta == 0
+            assert summed.keys() == total.keys()
+            for key, value in total.items():
+                if key.endswith("_kwh"):
+                    assert summed[key] == pytest.approx(
+                        value, rel=1e-12, abs=len(group) * 1e-8
+                    )
+                else:
+                    assert summed[key] == value
+    for cell in roads:
+        for k in ("changed_dm", "changed_arcs"):
+            assert cells["leaf"][cell][k] == cells["model3"][cell][k]

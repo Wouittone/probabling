@@ -171,6 +171,17 @@ a claim that the assumed 8% log-scale energy spread covers the true tail.
 Contains information licensed under the
 [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
 
+### Road-level comparison with RouteE
+
+We applied the Leaf and Model 3 RouteE-Powertrain forests to
+[every directed road link](../benchmarks/north-america/routee/README.md#whole-network-comparison).
+The two models agree on aggregate savings from slower cruising, but the
+planner predicts 19.11 versus 11.20 Wh/km saved for the Leaf and 12.34
+versus 3.55 for the Model 3 on roads where speed changes. Differences
+are especially large at low speeds. These families differ in model year
+or trim. We retained the road-load coefficients and checked both models
+against [observations in Michigan](#battery-and-trip-measurements-in-michigan).
+
 ### Constant-speed tests in Arizona
 
 [Shirk and Wishart (2015)](https://doi.org/10.4271/2015-01-1190)

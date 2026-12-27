@@ -38,6 +38,12 @@ charge. Both pages use only the results checked into this directory.
   See [errors by cell and fold](limit-folds.csv.gz) and the
   [speed assessment](../../docs/calibration.md). A modeled speed cannot
   establish what is legal on an untagged road.
+* [RouteE-Powertrain](routee/README.md#whole-network-comparison) compared
+  the two energy models at matching speeds and grades on every link for
+  two vehicle families. The mean absolute gap was 82.9 Wh/km for the
+  Leaf and 70.1 for the Model 3 at normal speed. The largest differences
+  occurred on residential roads. Both models predict aggregate savings
+  at eco speed, with very different magnitudes.
 * [DC access](charger-access.json) covers every directed link and
   48,330,247 physical junctions with at least one incoming or outgoing
   road. It includes one-way sources, sinks and small disconnected islands.
