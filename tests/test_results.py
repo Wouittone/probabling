@@ -108,7 +108,18 @@ def check_summary(summary, rows):
             assert result["median_eur_saved"] is None
 
 
-@pytest.mark.parametrize("suite", ["urban", "low-soc/urban", "trips", "grid", "long"])
+@pytest.mark.parametrize(
+    "suite",
+    [
+        "urban",
+        "low-soc/urban",
+        "trips",
+        "grid",
+        "long",
+        "holdout/low-soc/urban",
+        "holdout/trips",
+    ],
+)
 def test_results_match_each_measurement_and_endpoint(suite):
     prefix = DATA / suite
     meta = load(prefix.with_suffix(".json"))
@@ -117,12 +128,15 @@ def test_results_match_each_measurement_and_endpoint(suite):
     assert meta["graph"] == load(DATA / "audit.json")["graph"]
     assert meta["stations_sha256"] == load(DATA / "urban.json")["stations_sha256"]
     assert meta["samples"] == 4096 and meta["seed"] == 42
+    held_out = suite.startswith("holdout/")
+    assert meta.get("holdout", False) == held_out
     assert meta.get("initial_soc", 0.8) == (0.03 if "low-soc" in suite else 0.8)
     if suite == "grid":
         pairs = read(DATA / "pairs.csv")
         keys = {f"{r['latitude']}/{r['longitude']}": r["kind"] for r in pairs}
     else:
-        pairs = read(DATA.parent / (prefix.name + ".csv"))
+        directory = DATA.parent / "holdout" if held_out else DATA.parent
+        pairs = read(directory / (prefix.name + ".csv"))
         keys = {r["id"]: r["region"] for r in pairs}
     assert meta["pairs"] == len(keys) == len(pairs) == len(roads)
     assert {r["id"] for r in roads} == set(keys)
