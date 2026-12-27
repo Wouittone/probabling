@@ -1,0 +1,80 @@
+{
+  "source": "gsoh/VED@6baa4963782d515a67d32a5490bd5d11f5d9bf0d",
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "terrain": true,
+  "first_calibration_day": "2018-05-01",
+  "first_test_day": "2018-07-01",
+  "traffic_vehicles_before_matching": {
+    "fit": 262,
+    "calibrate": 153,
+    "unseen": 41
+  },
+  "excluded_traffic_fragments": {
+    "cadence": 1660,
+    "short": 1612,
+    "outside_partition": 1768,
+    "missing": 2
+  },
+  "routing_exclusions": {
+    "fit/same_junction": 23,
+    "calibrate/same_junction": 5,
+    "unseen/same_junction": 5
+  },
+  "routed": {
+    "fit": 2088,
+    "calibrate": 580,
+    "unseen": 283,
+    "ev": 92
+  },
+  "fit": {
+    "pooled_ratio": 0.955852,
+    "upper_multiplier": 1.898061,
+    "rank": 552,
+    "strata": 24
+  },
+  "unseen": {
+    "observed_km": 1837.3,
+    "observed_mean_minutes": 9.3884,
+    "default": {
+      "mae_minutes": 2.6316,
+      "bias_minutes": -0.6267,
+      "mean_p95_minutes": 10.216,
+      "p95_coverage": 0.7703,
+      "p95_pinball_minutes": 1.3762
+    },
+    "local": {
+      "mae_minutes": 2.5596,
+      "bias_minutes": -0.8488,
+      "mean_p95_minutes": 18.8185,
+      "p95_coverage": 0.947,
+      "p95_pinball_minutes": 1.3045
+    }
+  },
+  "ev": {
+    "observed_km": 561.1,
+    "observed_mean_minutes": 10.7564,
+    "default": {
+      "mae_minutes": 2.9267,
+      "bias_minutes": -1.7803,
+      "mean_p95_minutes": 10.5228,
+      "p95_coverage": 0.6522,
+      "p95_pinball_minutes": 1.9394
+    },
+    "local": {
+      "mae_minutes": 2.8614,
+      "bias_minutes": -2.1062,
+      "mean_p95_minutes": 19.1474,
+      "p95_coverage": 0.9565,
+      "p95_pinball_minutes": 0.8305
+    }
+  }
+}

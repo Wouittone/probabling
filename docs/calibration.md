@@ -262,6 +262,57 @@ covered 69.6% and 89.9% of those 69 cases. We retained the full comparison
 and did not apply either local fit to other regions. See the
 [aggregate measurements and fitted parameters](../benchmarks/field.json).
 
+Temperature changes are one plausible source of distribution shift between
+the two periods. [Yuksel and Michalek](https://doi.org/10.1021/es505621s)
+found regional differences in EV efficiency and range associated with
+temperature. These fragments cannot isolate that effect from trip selection,
+different routes, historical sensor reporting or vehicle configuration.
+
+### Can other vehicles improve local travel-time estimates?
+
+We followed up the Michigan undercoverage with a separate traffic sample
+from the same dataset. The three battery EVs were excluded from fitting
+and quantile calibration. All other vehicles contribute only timing,
+speed and endpoint data. The [experiment](../scripts/continent/local_traffic.py)
+selects one quarter of trip keys by CRC32 and withholds a fifth of vehicle
+IDs by another deterministic split. Each observation is a whole cropped
+fragment. The time and distance checks are the same as for the EVs.
+
+1. Use 2,088 routed fragments before May 2018 to estimate the median ratio
+   of observed minutes to predicted minutes. Group predictions by modeled
+   duration, modeled average speed and weekday commuting hours. Shrink
+   each group median towards the overall median of 0.956 with the weight
+   of 20 observations. Call this point correction f.
+2. Score 580 May and June fragments by observed minutes divided by
+   (f × predicted p95). Select the 552nd smallest score, where
+   552 = ceil(0.95 × 581). The local upper estimate is
+   1.898 × f × predicted p95. The point estimate is f × predicted minutes.
+3. Test on later drives from the withheld vehicles and then on the same
+   92 later Leaf fragments. Compare the mean absolute time error, the mean
+   upper estimate, coverage and the 0.95 quantile loss. The loss charges
+   0.95 minutes per minute late and 0.05 per minute early relative to the
+   bound. A smaller value rewards useful bounds without favoring arbitrarily
+   wide ones.
+
+| Evaluation group | Model | MAE (min) | Mean p95 (min) | Coverage | Quantile loss (min) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 283 other drives | Continental | 2.63 | 10.22 | 77.0% | 1.38 |
+| 283 other drives | Local | 2.56 | 18.82 | 94.7% | 1.30 |
+| 92 EV drives | Continental | 2.93 | 10.52 | 65.2% | 1.94 |
+| 92 EV drives | Local | 2.86 | 19.15 | 95.7% | 0.83 |
+
+Coverage improved substantially at the price of wider allowances.
+Average signed error on the EV panel worsened from −1.78 to −2.11
+minutes. The EV outcomes had already been inspected before this follow-up.
+The rank calculation follows the split conformal method of
+[Lei et al.](https://doi.org/10.1080/01621459.2017.1307116) and
+[Angelopoulos and Bates](https://doi.org/10.1561/2200000101).
+Trips from the same vehicle or different seasons can violate exchangeability,
+so no formal 95% coverage guarantee is asserted. This local correction is
+an exploratory evaluation only. The shipped planner retains the original
+hourly prior. [Full local results](../benchmarks/local-traffic.json)
+include exclusions and both test populations.
+
 ## Reproduction
 
 The data source URLs, checksums and commit IDs are in
@@ -274,6 +325,7 @@ uv run --group continent python scripts/continent/calibrate.py
 uv run --group continent python scripts/continent/laboratory.py
 # The next check requires 7z and the compiled North America graph.
 uv run --group continent python scripts/continent/field.py
+uv run --group continent python scripts/continent/local_traffic.py
 uv run --group continent pytest -q
 ```
 
