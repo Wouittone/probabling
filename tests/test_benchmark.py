@@ -127,3 +127,35 @@ def test_sensitivity_reconstructs_every_paired_contrast():
         assert report == {"changes": sensitivity["CASES"][case][1], **result}
     with pytest.raises(ValueError, match="Unpaired"):
         sensitivity["contrast"](indexed["default"], {})
+
+
+def test_saved_vehicle_comparisons_choose_best_eligible_routes():
+    import csv
+
+    with open("benchmarks/north-america/demo.csv") as f:
+        rows = list(csv.DictReader(f))
+    assert (
+        len({(r["curve"], r["vot"], r["max_stops"]) for r in rows}) == len(rows) == 64
+    )
+    for row in rows:
+        eligible = [
+            opt
+            for opt in rows
+            if row["curve"] == opt["curve"]
+            and opt["status"] == "ok"
+            and (not row["max_stops"] or int(opt["stops"]) <= int(row["max_stops"]))
+        ]
+        if row["status"] != "ok":
+            assert not eligible and not row["score"]
+            continue
+        score = float(row["score"])
+        assert float(row["reach"]) >= 0.999
+        assert not row["max_stops"] or int(row["stops"]) <= int(row["max_stops"])
+        assert score <= float(row["single_run_score"]) + 1e-5
+        assert score == pytest.approx(
+            min(
+                float(opt["euros"]) + float(row["vot"]) * float(opt["minutes"])
+                for opt in eligible
+            ),
+            abs=3e-6,
+        )
