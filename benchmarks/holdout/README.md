@@ -112,3 +112,26 @@ following rules. No preset will be refitted on these observations.
   Report power and duration errors and missing data. Compare against
   the measured family and annual variants with care. Pack sizes, trims,
   charger limits, markets and thermal conditions differ.
+
+## Selection by driving time through a charger
+
+The [via-site panel](../via.csv) fixes 24 new pairs before designing
+the implementation. It includes ten US, six Canadian, five Mexican and
+three Central American or Caribbean journeys. These city coordinates are
+approximate. The choices deliberately include sparsely served regions.
+No results on these pairs informed their selection.
+
+Use the same settings as the multi-leg trial, with the one-percentage-point
+joint charge pass in **both** runs. Compare that control with an additional
+search that considers stations whose fastest directed drive from origin to
+site to destination adds up to 60 nominal minutes to the fastest road
+route. Include both driveway traversals. This allowance screens individual
+candidate sites. It is independent of the user's fallback tolerances.
+Retain all earlier proposals. Use shortcuts and landmarks for both
+planner runs. Freeze the implementation before scoring the 96 requests.
+
+Report changes in stops, failures, latency and generalized cost with
+a one-cent tie threshold. Score the winners again with seed 17819.
+Compare both runs separately against the existing independent 100-step
+battery-state Dijkstra on its own list of charging sites using landmarks.
+Report earlier losses, if revisited, as development examples only.
