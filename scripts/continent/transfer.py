@@ -42,9 +42,9 @@ def key(year, make, name):
     return int(year), clean(make), clean(name)
 
 
-def road_loads():
+def road_loads(sources=SOURCES, *, include_mass=False):
     loads = defaultdict(set)
-    for name in SOURCES:
+    for name in sources:
         if not name.endswith(".xlsx"):
             continue
         wb = load_workbook(VALIDATION / name, read_only=True)
@@ -52,6 +52,8 @@ def road_loads():
             rows = wb.active.values
             names = next(rows)
             columns = [names.index(c) for c in COEFFICIENTS]
+            if include_mass:
+                columns.append(names.index("Equivalent Test Weight (lbs.)"))
             for row in rows:
                 if (
                     row[names.index("Test Fuel Type Description")] == "Electricity"
@@ -70,11 +72,11 @@ def road_loads():
     return loads
 
 
-def labels():
+def labels(years=("2025", "2026")):
     results = defaultdict(list)
     with (VALIDATION / "nrc.csv").open(encoding="latin-1") as stream:
         for row in csv.reader(stream):
-            if row and row[0] in ("2025", "2026"):
+            if row and row[0] in years:
                 results[key(*row[:3])].append(
                     (row[1], row[2], float(row[7]), float(row[8]))
                 )
