@@ -229,3 +229,11 @@ def test_planner_increases_targets_and_respects_maximum_stops_with_conditions():
     if fixed:
         assert all(leg.target == 0.8 * req.capacity for leg in fixed.legs[1:])
     assert not planner.solve(0, 6, replace(req, max_stops=4)).alternatives
+
+
+def test_inventory_discards_dominated_floors_on_long_routes():
+    state = Inventory()
+    for _ in range(50):
+        state = state.advance(15, np.array([3, 10]))
+        assert len(state.stocks) == 1
+        assert np.allclose(state.safe, [5, 1.5])

@@ -3,7 +3,8 @@
 import math
 import zlib
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import lru_cache, partial
+from weakref import proxy
 
 import numpy as np
 
@@ -76,11 +77,17 @@ class Weather:
         # Bound retained scenario vectors on long journeys. Caches are local
         # to a request and independent of the order in which paths are tested.
         size = max(8, 4_000_000 // self.req.samples)
-        self._shared = lru_cache(maxsize=5)(self._normal)
-        self._field = lru_cache(maxsize=size // 4)(self._cell)
-        self._surface = lru_cache(maxsize=size)(self._rolling)
-        self._road = lru_cache(maxsize=size)(self._demand)
-        self.session = lru_cache(maxsize=max(2, size // 20))(self._session)
+
+        # Avoid a self -> cache -> bound method -> self cycle. A batch
+        # can otherwise retain many entire sets of driving tables until GC.
+        def cached(method, count):
+            return lru_cache(maxsize=count)(partial(method, proxy(self)))
+
+        self._shared = cached(Weather._normal, 5)
+        self._field = cached(Weather._cell, size // 4)
+        self._surface = cached(Weather._rolling, size)
+        self._road = cached(Weather._demand, size)
+        self._cached_session = cached(Weather._session, max(2, size // 20))
 
     def _normal(self, key):
         seed = np.random.SeedSequence(
@@ -116,7 +123,11 @@ class Weather:
         shock = self._shock("rolling", (location, road), shared_variance=0.25)
         return mean_one(shock, self.settings.rolling_relative_sd) - 1
 
-    def _session(self, station, visit=0):
+    def session(self, station, visit=0):
+        """Draw a coherent power curve for each visit at this connector."""
+        return self._cached_session(station, visit)
+
+    def _session(self, station, visit):
         c = self.settings
         location = tuple(int(v) for v in self.network.coords[station.node] // CELL)
         temperature = self._field(location)[0] + c.pack_warming_c
@@ -139,10 +150,8 @@ class Weather:
 
         access = sum(s.meters for s in (leg.station, leg.destination) if s)
         ids = np.asarray(leg.arcs, dtype=np.uint32).tobytes()
-        return (
-            self._road(ids, leg.mode, leg.cruise)
-            + self.driving.approach(access)[ENERGY]
-        )
+        road = self._road(ids, leg.mode, leg.cruise)
+        return road + self.driving.approach(access)[ENERGY] if access else road
 
     def _demand(self, arc_bytes, mode, cruise):
         from .search import Leg

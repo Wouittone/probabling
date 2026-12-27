@@ -139,3 +139,15 @@ def test_shared_temperature_couples_charging_to_consumption():
     a = f.demand(leg(0))
     kw = f.session(station(1, 350)).power_kw(0.5)
     assert np.corrcoef(a, kw)[0, 1] < -0.99
+
+
+def test_request_caches_do_not_retain_completed_routes():
+    import weakref
+
+    env = field(Conditions())
+    env.demand(leg(0))
+    env.session(station(1))
+    handle = weakref.ref(env)
+    del env
+    assert handle() is None
+    assert field(Conditions()).session(station(1)).power_kw(0.5).std() > 0

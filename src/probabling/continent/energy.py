@@ -72,9 +72,11 @@ class Inventory:
     leg: float | np.ndarray = math.inf
 
     def advance(self, target, demand, extra=0.0):
-        stocks = tuple((kwh, used + demand) for kwh, used in self.stocks) + (
-            (target, demand),
-        )
+        # A newer floor of at least the same size dominates the old one
+        # for every nonnegative draw. Drop these terms on long itineraries.
+        stocks = tuple(
+            (kwh, used + demand) for kwh, used in self.stocks if kwh > target
+        ) + ((target, demand),)
 
         def bound(reserve):
             return np.maximum.reduce(
