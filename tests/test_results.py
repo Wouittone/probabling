@@ -727,3 +727,41 @@ def test_direct_connection_results_match_controls_replay_and_reference(
     name, monkeypatch
 ):
     verify_sequence_panel(DATA / "sequences", name, monkeypatch)
+
+
+def test_joint_charge_grid_and_independent_reference_on_all_multileg_trips(monkeypatch):
+    root = DATA / "multileg"
+    verify_sequence_panel(root, "multileg", monkeypatch)
+    totals = load(root / "paired.json")["multileg"]
+    assert totals["requests_with_grid_seeds"] == totals["statuses"]["ok"] == 73
+    assert totals["extra_evaluations"] == 133
+    assert totals["change_in_stops"] == 0
+    for population in ("original_draws", "replay"):
+        assert totals[population]["lower"] == 9
+        assert totals[population]["tied"] == 64
+        assert totals[population]["higher"] == 0
+    losses = set()
+    for control, trial, ref in zip(
+        read(root / "control/multileg.csv"),
+        read(root / "joint/multileg.csv"),
+        read(root / "reference/multileg-battery-dijkstra.csv"),
+        strict=True,
+    ):
+        for k in ("id", "curve", "direct_status"):
+            assert control[k] == trial[k] == ref[k]
+        assert control["score"] == ref["planner_score"]
+        assert control["status"] == trial["status"]
+        assert control["stops"] == trial["stops"]
+        assert trial["grid_original_score"] == control["score"]
+        assert int(trial["grid_extra_evaluations"]) <= int(trial["grid_seeds"])
+        if trial["status"] == "ok":
+            assert int(trial["stops"]) > 0 and int(trial["grid_seeds"]) > 0
+            assert float(trial["score"]) <= float(control["score"])
+        else:
+            assert trial["range_status"] == "exhausted" and not ref["reference_score"]
+        if ref["reference_score"]:
+            assert 0.999 <= float(ref["reference_reach"]) <= 1
+            assert len(ref["stations"].split()) == int(ref["reference_stops"])
+            if float(ref["reference_score"]) + 0.01 < float(trial["score"]):
+                losses.add((trial["id"], trial["curve"]))
+    assert losses == {("detroit-louisville", "leaf"), ("puebla-guadalajara", "model3")}

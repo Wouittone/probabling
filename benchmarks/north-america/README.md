@@ -282,6 +282,17 @@ by both. The loss was 9.03%. The second search increased p95 from 14.73
 to 21.87 seconds. The paired results include separate replays of the
 named and earlier intercity workloads and the two remaining losses.
 
+### Joint charge targets
+
+On [80 additional requests](multileg/README.md) with adaptive speed and
+direct station links, `--charge-step 1` improved nine scores, tied 64
+within a cent and left seven failures. The same counts held on a second
+simulation seed. Median improvement among wins was €0.22. Against
+battery-state Dijkstra, the expanded planner won 56 comparisons, lost
+two, found 15 additional plans and shared seven failures. The largest
+loss was 12.17% for the Model 3 from Puebla to Guadalajara. Choosing
+how much to charge cannot recover every missed stop sequence.
+
 ### Independent checks and limitations
 
 * On the [35 named pairs](../trips.csv), the planner beat
