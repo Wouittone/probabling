@@ -209,6 +209,9 @@ def evaluate(planner, src, dst, req, replay=True):
     }
     if "snap_m" in outcome.diagnostics:
         row["origin_snap_m"], row["destination_snap_m"] = outcome.diagnostics["snap_m"]
+    if summary := outcome.diagnostics.get("adaptive_speed"):
+        row["original_score"] = summary["original_score"]
+        row["speed_evaluations"] = summary["extra_evaluations"]
     if "range_search" in outcome.diagnostics:
         check = outcome.diagnostics["range_search"]
         row["range_status"] = check["status"]
@@ -230,6 +233,11 @@ def evaluate(planner, src, dst, req, replay=True):
     if outcome.alternatives:
         winner = outcome.alternatives[0]
         row.update({name: winner[name] for name in METRICS})
+        if req.adaptive_speed:
+            row["adaptive_legs"] = sum(leg.mode == "adaptive" for leg in winner.legs)
+            original = row.get("original_score")
+            if original is not None and winner["score"] > original + 1e-7:
+                raise ValueError("A retained speed plan was lost during ranking")
         if req.ac_kw is not None:
             ac = [
                 step["station"]
@@ -344,6 +352,7 @@ def run(args):
             ac_kw=args.ac_kw,
             ac_plug=args.ac_plug,
             eco_kmh=args.eco_kmh,
+            adaptive_speed=args.adaptive_speed,
             energy_sigma=args.energy_sigma,
             use_terrain=not args.flat,
             max_stops=args.max_stops,
@@ -434,6 +443,7 @@ def run(args):
         "ac_kw": args.ac_kw,
         "ac_plug": args.ac_plug,
         "eco_kmh": args.eco_kmh,
+        "adaptive_speed": args.adaptive_speed,
         "stations_ac_sha256": settings.get("stations_ac_sha256"),
         "power_factor": args.power_factor,
         "consumption_factor": args.consumption_factor,
@@ -509,6 +519,7 @@ if __name__ == "__main__":
     p.add_argument("--ac-kw", type=float)
     p.add_argument("--ac-plug", choices=sorted(AFDC_AC.values()))
     p.add_argument("--eco-kmh", type=float)
+    p.add_argument("--adaptive-speed", action="store_true")
     p.add_argument("--flat", action="store_true")
     p.add_argument("--consumption-factor", type=float, default=Trip.consumption_factor)
     p.add_argument("--energy-sigma", type=float, default=Trip.energy_sigma)
