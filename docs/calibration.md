@@ -148,6 +148,59 @@ short hills or assign ground elevation to a bridge or tunnel. Compare the
 same request with `--flat` to quantify sensitivity. The grade model has no
 terrain-matched vehicle observations in this release.
 
+## Missing speed limits across North America
+
+The compiler found numeric caps on 16,148,079 of 116,947,851 directed
+links. The other 100,799,772 retain an explicit assumed-speed flag.
+The [calibration](../scripts/continent/limits.py) groups links by
+one-degree cell, road class and ramp status. It estimates a discrete
+distribution of limits for each class and ramp status over the whole
+network, adding one observation at the class default. Each local
+histogram then receives 50 observations distributed according to that
+prior. The planner uses the smaller of the class default and the local
+10th percentile wherever the cap is missing. This favors lower estimates.
+The [graph audit](../benchmarks/north-america/audit.json) checks that
+the fit preserved every explicit cap and never raised an assumed cap.
+
+The production of `fitted.bin` uses four training folds and one test fold,
+organized by OSM way ID modulo five. The separate
+[cross-validation](../scripts/continent/check_limits.py) rotated the test
+fold through all five values, refitting both priors and local distributions
+each time. Each label was predicted once, with all directions and turn
+copies of the same way withheld. Fold zero reproduced the original fit.
+The additional cold-start comparison also removed every training
+observation from the test link's cell, then used the conservative cap
+from the remaining class prior. The cross-validation leaves the graph
+and its index untouched.
+
+| Held-out prediction | MAE km/h | Above limit | More than 10 km/h above | 10th percentile loss km/h | Above limit by distance |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Class default | 12.32 | 31.62% | 9.81% | 3.72 | 14.88% |
+| Local median | 7.78 | 24.69% | 12.91% | 3.79 | 12.61% |
+| Local 10th percentile | 13.09 | 3.88% | 1.47% | 1.69 | 1.89% |
+| Planner's conservative cap | 15.12 | 3.80% | 1.30% | 1.83 | 1.82% |
+| Conservative cap without local labels | 18.08 | 6.00% | 1.53% | 2.24 | 2.94% |
+
+The first four measures give equal weight to each directed link. The
+last weights by directed length including turn copies. Following
+[Gneiting (2011)](https://doi.org/10.1198/jasa.2011.r10138), the quantile
+loss charges 0.9 per km/h above the label and 0.1 per km/h below it.
+The median minimized absolute error here, but had the highest share of
+overestimates greater than 10 km/h. The extra class ceiling reduced
+large overestimates slightly at the cost of more underestimates.
+
+The OSM tags are an imperfect reference. A recorded cap can be out of
+date. A missing tag can follow a different pattern from tagged roads.
+Only 1,881 of 2,539 occupied cells contain any numeric labels. A low
+overestimate rate cannot establish legality on the other roads. The
+results are available [by fold](../benchmarks/north-america/limit-folds.json)
+and [by cell](../benchmarks/north-america/limit-folds.csv.gz). Reproduce
+them after the [graph build](north-america.md#build-the-network) with
+
+```sh
+uv run --locked --group continent python scripts/continent/check_limits.py
+```
+
 ## Travel-time uncertainty
 
 Yu, Yin and Zhu describe the [PeMSD7 sensor panel](https://arxiv.org/abs/1709.04875)
