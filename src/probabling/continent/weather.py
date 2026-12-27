@@ -24,10 +24,17 @@ def acceptance(temperature_c):
     return COLD_RATIO ** (np.maximum(0, 23 - np.asarray(temperature_c)) / 30)
 
 
+def log_sd(relative_sd):
+    """Convert SD / arithmetic mean to the log SD of a positive multiplier."""
+    if not 0 <= relative_sd < math.inf:
+        raise ValueError("Relative SD must be finite and nonnegative")
+    return math.sqrt(math.log1p(relative_sd * relative_sd))
+
+
 def mean_one(z, relative_sd):
     """Positive noise parameterized by SD divided by the arithmetic mean."""
-    variance = math.log1p(relative_sd**2)
-    return np.exp(math.sqrt(variance) * z - 0.5 * variance)
+    sigma = log_sd(relative_sd)
+    return np.exp(sigma * z - 0.5 * sigma**2)
 
 
 @dataclass(frozen=True)

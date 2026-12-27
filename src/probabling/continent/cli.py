@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 from datetime import date
 from pathlib import Path
 from time import perf_counter
@@ -12,7 +13,7 @@ from .clock import instant
 from .driving import Trip
 from .graph import Network
 from .stations import AFDC_AC, COMPATIBLE
-from .weather import Conditions
+from .weather import Conditions, log_sd
 
 CONDITION_OPTIONS = {
     "temperature_c": "ambient temperature in °C",
@@ -176,6 +177,18 @@ def parser():
     p.add_argument(
         "--reach", type=float, default=0.999, help="minimum energy reliability"
     )
+    residual = p.add_mutually_exclusive_group()
+    residual.add_argument(
+        "--energy-sigma",
+        type=float,
+        default=Trip.energy_sigma,
+        help="log SD of residual consumption after accounting for road conditions",
+    )
+    residual.add_argument(
+        "--energy-relative-sd",
+        type=float,
+        help="SD / mean of residual consumption at fixed conditions, e.g. 0.08 for 8%%",
+    )
     for option, unit in {
         "home_price": "EUR per grid kWh at home",
         "public_price": "EUR per public kWh at the connector",
@@ -186,7 +199,6 @@ def parser():
         "traffic_scale": "multiplier on modeled congestion delay",
         "consumption_factor": "scale mean battery use including access and deviation",
         "hvac_kw": "extra cabin heating or cooling kW over nominal driving and station access time",
-        "energy_sigma": "standard deviation of the log consumption multiplier",
     }.items():
         p.add_argument(
             "--" + option.replace("_", "-"),
@@ -264,6 +276,9 @@ def request(args):
         ).total_seconds() / 60
     if opts.pop("professional"):
         opts["vot"] = 2.0
+    relative_sd = opts.pop("energy_relative_sd")
+    if relative_sd is not None:
+        opts["energy_sigma"] = log_sd(relative_sd)
     soc = opts.pop("soc")
     if soc is not None:
         cap = (
@@ -334,10 +349,12 @@ def show(result, seconds):
     print(f"{result.status} in {seconds:.3f} s on a loaded graph")
     if req.conditions:
         c = req.conditions
+        energy_sd = math.sqrt(math.expm1(req.energy_sigma**2))
         print(
             f"Assumed air temperature {c.temperature_c:g} ± {c.temperature_sd_c:g} °C • "
-            f"wind component SD {c.wind_sd_mps:g} m/s • charging power relative SD "
-            f"{c.power_relative_sd:.1%} before clipping at fixed temperature"
+            f"wind component SD {c.wind_sd_mps:g} m/s • "
+            f"residual energy SD {energy_sd:.2%} at fixed road conditions • "
+            f"charging power SD {c.power_relative_sd:.1%} at fixed temperature before the cap"
         )
     if req.hvac_kw:
         print(
@@ -403,6 +420,11 @@ def show(result, seconds):
                 f"energy {winner['kwh']:.1f} ± {winner['kwh_sd']:.1f} kWh • "
                 f"breaks {winner['pause']:.1f} ± {winner['pause_sd']:.1f} min"
             )
+            if winner["reach_mc_se"] is not None:
+                print(
+                    f"Trip reach {winner['reach']:.4%} • simulation SE "
+                    f"{100 * winner['reach_mc_se']:.4f} percentage points"
+                )
         for i, leg in enumerate(winner["legs"], 1):
             s = leg["station"]
             if s:
@@ -411,15 +433,31 @@ def show(result, seconds):
                 )
                 if req.conditions:
                     print(
-                        f"    Session at 50% SOC • {s['power_50_kw']:.1f} ± {s['power_50_kw_sd']:.1f} kW • "
+                        f"    Power at 50% SOC {s['power_50_kw']:.1f} ± {s['power_50_kw_sd']:.1f} kW • "
                         f"break {s['minutes']:.1f} ± {s['minutes_sd']:.1f} min including skipped plug-ins"
                     )
+                    if s["session_kw"] is not None:
+                        print(
+                            f"    Mean power during plug-ins {s['session_kw']:.2f} ± {s['session_kw_sd']:.2f} kW"
+                        )
             if req.conditions:
                 print(
                     f"  Leg {i} • {leg['kwh']:.2f} ± {leg['kwh_sd']:.2f} kWh • "
                     f"{leg['minutes']:.1f} ± {leg['minutes_sd']:.1f} min • "
                     f"conditional reach {leg['energy_confidence']:.4%}"
                 )
+                budget = leg["energy_budget"]
+                if budget["floor_margin_sd"] is not None:
+                    allowance = (
+                        " including diversion" if budget["allowance_mean_kwh"] else ""
+                    )
+                    print(
+                        f"    Departure {leg['target_kwh']:.2f} kWh "
+                        f"({budget['floor_margin_sd']:.2f} SD above mean{allowance}) • "
+                        f"this leg alone at {req.reach:.3%} needs "
+                        f"{budget['standalone_required_kwh']:.2f} kWh "
+                        f"({budget['standalone_required_sd']:.2f} SD)"
+                    )
         for i, item in enumerate(result.alternatives[1:]):
             print(f"{'BC'[i]} vs A • {explain(item, winner)}")
     elif result.status == "alert":

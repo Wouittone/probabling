@@ -154,7 +154,7 @@ footer p+p{margin-top:8px}
 </section>
 <section class="panel">
 <div class="row"><h2>Driving legs</h2><span class="cap" id="landscape"></span></div>
-<div class="table"><table><thead><tr><th>Leg</th><th>Profile</th><th>km</th><th>Driving</th><th>Rise / fall</th><th>Demand</th><th>Arrival</th><th>Reach</th></tr></thead><tbody id="legs"></tbody></table></div>
+<div class="table"><table><thead><tr><th>Leg</th><th>Profile</th><th>km</th><th>Driving</th><th>Rise / fall</th><th>Demand</th><th id="floorHeader" hidden>Departure floor</th><th id="needHeader" hidden>Needed alone</th><th>Arrival</th><th>Reach</th></tr></thead><tbody id="legs"></tbody></table></div>
 <p class="small" id="assumptions"></p>
 <div id="speeds" hidden>
 <div class="row"><h3>What slower cruising changes</h3>
@@ -457,18 +457,28 @@ function choose(i){
  });
  const terrain=data.evidence.uses_terrain;
  $('landscape').textContent=terrain?'Approximate terrain':'Flat-road model';
+ const budgets=v.legs.every(leg=>leg.energy_budget);
+ $('floorHeader').hidden=$('needHeader').hidden=!budgets;
+ const floor=(kwh,margin)=>kwh.toFixed(2)+' kWh'+(margin==null?'':'<br><small>'+margin.toFixed(2)+' SD</small>');
  $('legs').innerHTML=v.legs.map((leg,j)=>{
   const label=legLabel(j,v.legs.length);
   const climb=terrain?num(leg.ascent_m)+' / '+num(leg.descent_m)+' m':'—';
-  const values=[label,({normal:'Normal',steady:'Steady',eco:'Eco',range:'Min. energy',adaptive:'Adaptive'})[leg.profile],leg.km.toFixed(1),leg.minutes_sd==null?time(leg.minutes):plusSD(leg.minutes,leg.minutes_sd,'min'),climb,plusSD(leg.kwh,leg.kwh_sd,'kWh'),pct(leg.arrival_kwh/req.capacity),(100*leg.energy_confidence).toFixed(3)+'%'];
+  const values=[label,({normal:'Normal',steady:'Steady',eco:'Eco',range:'Min. energy',adaptive:'Adaptive'})[leg.profile],leg.km.toFixed(1),leg.minutes_sd==null?time(leg.minutes):plusSD(leg.minutes,leg.minutes_sd,'min'),climb,plusSD(leg.kwh,leg.kwh_sd,'kWh')];
+  if(budgets){
+   const b=leg.energy_budget;
+   values.push(floor(leg.target_kwh,b.floor_margin_sd),floor(b.standalone_required_kwh,b.standalone_required_sd));
+  }
+  values.push(pct(leg.arrival_kwh/req.capacity),(100*leg.energy_confidence).toFixed(4)+'%');
   return '<tr>'+values.map(value=>'<td>'+value+'</td>').join('')+'</tr>';
  }).join('');
  compareSpeeds(v.legs);
  const factors=[];
  if(req.conditions){
   const c=req.conditions;
+  if(budgets)factors.push('Departure floor is the planned minimum charge. Needed alone is the charge for '+(100*req.reach).toFixed(3)+'% reach on just this leg. Both margins measure standard deviations above mean demand including any diversion allowance. Joint reach also accounts for earlier surplus and shared weather.');
   factors.push('The ± values show one standard deviation. Leg reach is conditional on reaching all previous stops with the requested allowance. '+
     'Assumed air temperature '+plusSD(c.temperature_c,c.temperature_sd_c,'°C')+', wind component SD '+c.wind_sd_mps+' m/s, '+
+    'residual energy SD '+(100*Math.sqrt(Math.expm1(req.energy_sigma**2))).toFixed(2)+'% at fixed road conditions, '+
     'charging power SD '+(100*c.power_relative_sd).toFixed(1)+'% at fixed temperature before the station cap. '+
     'These inputs are scenarios. There is no live weather feed.');
  }

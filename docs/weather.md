@@ -40,6 +40,23 @@ weather variability or eliminate errors in the model. The distribution
 of costs and times can have a point mass from a skipped plug-in, and a
 power cap can make the power SD exactly zero.
 
+The CLI and HTML compare a **departure floor** with **needed alone** for
+each recommended leg. The floor is the planned minimum departure energy.
+Needed alone is the marginal quantile for the requested reach. Both
+margins use the mean and SD of the leg's demand **including** the modeled
+diversion allowance. They ignore earlier surplus, so compare them with
+the conditional and cumulative probabilities before interpreting a
+charging decision. Zero demand has no margin in SD units.
+
+In the JSON, each recommended leg includes `energy_budget` with
+`mean_kwh`, `sd_kwh`, `allowance_mean_kwh`, `floor_margin_sd`,
+`standalone_required_kwh` and `standalone_required_sd`. Its
+`energy_confidence` is conditional on previous successes,
+`reach_mc_se` is the Monte Carlo SE of that conditional estimate and
+`cumulative_reach` covers the trip up through this leg. The SE uses
+the paired probabilities before and after the leg. One draw alone
+cannot estimate this error.
+
 ## Controls
 
 Use the [built graph and continental environment](north-america.md).
@@ -57,6 +74,12 @@ probabling-na --from 37.7749,-122.4194 --to 34.0522,-118.2437 \
   --json artifacts/weather.json --html artifacts/weather.html
 ~~~
 
+To specify consumption uncertainty as a fraction of mean demand at
+fixed road conditions, use `--energy-relative-sd 0.08` for exactly 8%.
+This replaces `--energy-sigma`, which uses log units. The default log
+SD of 0.08 implies an arithmetic relative SD of about 8.013%. In either
+case, weather and surface variation add to the total spread.
+
 Equivalent settings are available in Python. Use `--legacy-model` or
 `Trip(conditions=None)` to reproduce the earlier shared consumption
 noise and fixed charging curves. The CLI rejects mixing legacy mode
@@ -65,10 +88,10 @@ with weather controls. The historical benchmark script takes
 
 ~~~python
 from probabling.continent.driving import Trip
-from probabling.continent.weather import Conditions
+from probabling.continent.weather import Conditions, log_sd
 
 baseline = Trip(curve="id4")
-cool = Trip(curve="id4", conditions=Conditions(
+cool = Trip(curve="id4", energy_sigma=log_sd(0.08), conditions=Conditions(
     temperature_c=5, temperature_sd_c=2, pack_warming_c=10,
     wind_east_mps=-4, power_relative_sd=0.03,
 ))

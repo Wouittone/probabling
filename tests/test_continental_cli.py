@@ -76,6 +76,10 @@ def test_defaults_and_overrides():
         "--via-minutes inf",
         "--energy-sigma 0",
         "--energy-sigma nan",
+        "--energy-relative-sd -0.02",
+        "--energy-relative-sd 0",
+        "--energy-relative-sd nan",
+        "--energy-relative-sd inf",
         "--consumption-factor inf",
         "--consumption-factor -1",
         "--deviation-km 2",
@@ -117,6 +121,17 @@ def test_deadline_uses_elapsed_time_across_offsets():
     assert req.confidence == 0.91 and req.deadline_validation == 0.99
     with pytest.raises(ValueError):
         request(p.parse_args(["--depart", "2026-03-08T01:55:00"]))
+
+
+def test_relative_consumption_sd_is_in_arithmetic_units():
+    import math
+
+    p = parser()
+    req = request(p.parse_args(["--energy-relative-sd", "0.35"]))
+    assert math.sqrt(math.expm1(req.energy_sigma**2)) == pytest.approx(0.35)
+    assert req == request(p.parse_args(["--energy-sigma", str(req.energy_sigma)]))
+    with pytest.raises(SystemExit):
+        p.parse_args(["--energy-sigma", "0.1", "--energy-relative-sd", "0.1"])
 
 
 def test_local_traffic_hour_includes_clock_changes_and_zone_boundaries():
