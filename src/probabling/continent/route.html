@@ -176,7 +176,7 @@ footer p+p{margin-top:8px}
 </section>
 <section class="panel" id="lab">
 <div><h2>Explore charging curves</h2>
-<p class="small">Change how much DC power the pack accepts. The saved routes stay the same.</p>
+<p class="small">Explore a fixed reference curve. Trip estimates above include any modeled variation in power.</p>
 <div class="controls">
 <div class="row"><label for="profile">Vehicle</label><select id="profile"></select></div>
 <div class="row"><label for="kw">Station</label><select id="kw"><option>50</option><option>100</option><option>150</option><option>250</option><option selected>350</option></select><span>kW</span></div>
@@ -227,6 +227,7 @@ function chargeProfile(vehicle,kw,factor,low,high){
 }
 function showJourney(data){
 const req=data.request, plans=data.alternatives;
+const plusSD=(x,sd,unit)=>x.toFixed(1)+(sd==null?'':' ± '+sd.toFixed(1))+' '+unit;
 observer?.disconnect();
 $('choices').replaceChildren();
 $('timeline').replaceChildren();
@@ -427,10 +428,10 @@ function choose(i){
    '. Remaining trip shown below. Total expected time from original departure is '+time(v.total_minutes_from_original_departure)+'.';
  }
  $('figures').innerHTML=[
- ['Expected arrival',timing,v.mean_arrival_local.slice(0,10)+' local'],
- ['Driving',time(v.drive),num(v.km)+' km'],
- ['Charging breaks',time(v.pause),'Includes waiting'],
- ['Energy used',v.kwh.toFixed(1)+' kWh','Nominal demand'],
+ ['Expected arrival',timing,v.mean_arrival_local.slice(0,10)+' local'+(v.minutes_sd==null?'':' · SD '+v.minutes_sd.toFixed(1)+' min')],
+ ['Driving',time(v.drive),num(v.km)+' km'+(v.drive_sd==null?'':' · SD '+v.drive_sd.toFixed(1)+' min')],
+ ['Charging breaks',time(v.pause),v.pause_sd==null?'Includes waiting':'SD '+v.pause_sd.toFixed(1)+' min with waits'],
+ ['Energy used',v.kwh.toFixed(1)+' kWh',v.kwh_sd==null?'Nominal demand':'SD '+v.kwh_sd.toFixed(1)+' kWh'],
  ['Energy reach',(100*v.reach).toFixed(3)+'%','Model estimate only']
  ].map(([label,value,note])=>'<div><div class="cap">'+label+'</div><div class="number">'+value+'</div><small>'+note+'</small></div>').join('');
  $('stopCount').textContent=v.stops+' stop'+(v.stops===1?'':'s');
@@ -446,8 +447,11 @@ function choose(i){
   const amount=p?'+'+(s.added_kwh/p).toFixed(1)+' kWh per session':'No plug-in in sampled trips';
   const duration=p?'<b>'+time(s.minutes/p)+'</b><small>per session</small>':'—';
   const chance=p>0&&p<1?'<small>Charged on '+(p*100).toFixed(2)+'% of simulated trips</small>':'';
+  const dispersion=s.minutes_sd==null?'':'<small>Break across trips · '+plusSD(s.minutes,s.minutes_sd,'min')+
+   '</small><small>At 50% SOC · '+plusSD(s.power_50_kw,s.power_50_kw_sd,'kW')+'</small>'+
+   (s.session_kw==null?'':'<small>Mean power while plugged in · '+plusSD(s.session_kw,s.session_kw_sd,'kW')+'</small>');
   const label=escapeText((s.label||s.id).replace(/^(.+), \1$/,'$1'));
-  b.innerHTML='<span class="marker">'+j+'</span><span class="description"><b>'+label+' · '+plugs[s.connector]+' '+s.kw+' kW'+(s.estimated_kw?' estimated':'')+'</b><small>'+pct(s.arrival_kwh/req.capacity)+' mean arrival · target '+pct(s.target_kwh/req.capacity)+' · '+amount+'</small>'+chance+'<small>'+(s.label?escapeText(s.id)+' · ':'')+s.coordinates.map(t=>t.toFixed(4)).join(', ')+' · '+num(s.access_m)+' m from junction</small><small>'+escapeText(s.reported_hours||'Hours unknown')+' · '+(s.verified?'Last confirmed '+escapeText(s.verified):'Date unknown')+'</small></span><span class="duration">'+duration+'</span>';
+  b.innerHTML='<span class="marker">'+j+'</span><span class="description"><b>'+label+' · '+plugs[s.connector]+' '+s.kw+' kW'+(s.estimated_kw?' estimated':'')+'</b><small>'+pct(s.arrival_kwh/req.capacity)+' mean arrival · target '+pct(s.target_kwh/req.capacity)+' · '+amount+'</small>'+chance+dispersion+'<small>'+(s.label?escapeText(s.id)+' · ':'')+s.coordinates.map(t=>t.toFixed(4)).join(', ')+' · '+num(s.access_m)+' m from junction</small><small>'+escapeText(s.reported_hours||'Hours unknown')+' · '+(s.verified?'Last confirmed '+escapeText(s.verified):'Date unknown')+'</small></span><span class="duration">'+duration+'</span>';
   b.onclick=()=>{zoom=4;tx=ty=0;mapDraw();const [x,y]=point(leg.xy[0]);tx=w/2-x;ty=h/2-y;mapDraw();$('map').scrollIntoView({block:'center'})};
   $('timeline').append(b);
  });
@@ -456,11 +460,18 @@ function choose(i){
  $('legs').innerHTML=v.legs.map((leg,j)=>{
   const label=legLabel(j,v.legs.length);
   const climb=terrain?num(leg.ascent_m)+' / '+num(leg.descent_m)+' m':'—';
-  const values=[label,({normal:'Normal',steady:'Steady',eco:'Eco',range:'Min. energy',adaptive:'Adaptive'})[leg.profile],leg.km.toFixed(1),time(leg.minutes),climb,leg.kwh.toFixed(1)+' kWh',pct(leg.arrival_kwh/req.capacity),(100*leg.energy_confidence).toFixed(3)+'%'];
+  const values=[label,({normal:'Normal',steady:'Steady',eco:'Eco',range:'Min. energy',adaptive:'Adaptive'})[leg.profile],leg.km.toFixed(1),leg.minutes_sd==null?time(leg.minutes):plusSD(leg.minutes,leg.minutes_sd,'min'),climb,plusSD(leg.kwh,leg.kwh_sd,'kWh'),pct(leg.arrival_kwh/req.capacity),(100*leg.energy_confidence).toFixed(3)+'%'];
   return '<tr>'+values.map(value=>'<td>'+value+'</td>').join('')+'</tr>';
  }).join('');
  compareSpeeds(v.legs);
  const factors=[];
+ if(req.conditions){
+  const c=req.conditions;
+  factors.push('The ± values show one standard deviation. Leg reach is conditional on reaching all previous stops with the requested allowance. '+
+    'Assumed air temperature '+plusSD(c.temperature_c,c.temperature_sd_c,'°C')+', wind component SD '+c.wind_sd_mps+' m/s, '+
+    'charging power SD '+(100*c.power_relative_sd).toFixed(1)+'% at fixed temperature before the station cap. '+
+    'These inputs are scenarios. There is no live weather feed.');
+ }
  if(req.eco_kmh)factors.push('Eco targets are capped at '+req.eco_kmh+' km/h. Minimum speeds and traffic safety are unverified.');
  if(req.adaptive_speed)factors.push('Adaptive legs use different cruise targets on individual roads. These speeds are simulation inputs only. Follow signs and traffic conditions.');
  if(req.via_minutes!=null)factors.push('The extra charging search considers up to '+req.via_minutes+' minutes of nominal detour per site. This does not limit total driving time or authorize a fallback.');
@@ -471,6 +482,10 @@ function choose(i){
  if(req.deviation_km)factors.push('Allowance for '+req.deviation_km+' km of deviation per leg.');
  $('assumptions').textContent='Arrival shows mean usable charge. Reach is modeled energy confidence. It assumes a working station. '+(terrain?'Coarse elevations may miss hills, bridges and tunnels. ':'')+factors.join(' ');
  const metrics=[['Starting energy used',eur(v.initial_eur)],['Public charging',eur(v.charging_eur)],['Tolls',eur(v.tolls_eur)],['Expected cash cost',eur(v.euros)],['Generalized cost',eur(v.generalized)],['Risk penalty',eur(v.penalty)],['Total score',eur(v.score)],['p50 / p90 / p95',num(v.p50)+' / '+num(v.p90)+' / '+num(v.p95)+' min']];
+ if(req.conditions){
+  metrics.push(['Trip time ± 1 SD',plusSD(v.minutes,v.minutes_sd,'min')],['Energy ± 1 SD',plusSD(v.kwh,v.kwh_sd,'kWh')]);
+  if(v.reach_mc_se!=null)metrics.push(['Reach sampling error (1 SE)',(100*v.reach_mc_se).toFixed(4)+' pp']);
+ }
  const precise=x=>(100*x).toFixed(3)+'%';
  if(v.on_time!==null){
   metrics.push(['Time budget',req.deadline+' min'],['On-time estimate',precise(v.on_time)]);
@@ -486,7 +501,7 @@ function choose(i){
  }
  $('detail').innerHTML=metrics.map(([k,a])=>'<div><dt>'+k+'</dt><dd>'+a+'</dd></div>').join('');
  const info=v.traffic_evidence;
- $('warning').textContent=(info.observations?num(info.observations)+' local samples cover '+pct(info.coverage)+' of the route. ':'Cold start. No local traffic samples. ')+(info.stale_km?'Some local observations are stale. ':'')+'The traffic prior uses 2012 California data. '+v.assumed_limit_km.toFixed(1)+' km have assumed speeds. Field tests found that the model can underestimate delays and energy risk.';
+ $('warning').textContent=(info.observations?num(info.observations)+' local samples cover '+pct(info.coverage)+' of the route. ':'Cold start. No local traffic samples. ')+(info.stale_km?'Some local observations are stale. ':'')+'The traffic prior uses 2012 California data. '+v.assumed_limit_km.toFixed(1)+' km have assumed speeds. Field tests found that the model can underestimate delays, charging variability and energy risk.';
  $('comparison').innerHTML=Object.entries({'Selected':v,'Fastest road':data.baselines.fastest_road,'Efficient road':data.baselines.efficient_road,'Charge to 100%':data.baselines.full,'Charge to 80%':data.baselines.fixed80,'Partial, normal speed':data.baselines.normal}).map(([name,r],j)=>{
   const cells=r?[r.km.toFixed(1),time(r.minutes),time(r.p95),r.stops,eur(r.euros),eur(r.score),({range:'Out of range',ok:'Feasible',late:'Deadline missed',deadline_uncertain:'Deadline unconfirmed',stops:'Stop limit',fallback:'Outside fallback rules'})[r.status]]:['—','—','—','—','—','—','No plan found'];
   return '<tr class="'+(j?'':'selected')+'"><td>'+name+'</td>'+cells.map(n=>'<td>'+n+'</td>').join('')+'</tr>';
