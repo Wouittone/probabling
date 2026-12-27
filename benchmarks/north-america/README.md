@@ -124,6 +124,48 @@ cost, time, energy and independent repeat under a different random seed.
 The mean on-time probability at the first run's p95 was 95.02% in that
 repeat. Both simulations use the same statistical model.
 
+### Choosing speeds on individual links
+
+The [10,560 comparisons](adaptive.csv.gz) at `dca766d` add
+[`--adaptive-speed`](../../docs/north-america.md#choosing-speeds-on-individual-links)
+to six earlier workloads. Each run recorded its winner immediately before
+trying the additional speeds. All those scores matched the saved controls.
+The [summary](adaptive.json) includes a replay of each selected itinerary
+with seed 17819. A tie means the difference in generalized cost is at most
+€0.01. The median saving is over improvements only.
+
+| Workload | Improved | Tied | Infeasible in both | Changed visit count | Median saving | Loaded p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Grid | 134 | 9,915 | 107 | 11 | €2.17 | 0.285 s |
+| Urban at 3% | 4 | 64 | 12 | 1 | €0.14 | 0.782 s |
+| Held-out urban at 3% | 9 | 65 | 6 | 0 | €0.22 | 0.928 s |
+| Named | 20 | 118 | 2 | 2 | €1.01 | 4.050 s |
+| Earlier held-out intercity | 25 | 52 | 3 | 1 | €1.37 | 5.009 s |
+| Long | 14 | 9 | 1 | 3 | €2.23 | 649.768 s |
+
+Feasibility was unchanged. No result lost by over a cent on either seed.
+On replay, 13 long trips improved and ten tied. The other five panels kept
+the same win counts. The pass also adjusts charging targets, so it can
+improve a route that ends up using uniform cruising on each leg. These are
+paired cost comparisons. Concurrent full-network scans and cache pressure
+varied between runs. The long-distance timings in particular cannot isolate
+the cost of this option.
+
+The largest improvement came on Dallas–Houston in the Leaf. Over the same
+389.5 km and three planned visits, driving increased by 15.7 minutes while
+breaks decreased by 97.8 minutes. Total time fell from 681.6 to 599.5
+minutes and money spent fell from €36.75 to €33.40. The €69.00 reduction
+in generalized cost includes the time saved at €0.80/min. In contrast,
+the report's speed breakdown compares a single plan against normal
+targets on its roads, before considering charge decisions.
+
+Against battery-state Dijkstra, the adaptive planner won 61 and tied 76
+of the jointly feasible named trips. It won 62, tied eight and lost four
+on the earlier held-out intercity panel. Its largest loss was 2.79%.
+Against first-stop enumeration, the urban panels had five and ten wins,
+63 and 64 ties and no losses. The counts of trips found by only one
+method or by neither were unchanged from the original comparisons.
+
 ### Shortcut checks
 
 The [optional index](../../docs/north-america.md#optional-shortcut-index)
@@ -225,6 +267,28 @@ checkpoints verify the inputs before reusing completed measurements.
 The repository stores the largest CSV files compressed with gzip. The
 [result tests](../../tests/test_results.py) also validate the checked-in
 measurements without downloading the road database.
+
+To reproduce the adaptive comparisons with the same graph and landmarks,
+reuse the environment and `landmarks` variable above. The final command
+checks the unrefined scores against the committed results.
+
+```sh
+speeds=artifacts/speeds
+speed_trial() {
+    name=$1
+    suite=$2
+    shift 2
+    python scripts/continent/benchmark.py "$suite" --landmarks "$landmarks" \
+        --adaptive-speed --resume --output "$speeds/$name" "$@"
+}
+speed_trial named trips
+speed_trial check trips --holdout
+speed_trial urban urban --soc 0.03
+speed_trial check-urban urban --holdout --soc 0.03
+speed_trial grid grid
+speed_trial long long
+python scripts/continent/speed_trials.py --runs "$speeds" --output "$speeds"
+```
 
 Roads © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
 under ODbL. Chargers from [AFDC](https://afdc.energy.gov/stations/),

@@ -1,0 +1,383 @@
+{
+  "named": {
+    "baseline": "trips",
+    "landmark_nodes": [
+      35222959,
+      15875080,
+      42315077,
+      34030073,
+      46012560,
+      8640682,
+      47401643,
+      14293129,
+      45727066,
+      8792649,
+      48052283,
+      102266,
+      35043546,
+      30076884,
+      2016609,
+      43457253
+    ],
+    "ms_p50_p95_max_including_failures": [
+      211.511,
+      4049.66,
+      6581.637
+    ],
+    "requests": 140,
+    "statuses": {
+      "ok": 138,
+      "range_unreachable": 2
+    },
+    "newly_feasible": 0,
+    "adaptive_winners": 20,
+    "change_in_stops": 2,
+    "original_draws": {
+      "lower": 20,
+      "tied": 118,
+      "higher": 0,
+      "best_saving": 69.00106,
+      "worst_saving": 0.0
+    },
+    "replay": {
+      "lower": 20,
+      "tied": 118,
+      "higher": 0,
+      "best_saving": 68.99859,
+      "worst_saving": 0.0
+    },
+    "median_saving_when_lower": {
+      "minutes": 0.971146,
+      "drive": 1.071571,
+      "pause": 0.042324,
+      "kwh": 0.010554,
+      "euros": 0.007089,
+      "score": 1.007744
+    },
+    "battery-dijkstra": {
+      "lower": 61,
+      "tied": 76,
+      "higher": 0,
+      "best_saving": 17.288449,
+      "worst_saving": 0.0,
+      "planner_only": 1,
+      "reference_only": 0,
+      "neither": 2,
+      "max_gap_pct": 0.0
+    }
+  },
+  "check": {
+    "baseline": "holdout/trips",
+    "landmark_nodes": [
+      35222959,
+      15875080,
+      42315077,
+      34030073,
+      46012560,
+      8640682,
+      47401643,
+      14293129,
+      45727066,
+      8792649,
+      48052283,
+      102266,
+      35043546,
+      30076884,
+      2016609,
+      43457253
+    ],
+    "ms_p50_p95_max_including_failures": [
+      1337.447,
+      5009.384,
+      17480.741
+    ],
+    "requests": 80,
+    "statuses": {
+      "ok": 77,
+      "range_unreachable": 3
+    },
+    "newly_feasible": 0,
+    "adaptive_winners": 25,
+    "change_in_stops": 1,
+    "original_draws": {
+      "lower": 25,
+      "tied": 52,
+      "higher": 0,
+      "best_saving": 19.912805,
+      "worst_saving": 0.0
+    },
+    "replay": {
+      "lower": 25,
+      "tied": 52,
+      "higher": 0,
+      "best_saving": 19.916982,
+      "worst_saving": 0.0
+    },
+    "median_saving_when_lower": {
+      "minutes": 1.781854,
+      "drive": 1.869578,
+      "pause": -0.253026,
+      "kwh": -0.013618,
+      "euros": -0.007164,
+      "score": 1.371612
+    },
+    "battery-dijkstra": {
+      "lower": 62,
+      "tied": 8,
+      "higher": 4,
+      "best_saving": 19.912805,
+      "worst_saving": -12.442545,
+      "planner_only": 3,
+      "reference_only": 0,
+      "neither": 3,
+      "max_gap_pct": 2.7925
+    }
+  },
+  "urban": {
+    "baseline": "low-soc/urban",
+    "landmark_nodes": [
+      35222959,
+      15875080,
+      42315077,
+      34030073,
+      46012560,
+      8640682,
+      47401643,
+      14293129,
+      45727066,
+      8792649,
+      48052283,
+      102266,
+      35043546,
+      30076884,
+      2016609,
+      43457253
+    ],
+    "ms_p50_p95_max_including_failures": [
+      360.729,
+      782.121,
+      2007.39
+    ],
+    "requests": 80,
+    "statuses": {
+      "ok": 68,
+      "range_unreachable": 12
+    },
+    "newly_feasible": 0,
+    "adaptive_winners": 4,
+    "change_in_stops": 1,
+    "original_draws": {
+      "lower": 4,
+      "tied": 64,
+      "higher": 0,
+      "best_saving": 0.493425,
+      "worst_saving": 0.0
+    },
+    "replay": {
+      "lower": 4,
+      "tied": 64,
+      "higher": 0,
+      "best_saving": 0.49364,
+      "worst_saving": 0.0
+    },
+    "median_saving_when_lower": {
+      "minutes": 0.11524,
+      "drive": 0.004958,
+      "pause": 0.110282,
+      "kwh": 0.07138,
+      "euros": 0.047522,
+      "score": 0.139714
+    },
+    "one-stop": {
+      "lower": 5,
+      "tied": 63,
+      "higher": 0,
+      "best_saving": 0.50486,
+      "worst_saving": 0.0,
+      "planner_only": 0,
+      "reference_only": 0,
+      "neither": 12,
+      "max_gap_pct": 0.0
+    }
+  },
+  "check-urban": {
+    "baseline": "holdout/low-soc/urban",
+    "landmark_nodes": [
+      35222959,
+      15875080,
+      42315077,
+      34030073,
+      46012560,
+      8640682,
+      47401643,
+      14293129,
+      45727066,
+      8792649,
+      48052283,
+      102266,
+      35043546,
+      30076884,
+      2016609,
+      43457253
+    ],
+    "ms_p50_p95_max_including_failures": [
+      432.208,
+      927.598,
+      1432.812
+    ],
+    "requests": 80,
+    "statuses": {
+      "ok": 74,
+      "range_unreachable": 6
+    },
+    "newly_feasible": 0,
+    "adaptive_winners": 10,
+    "change_in_stops": 0,
+    "original_draws": {
+      "lower": 9,
+      "tied": 65,
+      "higher": 0,
+      "best_saving": 0.486251,
+      "worst_saving": 0.0
+    },
+    "replay": {
+      "lower": 9,
+      "tied": 65,
+      "higher": 0,
+      "best_saving": 0.486167,
+      "worst_saving": 0.0
+    },
+    "median_saving_when_lower": {
+      "minutes": 0.358809,
+      "drive": 0.515564,
+      "pause": -0.040043,
+      "kwh": -0.04629,
+      "euros": -0.033735,
+      "score": 0.215282
+    },
+    "one-stop": {
+      "lower": 10,
+      "tied": 64,
+      "higher": 0,
+      "best_saving": 0.486251,
+      "worst_saving": 0.0,
+      "planner_only": 0,
+      "reference_only": 0,
+      "neither": 6,
+      "max_gap_pct": 0.0
+    }
+  },
+  "grid": {
+    "baseline": "grid",
+    "landmark_nodes": [
+      35222959,
+      15875080,
+      42315077,
+      34030073,
+      46012560,
+      8640682,
+      47401643,
+      14293129,
+      45727066,
+      8792649,
+      48052283,
+      102266,
+      35043546,
+      30076884,
+      2016609,
+      43457253
+    ],
+    "ms_p50_p95_max_including_failures": [
+      62.22,
+      285.399,
+      5427.712
+    ],
+    "requests": 10156,
+    "statuses": {
+      "ok": 10049,
+      "range_unreachable": 87,
+      "disconnected": 20
+    },
+    "newly_feasible": 0,
+    "adaptive_winners": 136,
+    "change_in_stops": 11,
+    "original_draws": {
+      "lower": 134,
+      "tied": 9915,
+      "higher": 0,
+      "best_saving": 16.490666,
+      "worst_saving": 0.0
+    },
+    "replay": {
+      "lower": 134,
+      "tied": 9915,
+      "higher": 0,
+      "best_saving": 16.607335,
+      "worst_saving": 0.0
+    },
+    "median_saving_when_lower": {
+      "minutes": 2.972543,
+      "drive": 3.061659,
+      "pause": 0.0,
+      "kwh": -0.437879,
+      "euros": -0.178843,
+      "score": 2.174865
+    }
+  },
+  "long": {
+    "baseline": "long",
+    "landmark_nodes": [
+      35222959,
+      15875080,
+      42315077,
+      34030073,
+      46012560,
+      8640682,
+      47401643,
+      14293129,
+      45727066,
+      8792649,
+      48052283,
+      102266,
+      35043546,
+      30076884,
+      2016609,
+      43457253
+    ],
+    "ms_p50_p95_max_including_failures": [
+      17077.546,
+      649767.958,
+      1025738.939
+    ],
+    "requests": 24,
+    "statuses": {
+      "ok": 23,
+      "range_unreachable": 1
+    },
+    "newly_feasible": 0,
+    "adaptive_winners": 13,
+    "change_in_stops": 3,
+    "original_draws": {
+      "lower": 14,
+      "tied": 9,
+      "higher": 0,
+      "best_saving": 15.583483,
+      "worst_saving": 0.0
+    },
+    "replay": {
+      "lower": 13,
+      "tied": 10,
+      "higher": 0,
+      "best_saving": 15.612071,
+      "worst_saving": 0.0
+    },
+    "median_saving_when_lower": {
+      "minutes": 0.427117,
+      "drive": -0.662101,
+      "pause": 0.861639,
+      "kwh": 0.67357,
+      "euros": 0.716079,
+      "score": 2.227488
+    }
+  }
+}
