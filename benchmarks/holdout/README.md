@@ -84,3 +84,31 @@ feasibility and stop count, savings or losses over one cent, differences
 on the second seed, and runtime. Compare the same 80 requests separately
 to the existing 100-step battery-state Dijkstra benchmark with its own
 site selection and static charging objective.
+
+## Vehicle-specific charging cross-check
+
+The preset curves were derived from EVKX and frozen before examining
+Norwegian Automobile Federation (NAF) El Prix records. This is an
+exploratory external comparison. The observations and some discrepancies
+between prose and numerical fields were inspected before choosing the
+following rules. No preset will be refitted on these observations.
+
+* Use the NAF model pages through 2025 for Ioniq 5 LR, Model 3 Long
+  Range, ID.4 77 kWh and Leaf 40 kWh. Keep both summer and winter tests
+  and all listed model years and drivetrains in those families. Exclude
+  the smaller Model 3 and the larger Leaf. Use the structured SOC
+  endpoints and elapsed minutes even when prose differs. Compare the
+  subset with exactly 10–80% separately.
+* Apply the frozen default capacity, 95% connector-to-pack efficiency
+  and a nonbinding 350 kW cap. Compare session minutes to the same pack
+  charging at constant peak power. No plug-in or queuing time is added.
+  Separately assess positive kW readings at 5% SOC increments from 10
+  through 80%, including sessions with missing duration. Avoid inferring
+  station capacity from observed peak power.
+* For every timed session with a prior timed test in the same family,
+  also try a uniform power adjustment. Use the median ratio of predicted
+  minutes to observed minutes on strictly earlier dates, capped at one.
+  Keep the comparison on the same eligible sessions for all models.
+  Report power and duration errors and missing data. Compare against
+  the measured family and annual variants with care. Pack sizes, trims,
+  charger limits, markets and thermal conditions differ.
