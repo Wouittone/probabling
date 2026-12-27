@@ -146,6 +146,7 @@ def parser():
         "connect": "fixed minutes per plug-in",
         "traffic_scale": "multiplier on modeled congestion delay",
         "consumption_factor": "scale mean battery use including access and deviation",
+        "hvac_kw": "extra cabin heating or cooling kW over nominal driving and station access time",
         "energy_sigma": "standard deviation of the log consumption multiplier",
     }.items():
         p.add_argument(
@@ -279,6 +280,10 @@ def show(result, seconds):
         f"{CURVES[req.curve].name} · {inputs} · {req.battery:.1f}/{req.capacity:g} kWh · {req.mode} · €{req.vot:.2f}/min"
     )
     print(f"{result.status} in {seconds:.3f} s on a loaded graph")
+    if req.hvac_kw:
+        print(
+            f"Cabin load of {req.hvac_kw:g} kW during nominal driving, including station access."
+        )
     if result.alternatives or result.baselines:
         print(
             "Plan                km     min     p95  stops   cash €   E[G] €  score €    reach  on time  status"

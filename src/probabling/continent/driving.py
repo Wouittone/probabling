@@ -30,6 +30,7 @@ class Trip(Request):
     ac_plug: str | None = None
     power_factor: float = 1.0
     consumption_factor: float = 1.0
+    hvac_kw: float = 0.0
     energy_sigma: float = SIGMA
     plug: str | None = None
     home_price: float = 0.32
@@ -64,6 +65,10 @@ class Trip(Request):
             )
         if not 0 < self.power_factor <= 1:
             raise ValueError("Charging power factor must be in (0, 1]")
+        if not 0 <= self.hvac_kw < math.inf:
+            raise ValueError(
+                "Cabin heating or cooling power must be finite and nonnegative"
+            )
         if not 0 < self.consumption_factor < math.inf or not 0 < self.energy_sigma <= 1:
             raise ValueError(
                 "Expected positive consumption factor and energy log standard deviation in (0, 1]"
@@ -167,8 +172,8 @@ class Driving:
         # One conservative flat-road deviation model for all legs. The
         # reserve is derived from allowed distance, never an extra fixed SOC.
         self.deviation_rate = (
-            float(consumption(req.curve, 125.0, 0.0)) * req.consumption_factor
-        )
+            float(consumption(req.curve, 125.0, 0.0)) + req.hvac_kw / 125
+        ) * req.consumption_factor
         road, speed, flags = np.indices(TABLE_SHAPE[:-1])
         speed = np.maximum(1, speed)
         ramp = flags & LINK != 0
@@ -183,6 +188,9 @@ class Driving:
         self.base = {}
         self.energy = {}
         self.delay = np.stack([60 / speed * slow, np.zeros_like(slow)], axis=-1)
+        # A fixed nominal duration keeps energy additive and independent
+        # of the simulation draws. Congestion is evaluated at departure.
+        delay = self.delay * self.slowdown[int(req.departure_hour)]
         for mode, fraction in zip(MODES, (1.0, 0.91, 0.82), strict=True):
             target = np.minimum(speed, np.maximum(50, speed * fraction))
             if mode == "eco" and req.eco_kmh is not None:
@@ -191,7 +199,9 @@ class Driving:
             v = target * flow
             self.base[mode] = np.stack([60 / v, fixed], axis=-1)
             flat = consumption(req.curve, v, urban)
-            coefficients = [flat, 0.7 * fixed / 60]
+            if req.hvac_kw:
+                flat += req.hvac_kw * (self.base[mode][..., 0] + delay[..., 0]) / 60
+            coefficients = [flat, (0.7 + req.hvac_kw) * fixed / 60]
             if req.use_terrain:
                 # A grade of 1 per mille means a rise of one meter per km.
                 gravity = model()["energy"]["test_kg"][req.curve] * 9.80665 / 3_600_000
@@ -206,9 +216,7 @@ class Driving:
         self.tolls = np.stack(
             [req.toll_per_km * ((flags & TOLL) != 0), np.zeros_like(urban)], axis=-1
         )
-        self.time = (
-            self.base["normal"] + self.delay * self.slowdown[int(req.departure_hour)]
-        )
+        self.time = self.base["normal"] + delay
 
     def range_metric(self):
         """Minimize demand per arc over the three allowed cruising policies.
@@ -305,7 +313,7 @@ class Driving:
                 60 * km / 15,
                 0,
                 km
-                * consumption(self.req.curve, 15.0, 1.0)
+                * (consumption(self.req.curve, 15.0, 1.0) + self.req.hvac_kw / 15)
                 * self.req.consumption_factor,
                 0,
                 km,

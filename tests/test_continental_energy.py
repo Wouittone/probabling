@@ -83,6 +83,9 @@ def test_profile_defaults_and_speed_caps(curve):
         {"samples": 1.5},
         {"departure_hour": 24},
         {"public_price": float("nan")},
+        {"hvac_kw": -1},
+        {"hvac_kw": float("inf")},
+        {"hvac_kw": float("nan")},
         {"max_stops": -1},
         {"deviation_km": 10},
         {"deviation_minutes": -1},
@@ -565,10 +568,11 @@ def test_shift_charge_to_faster_station_without_losing_reach(simulate):
 
 
 @pytest.mark.parametrize("curve", CURVES)
-def test_range_policy_takes_the_lowest_demand_on_every_arc(curve):
+@pytest.mark.parametrize("hvac_kw", [0.0, 4.5])
+def test_range_policy_takes_the_lowest_demand_on_every_arc(curve, hvac_kw):
     from probabling.continent.graph import cost
 
-    d = Driving(Trip(curve=curve))
+    d = Driving(Trip(curve=curve, hvac_kw=hvac_kw))
     rng = np.random.default_rng(16)
     arcs = np.zeros(4000, dtype=ARC)
     for name, low, high in [
@@ -596,12 +600,17 @@ def test_range_check_preserves_shorter_driveways_and_failure_exclusions():
 
 
 @pytest.mark.parametrize("curve", CURVES)
-def test_landmark_cost_bounds_with_regeneration(curve):
+@pytest.mark.parametrize("hvac_kw", [0.0, 4.5])
+def test_landmark_cost_bounds_with_regeneration(curve, hvac_kw):
     from probabling.continent.graph import cost
     from probabling.continent.landmarks import lower_metrics, validate_weights
 
     tables = lower_metrics()
-    driving = Driving(Trip(curve=curve, vot=0.1, consumption_factor=0.7, mode="averse"))
+    driving = Driving(
+        Trip(
+            curve=curve, vot=0.1, consumption_factor=0.7, mode="averse", hvac_kw=hvac_kw
+        )
+    )
     arcs = np.zeros(3000, dtype=ARC)
     rng = np.random.default_rng(42)
     for name, lo, hi in [
@@ -1289,3 +1298,66 @@ def test_per_arc_cruise_choices_match_energy_time_and_export(simulate):
             replace(leg, cruise=bad)
     with pytest.raises(ValueError):
         replace(leg, mode="normal")
+
+
+def test_cabin_load_uses_driving_time_and_driveway_and_diversion_distances():
+    from probabling.continent.cli import parser, request
+    from probabling.continent.driving import BASE, DELAY, ENERGY
+    from probabling.continent.graph import SIGNAL
+
+    opts = parser().parse_args(
+        [
+            "--from",
+            "40,10",
+            "--to",
+            "41,11",
+            "--hvac-kw",
+            "2.2",
+            "--deviation-km",
+            "5",
+            "--deviation-minutes",
+            "10",
+            "--consumption-factor",
+            "1.1",
+            "--departure-hour",
+            "17",
+        ]
+    )
+    req = request(opts)
+    assert req.hvac_kw == 2.2
+    cabin = Driving(req)
+    original = Driving(replace(req, hvac_kw=0))
+    net = Line([20, 50], speed=110)
+    net.arcs["flags"][0] = SIGNAL
+    kw = 2.2 * 1.1
+    for mode in MODES:
+        baseline = original.summarize(net.arcs, mode)
+        trial = cabin.summarize(net.arcs, mode)
+        minutes = baseline[:, BASE] + baseline[:, DELAY] * cabin.slowdown[17]
+        np.testing.assert_allclose(
+            trial[:, ENERGY] - baseline[:, ENERGY], minutes * kw / 60
+        )
+        np.testing.assert_array_equal(cabin.speed[mode], original.speed[mode])
+    assert cabin.approach(250)[ENERGY] - original.approach(250)[
+        ENERGY
+    ] == pytest.approx(kw * 0.25 / 15)
+    assert cabin.reserve(100) - original.reserve(100) == pytest.approx(kw * 5 / 125)
+    assert cabin.reserve(0) == 0
+
+
+def test_heating_changes_charge_decision_and_respects_user_limit(simulate):
+    from probabling.continent.planner import Planner
+
+    net = Line([50, 50], speed=100)
+    planner = Planner(net, [station(1)])
+    base = Trip(traffic_scale=0, samples=512, adaptive_speed=True)
+    debit = Driving(base).required(
+        Driving(base).range_metric()[0, 100, 0, 0] * 100, 100
+    )
+    req = replace(base, battery=debit + 1, max_stops=0)
+    assert planner.solve(0, 2, req).alternatives[0]["stops"] == 0
+    cold = replace(req, hvac_kw=4.5)
+    assert planner.solve(0, 2, cold).status == "range_without_charging"
+    route = planner.solve(0, 2, replace(cold, max_stops=1)).alternatives[0]
+    assert route["stops"] == 1
+    assert route["reach"] >= cold.reach - 1e-12
