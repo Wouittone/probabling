@@ -264,6 +264,19 @@ def evaluate(planner, src, dst, req, replay=True):
         row.update({"grid_" + key: value for key, value in grid.items()})
     if via := outcome.diagnostics.get("via"):
         row.update({"via_" + key: value for key, value in via.items()})
+    if comparison := outcome.diagnostics.get("dc_comparison"):
+        row.update({"inventory_" + key: value for key, value in comparison.items()})
+        scores = [
+            comparison[k]
+            for k in ("dc_score", "mixed_score")
+            if comparison[k] is not None
+        ]
+        if bool(scores) != bool(outcome.alternatives) or (
+            scores and abs(outcome.alternatives[0]["score"] - min(scores)) > 1e-7
+        ):
+            raise ValueError(
+                "The best plan from one of the station inventories was lost"
+            )
     if "range_search" in outcome.diagnostics:
         check = outcome.diagnostics["range_search"]
         row["range_status"] = check["status"]
