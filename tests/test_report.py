@@ -155,3 +155,12 @@ def test_offline_preview_requires_no_site_packages(tmp_path):
                 assert len(paths) == option["stops"] + 1
                 for a, b in itertools.pairwise(paths):
                     assert a[-1] == b[0]
+                for leg in option["legs"]:
+                    delta = leg["speed_effect"]
+                    assert 0 <= delta["reduced_on_assumed_km"] <= delta["reduced_km"]
+                    assert delta["reduced_km"] <= delta["road_km"] <= leg["km"] + 1e-8
+                    assert 0 <= delta["extra_base_minutes"] <= leg["minutes"]
+                    if not delta["reduced_km"]:
+                        assert delta["extra_base_minutes"] == delta["saved_kwh"] == 0
+                    if leg["profile"] == "normal":
+                        assert delta["reduced_km"] == 0

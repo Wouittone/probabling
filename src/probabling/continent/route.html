@@ -57,6 +57,13 @@ canvas:active{cursor:grabbing}
 .number{font-size:clamp(19px,2.1vw,27px);line-height:1.45;letter-spacing:-.036em;font-weight:660}
 #battery{display:block;width:100%;margin-top:14px}
 #timeline{margin-top:12px;max-height:580px;overflow-y:auto}
+#speeds{border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
+#speeds .row{flex-wrap:wrap;gap:8px}
+#speeds select{max-width:100%;padding:6px;border:1px solid #c3d1ce;border-radius:6px;background:white}
+#speedBar{height:11px;width:100%;background:#e2ebe9;border-radius:6px;overflow:hidden;display:flex;margin:14px 0 8px}
+#knownPart{background:var(--green)}
+#assumedPart{background:repeating-linear-gradient(130deg,#56847d,#56847d 3px,#cce5de 3px,#cce5de 6px)}
+#speedSummary{font-weight:600;margin-bottom:5px}
 @media(max-width:650px){#timeline{max-height:none}.table::before{content:"Scroll across for details";display:block;font-size:12px;color:var(--muted);margin:8px 0}}
 .stop{display:flex;align-items:flex-start;text-align:left;width:100%;gap:12px;padding:13px 4px;border-top:1px solid var(--line)}
 .stop:hover{background:#f5f9f8}
@@ -137,6 +144,14 @@ footer p+p{margin-top:8px}
 <div class="row"><h2>Driving legs</h2><span class="cap" id="landscape"></span></div>
 <div class="table"><table><thead><tr><th>Leg</th><th>Profile</th><th>km</th><th>Driving</th><th>Rise / fall</th><th>Demand</th><th>Arrival</th><th>Reach</th></tr></thead><tbody id="legs"></tbody></table></div>
 <p class="small" id="assumptions"></p>
+<div id="speeds" hidden>
+<div class="row"><h3>What slower cruising changes</h3>
+<select id="speedLeg" aria-label="Compare cruising speeds on the whole route or one leg"></select></div>
+<div id="speedBar" aria-hidden="true"><div id="knownPart"></div><div id="assumedPart"></div></div>
+<p id="speedSummary" aria-live="polite"></p>
+<p class="small" id="speedLabels"></p>
+<p class="small">This compares the same roads at normal modeled targets. It excludes driveways, charging and changes in traffic. The battery may run out at normal speeds.</p>
+</div>
 </section>
 <section class="panel"><div class="row"><h2>Compare strategies</h2><span class="cap">Same trip and battery</span></div><div class="table">
 <table><thead><tr><th>Plan</th><th>km</th><th>Total time</th><th>p95</th><th>Stops</th><th>Cash</th><th>Score</th><th>Result</th></tr></thead><tbody id="comparison"></tbody></table>
@@ -324,6 +339,32 @@ function battery(){
  }
  chart('battery',points,v.km,100,'%',' km');
 }
+function legLabel(j,n){
+ return (j===0?'Start':'Stop '+j)+' → '+(j===n-1?'Finish':'Stop '+(j+1));
+}
+function compareSpeeds(legs){
+ const available=legs.every(l=>l.speed_effect)&&legs.some(l=>l.speed_effect.reduced_km>0);
+ $('speeds').hidden=!available;
+ if(!available)return;
+ const pick=$('speedLeg');
+ pick.replaceChildren(new Option('Whole route','all'));
+ if(legs.length>1)legs.forEach((leg,j)=>pick.add(new Option(legLabel(j,legs.length),String(j))));
+ pick.onchange=()=>{
+  const rows=pick.value==='all'?legs:[legs[Number(pick.value)]];
+  const sum=k=>rows.reduce((s,l)=>s+l.speed_effect[k],0);
+  const total=sum('road_km'),reduced=sum('reduced_km'),assumed=sum('reduced_on_assumed_km');
+  const extra=sum('extra_base_minutes'),saved=sum('saved_kwh');
+  const width=x=>total?100*x/total+'%':'0%';
+  $('knownPart').style.width=width(reduced-assumed);
+  $('assumedPart').style.width=width(assumed);
+  $('speedSummary').textContent=reduced?
+    extra.toFixed(1)+' extra driving minutes and '+Math.abs(saved).toFixed(2)+' kWh '+(saved>=0?'saved':'added')+'.':
+    'No change from normal cruising on this leg.';
+  $('speedLabels').textContent='Lower targets on '+reduced.toFixed(1)+' of '+total.toFixed(1)+' road km. '+
+    (reduced-assumed).toFixed(1)+' km have a recorded limit and '+assumed.toFixed(1)+' km use an assumed limit (striped).';
+ };
+ pick.onchange();
+}
 function choose(i){
  chosen=i;
  const v=plans[i],c=colors[i],timing=v.mean_arrival_local.slice(11,16);
@@ -375,11 +416,12 @@ function choose(i){
  const terrain=data.evidence.uses_terrain;
  $('landscape').textContent=terrain?'Approximate terrain':'Flat-road model';
  $('legs').innerHTML=v.legs.map((leg,j)=>{
-  const label=(j===0?'Start':'Stop '+j)+' → '+(j===v.legs.length-1?'Finish':'Stop '+(j+1));
+  const label=legLabel(j,v.legs.length);
   const climb=terrain?num(leg.ascent_m)+' / '+num(leg.descent_m)+' m':'—';
   const values=[label,({normal:'Normal',steady:'Steady',eco:'Eco',range:'Min. energy',adaptive:'Adaptive'})[leg.profile],leg.km.toFixed(1),time(leg.minutes),climb,leg.kwh.toFixed(1)+' kWh',pct(leg.arrival_kwh/req.capacity),(100*leg.energy_confidence).toFixed(3)+'%'];
   return '<tr>'+values.map(value=>'<td>'+value+'</td>').join('')+'</tr>';
  }).join('');
+ compareSpeeds(v.legs);
  const factors=[];
  if(req.eco_kmh)factors.push('Eco targets are capped at '+req.eco_kmh+' km/h. Minimum speeds and traffic safety are unverified.');
  if(req.adaptive_speed)factors.push('Adaptive legs use different cruise targets on individual roads. These speeds are simulation inputs only. Follow signs and traffic conditions.');

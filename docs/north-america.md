@@ -565,6 +565,17 @@ Including more candidates can make its simultaneous bound stricter.
 
 The JSON retains a modeled target for each link. The HTML marks a leg
 as adaptive when its target sequence differs from all uniform policies.
+Under **Driving legs**, select a single leg or the whole route to see
+where slower cruising changed demand. Each leg's `speed_effect` compares
+its selected speeds against normal targets on the **same road links**.
+It reports the distance with lower targets, how much of that distance
+uses an inferred limit, additional base driving minutes and nominal
+kWh saved. A negative saving means extra consumption. The comparison
+excludes station driveways, charging time and traffic changes from
+arriving at a different hour. The normal targets could exhaust the
+battery before the next stop. To compare feasible plans, use total
+journey times, costs and charging sessions instead.
+
 The calculation ignores the energy and comfort costs of switching speeds.
 These targets are for comparing plans and should never guide driving.
 
