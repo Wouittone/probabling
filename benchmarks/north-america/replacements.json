@@ -1,0 +1,160 @@
+{
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "terrain": true,
+  "calibrated_limits": true,
+  "stations_sha256": "78b291da43197b7d853de54d0147414ed614f29b459dbc21f8567d6c21cb13d6",
+  "stations_ac_sha256": "7a5f190996aada100ccf56348ae62c7a235007028f065a68d952f310666f554b",
+  "dc_junctions": {
+    "ccs": 14055,
+    "chademo": 6325,
+    "nacs": 6771
+  },
+  "ac_kw": 6.6,
+  "ac_connectors": {
+    "ioniq5": "j1772",
+    "model3": "nacs-ac",
+    "id4": "j1772",
+    "leaf": "j1772"
+  },
+  "km": [
+    2,
+    5,
+    10,
+    20
+  ],
+  "reserve_km": 10,
+  "confidence": 0.999,
+  "energy_sigma": 0.08,
+  "verification_stride": 250,
+  "profiles": {
+    "ioniq5": {
+      "dc": {
+        "origins": 14055,
+        "verified": 57,
+        "within_2": 6023,
+        "ac_2": 0,
+        "within_5": 9877,
+        "ac_5": 0,
+        "within_10": 11609,
+        "ac_10": 0,
+        "within_20": 12598,
+        "ac_20": 0,
+        "normal_10": 11432,
+        "range_10": 11451
+      },
+      "mixed": {
+        "origins": 14055,
+        "verified": 57,
+        "within_2": 9222,
+        "ac_2": 5287,
+        "within_5": 11841,
+        "ac_5": 6840,
+        "within_10": 12684,
+        "ac_10": 7314,
+        "within_20": 13240,
+        "ac_20": 7600,
+        "normal_10": 12421,
+        "range_10": 12441
+      }
+    },
+    "model3": {
+      "dc": {
+        "origins": 6771,
+        "verified": 28,
+        "within_2": 1818,
+        "ac_2": 0,
+        "within_5": 3648,
+        "ac_5": 0,
+        "within_10": 4920,
+        "ac_10": 0,
+        "within_20": 5649,
+        "ac_20": 0,
+        "normal_10": 4573,
+        "range_10": 4607
+      },
+      "mixed": {
+        "origins": 6771,
+        "verified": 28,
+        "within_2": 2372,
+        "ac_2": 712,
+        "within_5": 4277,
+        "ac_5": 1283,
+        "within_10": 5388,
+        "ac_10": 1631,
+        "within_20": 5964,
+        "ac_20": 1822,
+        "normal_10": 4967,
+        "range_10": 5003
+      }
+    },
+    "id4": {
+      "dc": {
+        "origins": 14055,
+        "verified": 57,
+        "within_2": 6023,
+        "ac_2": 0,
+        "within_5": 9877,
+        "ac_5": 0,
+        "within_10": 11609,
+        "ac_10": 0,
+        "within_20": 12598,
+        "ac_20": 0,
+        "normal_10": 11178,
+        "range_10": 11212
+      },
+      "mixed": {
+        "origins": 14055,
+        "verified": 57,
+        "within_2": 9222,
+        "ac_2": 5287,
+        "within_5": 11841,
+        "ac_5": 6840,
+        "within_10": 12684,
+        "ac_10": 7314,
+        "within_20": 13240,
+        "ac_20": 7600,
+        "normal_10": 12091,
+        "range_10": 12121
+      }
+    },
+    "leaf": {
+      "dc": {
+        "origins": 6325,
+        "verified": 26,
+        "within_2": 1770,
+        "ac_2": 0,
+        "within_5": 3238,
+        "ac_5": 0,
+        "within_10": 4257,
+        "ac_10": 0,
+        "within_20": 5011,
+        "ac_20": 0,
+        "normal_10": 4201,
+        "range_10": 4207
+      },
+      "mixed": {
+        "origins": 6325,
+        "verified": 26,
+        "within_2": 3939,
+        "ac_2": 2997,
+        "within_5": 5081,
+        "ac_5": 3889,
+        "within_10": 5437,
+        "ac_10": 4152,
+        "within_20": 5751,
+        "ac_20": 4359,
+        "normal_10": 5325,
+        "range_10": 5334
+      }
+    }
+  }
+}

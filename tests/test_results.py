@@ -884,3 +884,59 @@ def test_level_two_search_keeps_the_best_of_both_inventories():
             assert kept[field] == best[field]
     assert sum(int(r["inventory_extra_evaluations"] or 0) for r in panels[2]) == 667
     assert sum(int(r["inventory_reused_evaluations"] or 0) for r in panels[2]) == 3113
+
+
+def test_replacements_are_paired_at_every_dc_junction_and_connector():
+    from math import ceil
+
+    from probabling.continent.stations import COMPATIBLE
+
+    meta = load(DATA / "replacements.json")
+    audit = load(DATA / "audit.json")
+    stations = load(DATA / "options/leaf-ac.json")
+    assert meta["dc_junctions"] == audit["stations"]["usable_junctions"]
+    assert meta["graph"] == stations["graph"] == audit["graph"]
+    assert meta["terrain"] and meta["calibrated_limits"]
+    for field in ("stations_sha256", "stations_ac_sha256", "ac_kw", "energy_sigma"):
+        assert meta[field] == stations[field]
+    assert meta["ac_kw"] == 6.6 and meta["reserve_km"] == 10
+    assert meta["km"] == [2, 5, 10, 20]
+    assert meta["confidence"] == 0.999 and meta["verification_stride"] == 250
+    roads = {r["id"] for r in read(DATA / "limit-cells.csv")}
+    grouped = {}
+    for r in read(DATA / "replacements.csv"):
+        key, car, inventory = r.pop("id"), r.pop("curve"), r.pop("inventory")
+        assert key in roads and r.pop("connector") == COMPATIBLE[car]
+        series = grouped.setdefault((car, inventory), {})
+        assert key not in series
+        row = {k: int(v) for k, v in r.items()}
+        series[key] = row
+        assert min(row.values()) >= 0 and 0 < row["origins"] >= row["verified"]
+        previous = ac = 0
+        for km in meta["km"]:
+            total, level2 = row[f"within_{km}"], row[f"ac_{km}"]
+            assert previous <= total <= row["origins"]
+            assert ac <= level2 <= total
+            assert previous - ac <= total - level2
+            assert inventory == "mixed" or level2 == 0
+            previous, ac = total, level2
+        assert row["normal_10"] <= row["range_10"] <= row["within_10"]
+    assert grouped.keys() == set(product(CURVES, ("dc", "mixed")))
+    for (car, inventory), cells in grouped.items():
+        total = Counter()
+        for row in cells.values():
+            total.update(row)
+        assert dict(total) == meta["profiles"][car][inventory]
+        assert total["origins"] == meta["dc_junctions"][COMPATIBLE[car]]
+        assert total["verified"] == ceil(total["origins"] / meta["verification_stride"])
+        mixed = grouped[car, "mixed"]
+        assert cells.keys() == mixed.keys()
+        for key, row in cells.items():
+            for field in ("origins", "verified"):
+                assert row[field] == mixed[key][field]
+            for km in meta["km"]:
+                assert row[f"within_{km}"] <= mixed[key][f"within_{km}"]
+            if car == "id4":
+                same_plug = grouped["ioniq5", inventory][key]
+                for field in row.keys() - {"normal_10", "range_10"}:
+                    assert row[field] == same_plug[field]

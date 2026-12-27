@@ -86,6 +86,14 @@ outage or missing restriction and understated by absent station records.
 These percentages do not give the probability that a particular trip
 will succeed.
 
+### If the next charger fails
+
+At the 27,151 DC junction and connector combinations, a
+[replacement within 10 km](outages.md) existed at 82.60% of CCS,
+72.66% of NACS and 67.30% of CHAdeMO origins using DC alone. Including
+compatible Level 2 raised those shares to 90.25%, 79.57% and 85.96%.
+Even some nearby stops exceeded the energy allowance.
+
 ## Trip workloads
 
 Each pair runs with four vehicle presets, 4,096 draws, seed 42, departure
