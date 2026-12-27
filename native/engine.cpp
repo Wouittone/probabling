@@ -3,6 +3,7 @@
 #include "index.hpp"
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
+#include <memory>
 #include <optional>
 #include <queue>
 #include <unordered_map>
@@ -48,6 +49,26 @@ struct Label {
   double cost = inf;
   Id parent = invalid, arc = invalid;
 };
+// Junctions are in spatial order. A short query usually touches a small
+// fraction of the label pages. Allocate each page once, on first use.
+class Labels {
+  static constexpr unsigned shift = 10, count = 1 << shift;
+  std::vector<std::unique_ptr<Label[]>> pages;
+
+public:
+  explicit Labels(size_t n) : pages((n + count - 1) / count) {}
+  Label &operator[](Id u) {
+    auto &page = pages[u >> shift];
+    if (!page)
+      page = std::make_unique<Label[]>(count);
+    return page[u % count];
+  }
+  const Label &operator[](Id u) const {
+    static const Label untouched{};
+    const auto &page = pages[u >> shift];
+    return page ? page[u % count] : untouched;
+  }
+};
 struct Entry {
   double key;
   Id node;
@@ -57,10 +78,11 @@ struct Entry {
   }
 };
 struct Side {
-  std::vector<Label> labels;
+  Labels labels;
   std::vector<Id> touched;
   std::priority_queue<Entry> pq;
   explicit Side(size_t n) : labels(n) {}
+  double cost(Id u) const { return labels[u].cost; }
   void reset() {
     for (Id u : touched)
       labels[u] = {};
@@ -240,7 +262,7 @@ public:
         if (d > limit || d >= side.labels[v].cost)
           return;
         side.push(v, u, arc, d, d + (backwards ? -1 : 1) * potential(v));
-        auto sum = d + other.labels[v].cost;
+        auto sum = d + other.cost(v);
         if (sum < best && sum <= limit) {
           best = sum;
           meeting = v;
@@ -294,7 +316,7 @@ public:
         return range_result(left, right, invalid, "exhausted");
       for (size_t i = previous; i < active.roots.size(); ++i) {
         auto u = active.roots[i].node;
-        if (active.side.labels[u].cost + other.side.labels[u].cost <= budget)
+        if (active.side.cost(u) + other.side.cost(u) <= budget)
           return range_result(left, right, u, "ok");
       }
     }
@@ -309,7 +331,7 @@ public:
     py::list result;
     for (auto v : stations) {
       check(v);
-      auto d1 = front.labels[v].cost, d2 = back.labels[v].cost;
+      auto d1 = front.cost(v), d2 = back.cost(v);
       if (d1 > budget || d2 > budget)
         continue;
       std::vector<Id> into, out;

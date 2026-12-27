@@ -29,7 +29,7 @@ struct RangeSide {
       if (used != side.labels[u].cost)
         continue;
       ++settled;
-      if (used + other.side.labels[u].cost <= budget)
+      if (used + other.side.cost(u) <= budget)
         return u;
       neighbors(u, reverse, [&](Id v, Id arc, double energy) {
         double d = used + energy;
@@ -47,7 +47,7 @@ struct RangeSide {
       if (activated[i])
         continue;
       auto [u, access] = stations[i];
-      auto used = side.labels[u].cost;
+      auto used = side.cost(u);
       // The first leg to a charger exactly at the origin may have zero
       // length. In that case even an empty pack can start a session there.
       bool here = !reverse && roots.front().node == u && access == 0;
