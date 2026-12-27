@@ -1,0 +1,242 @@
+{
+  "source": "gsoh/VED@6baa4963782d515a67d32a5490bd5d11f5d9bf0d",
+  "steady_cabin_power": "https://doi.org/10.1016/j.enconman.2025.119493",
+  "first_test_day": "2018-07-01",
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "terrain": true,
+  "total": 504,
+  "excluded": {
+    "short": 119,
+    "cadence": 64,
+    "same_junction": 1
+  },
+  "all": {
+    "drives": 320,
+    "vehicles": 3,
+    "observed_kw_mean": 0.7459,
+    "predictions": {
+      "default": {
+        "kw_mae": 0.7459,
+        "kw_bias": -0.7459,
+        "kwh": {
+          "mae": 0.3039,
+          "abs_error_pct_median": 27.35,
+          "sum_abs_error_pct": 35.53,
+          "bias_pct": 1.96,
+          "p95_coverage": 0.7188,
+          "q999_coverage": 0.7844
+        }
+      },
+      "laboratory": {
+        "kw_mae": 0.4734,
+        "kw_bias": 0.2618,
+        "kwh": {
+          "mae": 0.3222,
+          "abs_error_pct_median": 31.84,
+          "sum_abs_error_pct": 37.66,
+          "bias_pct": 18.84,
+          "p95_coverage": 0.8688,
+          "q999_coverage": 0.925
+        }
+      },
+      "other_vehicles": {
+        "kw_mae": 0.3708,
+        "kw_bias": 0.0881,
+        "kwh": {
+          "mae": 0.3082,
+          "abs_error_pct_median": 29.8,
+          "sum_abs_error_pct": 36.02,
+          "bias_pct": 16.03,
+          "p95_coverage": 0.85,
+          "q999_coverage": 0.9187
+        }
+      },
+      "observed_after_trip": {
+        "kw_mae": 0.0,
+        "kw_bias": 0.0,
+        "kwh": {
+          "mae": 0.2907,
+          "abs_error_pct_median": 26.68,
+          "sum_abs_error_pct": 33.98,
+          "bias_pct": 14.35,
+          "p95_coverage": 0.8562,
+          "q999_coverage": 0.9219
+        }
+      }
+    }
+  },
+  "at_or_below_freezing": {
+    "drives": 54,
+    "vehicles": 2,
+    "observed_kw_mean": 1.9078,
+    "predictions": {
+      "default": {
+        "kw_mae": 1.9078,
+        "kw_bias": -1.9078,
+        "kwh": {
+          "mae": 0.4935,
+          "abs_error_pct_median": 32.7,
+          "sum_abs_error_pct": 39.29,
+          "bias_pct": -35.26,
+          "p95_coverage": 0.2037,
+          "q999_coverage": 0.3148
+        }
+      },
+      "laboratory": {
+        "kw_mae": 0.603,
+        "kw_bias": 0.121,
+        "kwh": {
+          "mae": 0.327,
+          "abs_error_pct_median": 17.93,
+          "sum_abs_error_pct": 26.03,
+          "bias_pct": -11.29,
+          "p95_coverage": 0.6296,
+          "q999_coverage": 0.7778
+        }
+      },
+      "other_vehicles": {
+        "kw_mae": 0.5645,
+        "kw_bias": 0.0086,
+        "kwh": {
+          "mae": 0.3203,
+          "abs_error_pct_median": 18.18,
+          "sum_abs_error_pct": 25.5,
+          "bias_pct": -12.48,
+          "p95_coverage": 0.5926,
+          "q999_coverage": 0.7778
+        }
+      },
+      "observed_after_trip": {
+        "kw_mae": 0.0,
+        "kw_bias": 0.0,
+        "kwh": {
+          "mae": 0.3198,
+          "abs_error_pct_median": 18.79,
+          "sum_abs_error_pct": 25.46,
+          "bias_pct": -12.54,
+          "p95_coverage": 0.5741,
+          "q999_coverage": 0.7963
+        }
+      }
+    }
+  },
+  "later": {
+    "drives": 92,
+    "vehicles": 2,
+    "observed_kw_mean": 0.4408,
+    "predictions": {
+      "default": {
+        "kw_mae": 0.4408,
+        "kw_bias": -0.4408,
+        "kwh": {
+          "mae": 0.3032,
+          "abs_error_pct_median": 27.17,
+          "sum_abs_error_pct": 36.57,
+          "bias_pct": 24.3,
+          "p95_coverage": 0.8478,
+          "q999_coverage": 0.9022
+        }
+      },
+      "laboratory": {
+        "kw_mae": 0.29,
+        "kw_bias": 0.1114,
+        "kwh": {
+          "mae": 0.3551,
+          "abs_error_pct_median": 36.54,
+          "sum_abs_error_pct": 42.82,
+          "bias_pct": 34.64,
+          "p95_coverage": 0.9239,
+          "q999_coverage": 0.9674
+        }
+      },
+      "other_vehicles": {
+        "kw_mae": 0.2311,
+        "kw_bias": 0.0172,
+        "kwh": {
+          "mae": 0.3473,
+          "abs_error_pct_median": 34.73,
+          "sum_abs_error_pct": 41.88,
+          "bias_pct": 32.74,
+          "p95_coverage": 0.9022,
+          "q999_coverage": 0.9674
+        }
+      },
+      "observed_after_trip": {
+        "kw_mae": 0.0,
+        "kw_bias": 0.0,
+        "kwh": {
+          "mae": 0.336,
+          "abs_error_pct_median": 35.99,
+          "sum_abs_error_pct": 40.52,
+          "bias_pct": 31.96,
+          "p95_coverage": 0.9239,
+          "q999_coverage": 0.9565
+        }
+      }
+    }
+  },
+  "distance_within_10pct": {
+    "drives": 242,
+    "vehicles": 3,
+    "observed_kw_mean": 0.726,
+    "predictions": {
+      "default": {
+        "kw_mae": 0.726,
+        "kw_bias": -0.726,
+        "kwh": {
+          "mae": 0.2405,
+          "abs_error_pct_median": 26.89,
+          "sum_abs_error_pct": 30.01,
+          "bias_pct": 6.33,
+          "p95_coverage": 0.7521,
+          "q999_coverage": 0.814
+        }
+      },
+      "laboratory": {
+        "kw_mae": 0.4752,
+        "kw_bias": 0.2763,
+        "kwh": {
+          "mae": 0.2624,
+          "abs_error_pct_median": 31.29,
+          "sum_abs_error_pct": 32.74,
+          "bias_pct": 24.3,
+          "p95_coverage": 0.9091,
+          "q999_coverage": 0.9587
+        }
+      },
+      "other_vehicles": {
+        "kw_mae": 0.367,
+        "kw_bias": 0.1061,
+        "kwh": {
+          "mae": 0.2464,
+          "abs_error_pct_median": 28.47,
+          "sum_abs_error_pct": 30.74,
+          "bias_pct": 21.35,
+          "p95_coverage": 0.8843,
+          "q999_coverage": 0.9545
+        }
+      },
+      "observed_after_trip": {
+        "kw_mae": 0.0,
+        "kw_bias": 0.0,
+        "kwh": {
+          "mae": 0.2246,
+          "abs_error_pct_median": 24.45,
+          "sum_abs_error_pct": 28.02,
+          "bias_pct": 19.29,
+          "p95_coverage": 0.8967,
+          "q999_coverage": 0.9628
+        }
+      }
+    }
+  }
+}

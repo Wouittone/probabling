@@ -96,3 +96,48 @@ def test_local_cabin_estimate_holds_out_vehicle_and_time(climate):
         climate["estimate"](replace(target, temperature=40), others)["laboratory"]
         == 1.1
     )
+
+
+def test_published_cabin_load_comparison_preserves_field_population():
+    import json
+    from pathlib import Path
+
+    root = Path("benchmarks")
+    field = json.loads((root / "field.json").read_bytes())
+    cabin = json.loads((root / "cabin.json").read_bytes())
+    for key in ("source", "graph", "terrain", "total", "excluded", "first_test_day"):
+        assert cabin[key] == field[key]
+    assert cabin["all"]["drives"] == cabin["total"] - sum(cabin["excluded"].values())
+    assert cabin["all"]["vehicles"] == 3
+    assert cabin["later"]["drives"] == field["all_routed"]["test"]
+    assert (
+        cabin["later"]["predictions"]["default"]["kwh"]
+        == field["all_routed"]["battery_kwh"]["default"]
+    )
+    matched = field["distance_within_10pct"]
+    assert (
+        cabin["distance_within_10pct"]["drives"] == matched["train"] + matched["test"]
+    )
+    winter = cabin["at_or_below_freezing"]
+    assert (winter["drives"], winter["vehicles"]) == (54, 2)
+    for group in ("all", "later", "distance_within_10pct", "at_or_below_freezing"):
+        panel = cabin[group]
+        results = panel["predictions"]
+        assert results["default"]["kw_mae"] == panel["observed_kw_mean"]
+        assert results["observed_after_trip"]["kw_mae"] == 0
+        for row in results.values():
+            kwh = row["kwh"]
+            assert 0 <= kwh["p95_coverage"] <= kwh["q999_coverage"] <= 1
+            for metric in ("p95_coverage", "q999_coverage"):
+                hits = kwh[metric] * panel["drives"]
+                assert hits == pytest.approx(
+                    round(hits), abs=panel["drives"] * 0.000051
+                )
+        for label in ("laboratory", "other_vehicles"):
+            kwh = results[label]["kwh"]
+            assert (kwh["mae"] < results["default"]["kwh"]["mae"]) == (panel is winter)
+            assert (
+                results["default"]["kwh"]["q999_coverage"]
+                < kwh["q999_coverage"]
+                < 0.999
+            )

@@ -478,6 +478,39 @@ found regional differences in EV efficiency and range associated with
 temperature. These fragments cannot isolate that effect from trip selection,
 different routes, historical sensor reporting or vehicle configuration.
 
+### What a cabin load changes
+
+The [cabin experiment](../scripts/continent/cabin.py) compares the same
+320 road paths. It integrates heater and air-conditioning power in watts
+over each drive. Observations from the drive itself are available only
+after arrival and serve as a diagnostic. At departure, one estimate
+interpolates steady power from [Seo et al.](https://doi.org/10.1016/j.enconman.2025.119493),
+using the first outside temperature. A second averages the recorded
+loads of **other** EVs in the same 5 °C band before July 2018, giving the
+laboratory value the weight of ten drives. The
+[protocol](../benchmarks/holdout/README.md) fixes the choices. The later
+period holds out both time and vehicle for the local estimates. Earlier
+drives can use later readings from other cars within the training period.
+This is a follow-up on a previously examined dataset.
+
+| Battery MAE in kWh | Drives | Default | Laboratory | Other vehicles | Measured after arrival |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All | 320 | 0.304 | 0.322 | 0.308 | 0.291 |
+| At or below freezing | 54 | 0.494 | 0.327 | 0.320 | 0.320 |
+| From July 2018 | 92 | 0.303 | 0.355 | 0.347 | 0.336 |
+| Routed distance within 10% | 242 | 0.241 | 0.262 | 0.246 | 0.225 |
+
+In the freezing group, two cars averaged 1.91 kW of cabin power. Both
+estimates improved coverage at the nominal 99.9% energy quantile from
+17 to 42 of 54 drives. Even measured cabin power covered just 43.
+Across the 92 later drives, the estimated loads improved coverage from
+83 to 89, while **increasing** average error. The model already
+overestimated total battery draw in that period. These observations
+support retaining `--hvac-kw` as a sensitivity control. They provide no
+evidence for a universal temperature correction or a reliable 99.9%
+tail. See [all four panels](../benchmarks/cabin.json) for power errors,
+bias and quantile coverage.
+
 ### Can other vehicles improve local travel-time estimates?
 
 We followed up the Michigan undercoverage with a separate traffic sample
@@ -601,6 +634,7 @@ uv run --group continent python scripts/continent/calibrate.py
 uv run --group continent python scripts/continent/laboratory.py
 # The next check requires 7z and the compiled North America graph.
 uv run --group continent python scripts/continent/field.py
+uv run --group continent python scripts/continent/cabin.py
 uv run --group continent python scripts/continent/local_traffic.py
 uv run --group continent python scripts/continent/toronto.py
 uv run --group continent pytest -q
