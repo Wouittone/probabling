@@ -80,6 +80,12 @@ def parser():
         help="also compare direct road connections between alternative chargers",
     )
     p.add_argument(
+        "--via-minutes",
+        type=float,
+        metavar="MINUTES",
+        help="also try chargers adding up to this much nominal driving time individually",
+    )
+    p.add_argument(
         "--charge-step",
         type=int,
         metavar="PERCENT",
@@ -284,6 +290,8 @@ def show(result, seconds):
         inputs += " · per-link speed optimization"
     if req.station_links:
         inputs += " · direct charger connections"
+    if req.via_minutes is not None:
+        inputs += f" · extra station search within {req.via_minutes:g} min per site"
     if req.charge_step is not None:
         inputs += f" · joint charging on a {req.charge_step}% grid"
     print(

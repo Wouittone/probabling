@@ -84,6 +84,11 @@ def _approximate(arr, energy, capacity):
     return capacity * (arr[i] + (arr[i + 1] - arr[i]) * (x - i))
 
 
+def station_rank(req, station, access):
+    """Compare access time plus a reference purchase at the station's rated power."""
+    return access + 60 * min(30, req.capacity / 2) / req.power_limit(station)
+
+
 def _branches(network, vertices, sites, driving, budget):
     options = network.access(vertices, sites, driving.time, budget)
     # A one-way street may put the nearest return point behind the exit.
@@ -109,9 +114,7 @@ def _branches(network, vertices, sites, driving, budget):
             out = path.arcs.tolist()
             minutes += path.weight
         access = minutes + 2 * s.meters / 250
-        rank = access + 60 * min(
-            30, driving.req.capacity / 2
-        ) / driving.req.power_limit(s)
+        rank = station_rank(driving.req, s, access)
         branch = Branch(s, i, j, tuple(into), tuple(out), access_minutes=access)
         selected.append((rank, branch))
     return selected

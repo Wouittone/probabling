@@ -36,6 +36,10 @@ def test_defaults_and_overrides():
     assert not first.adaptive_speed
     assert request(p.parse_args(["--adaptive-speed"])).adaptive_speed
     assert not first.station_links
+    assert first.via_minutes is None
+    via = request(p.parse_args(["--via-minutes", "60"]))
+    assert via.via_minutes == 60 and not via.flexible
+    assert request(p.parse_args(["--via-minutes", "0"])).via_minutes == 0
     assert first.charge_step is None
     assert request(p.parse_args(["--charge-step", "1"])).charge_step == 1
     assert request(p.parse_args(["--station-links"])).station_links
@@ -67,6 +71,9 @@ def test_defaults_and_overrides():
     "opts",
     [
         "--max-stops -1",
+        "--via-minutes -1",
+        "--via-minutes nan",
+        "--via-minutes inf",
         "--energy-sigma 0",
         "--energy-sigma nan",
         "--consumption-factor inf",

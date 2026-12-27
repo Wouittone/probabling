@@ -110,3 +110,56 @@ def test_directed_search_keeps_feasible_scores_and_user_limits(cap, risk):
         assert np.array_equal(
             np.concatenate([l.arcs for l in choice.legs]), np.arange(8)
         )
+
+
+@pytest.mark.skipif(not ENGINE.exists(), reason="Build the optional road engine first")
+def test_whole_trip_allowance_can_find_a_station_on_a_parallel_road(tmp_path):
+    from test_range_search import graph
+
+    # At 50 km/h the road through 4 takes 1.2 extra minutes. Its driveway
+    # requires another 0.8 minutes for the return trip. There is no short
+    # branch connecting it to the main road. Site 5 is a dead end.
+    net = graph(
+        tmp_path,
+        6,
+        [(0, 1, 34), (1, 2, 34), (2, 3, 32), (0, 4, 51), (4, 3, 50), (0, 5, 5)],
+    )
+    d = Driving(Trip())
+    debit = d.required(d.energy["normal"][0, 50, 0, 0], 1)
+    req = Trip(
+        capacity=70 * debit,
+        battery=55 * debit,
+        queue=0,
+        traffic_scale=0,
+        samples=256,
+        max_stops=1,
+        adaptive_speed=True,
+        station_links=True,
+        charge_step=1,
+    )
+    fast = replace(station(4, 150), meters=100)
+    planner = Planner(net, [station(1, 10), fast, station(5)])
+    control = planner.solve(0, 3, req)
+    limited = planner.solve(0, 3, replace(req, via_minutes=1.999))
+    included = planner.solve(0, 3, replace(req, via_minutes=2))
+    old = control.alternatives[0]
+    assert old.legs[1].station.node == 1
+    assert limited.diagnostics["via"]["eligible"] == 1
+    assert limited.alternatives[0]["score"] == old["score"]
+    info = included.diagnostics["via"]
+    assert info["eligible"] == info["sites"] == 2
+    assert info["original_score"] == old["score"]
+    best = included.alternatives[0]
+    assert best.legs[1].station == fast
+    assert best["score"] < old["score"] and best["stops"] == 1
+    assert best["km"] == pytest.approx(101.2)
+    assert best["reach"] + 1e-12 >= req.reach
+    solo = planner.solve(0, 3, replace(req, station_links=False, via_minutes=2))
+    assert solo.alternatives[0]["score"] == best["score"]
+    failed = planner.solve(0, 3, replace(req, via_minutes=2, unavailable=(fast.name,)))
+    assert failed.alternatives[0]["score"] == old["score"]
+    none = planner.solve(0, 3, replace(req, via_minutes=2, max_stops=0))
+    assert (
+        none.status == "range_without_charging"
+        and not none.diagnostics["via"]["road_searches"]
+    )

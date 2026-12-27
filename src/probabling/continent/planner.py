@@ -358,7 +358,9 @@ class Planner:
                     policies = ["mixed", "eco"]
                     if fastest:
                         nearby = corridor.nearby
-                        if req.station_links and diversion is None:
+                        if diversion is None and (
+                            req.station_links or req.via_minutes is not None
+                        ):
                             fastest_corridor = corridor
                         policies.extend(("normal", "fixed80", "full"))
                     for policy in policies:
@@ -471,12 +473,12 @@ class Planner:
                 "extra_evaluations": len(cache) - previous,
                 "original_score": best_before,
             }
-        if req.station_links:
+
+        def link_stations(links, *, through=False):
             previous = len(cache)
             best_before = min(
                 (ev["score"] for ev in cache.values() if admissible(ev)), default=None
             )
-            links = StationLinks(fastest_corridor) if fastest_corridor else None
             if links:
                 # Preserve the earlier winners, even when trying extra stop
                 # sequences changes which ones look best before refinement.
@@ -489,15 +491,26 @@ class Planner:
                     for ev in seeds:
                         for legs in refine_speeds(n, driving, ev):
                             proposal = evaluate(legs)
+                            extra.append(proposal)
                             if proposal["stops"] >= 2:
-                                evaluate(refine_targets(proposal, driving))
-            outcome.diagnostics["station_links"] = {
+                                extra.append(
+                                    evaluate(refine_targets(proposal, driving))
+                                )
+                if through and req.charge_step is not None:
+                    seeds, _ = _refinement_candidates(extra, req)
+                    for ev in seeds:
+                        evaluate(joint_targets(n, driving, ev.legs))
+            return {
                 "original_score": best_before,
                 "sites": len(links.branches) - 2 if links else 0,
-                "road_searches": links.searches if links else 0,
+                "road_searches": links.searches + (2 if through else 0) if links else 0,
                 "direct_legs": len(links.paths) if links else 0,
                 "extra_evaluations": len(cache) - previous,
             }
+
+        if req.station_links:
+            links = StationLinks(fastest_corridor) if fastest_corridor else None
+            outcome.diagnostics["station_links"] = link_stations(links)
         if req.charge_step is not None:
             previous = len(cache)
             best_before = min(
@@ -512,6 +525,16 @@ class Planner:
                 "original_score": best_before,
                 "seeds": len(visits),
                 "extra_evaluations": len(cache) - previous,
+            }
+        if req.via_minutes is not None:
+            # Run this after all existing refinements. A new charger cannot
+            # displace the control from its earlier charge or speed search.
+            links = None
+            if fastest_corridor and (not witness or witness.status == "ok"):
+                links = StationLinks(fastest_corridor, via_sites=sites)
+            outcome.diagnostics["via"] = {
+                **link_stations(links, through=True),
+                "eligible": links.eligible if links else 0,
             }
         if req.deadline_validation is not None and any(map(admissible, cache.values())):
             outcome.diagnostics["deadline_validation"] = sim.validate_deadlines(

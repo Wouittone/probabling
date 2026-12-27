@@ -25,6 +25,7 @@ class Trip(Request):
     eco_kmh: float | None = None
     adaptive_speed: bool = False
     station_links: bool = False
+    via_minutes: float | None = None
     charge_step: int | None = None
     charger_kw: float = 350
     ac_kw: float | None = None
@@ -58,6 +59,8 @@ class Trip(Request):
         if self.battery is None:
             object.__setattr__(self, "battery", self.capacity * 0.8)
         super().__post_init__()
+        if self.via_minutes is not None and not 0 <= self.via_minutes < math.inf:
+            raise ValueError("Charger search allowance must be finite and nonnegative")
         if self.charge_step is not None and (
             type(self.charge_step) is not int or not 1 <= self.charge_step <= 100
         ):
