@@ -120,6 +120,48 @@ a claim that the assumed 8% log-scale energy spread covers the true tail.
 Contains information licensed under the
 [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
 
+### Transfer to 2025 and 2026 models
+
+This check keeps the city and highway offsets from the four 2024 cars
+fixed. It substitutes target road-load coefficients from the EPA
+[2025](https://www.epa.gov/system/files/documents/2026-01/25-testcar-2026-01-21.xlsx)
+and [2026](https://www.epa.gov/system/files/documents/2026-11/26-testcar-2026-11-24.xlsx)
+test car workbooks. Use non-analytically derived, electric Multi-Cycle
+Tests only. Match on model year, make and model, ignoring case and
+punctuation except the trim marker `+`. Keep only one Canadian battery EV
+rating and one distinct set of US coefficients per key. A name match
+can still conceal different battery, wheel or equipment choices.
+
+Of 304 US and 556 Canadian model-year keys, 71 matched and **44**
+were unambiguous. For each, the road-load estimate uses the original
+40 and 100 km/h proxies and 90% wall-to-pack efficiency. The constant
+comparison uses the mean predictions of the four original presets,
+16.225 and 20.000 grid kWh/100 km. Evaluate each retained model-year
+equally.
+
+| Metric on the 44 later labels | City | Highway |
+| --- | ---: | ---: |
+| Constant mean absolute percentage error | 22.10% | 16.33% |
+| Road-load mean absolute percentage error | 13.48% | 4.09% |
+| Labels closer with road load | 40 | 36 |
+| Road-load mean signed error, kWh/100 km | −3.01 | −0.84 |
+| Road-load worst absolute percentage error | 30.27% | 11.54% |
+
+Keeping just the latest model year for each of the 36 distinct names
+gave 13.14% and 4.30% mean absolute percentage errors. The model
+systematically underestimated urban consumption on this panel. Constant
+speed omits repeated acceleration and braking, and a single offset
+cannot capture every trim. The labels are test-based estimates, with
+no observations of trip-to-trip variability. These results do not
+validate the energy tail or justify adding a vehicle by changing only
+battery size.
+
+[Inputs and predictions](../benchmarks/transfer.csv) and [aggregate
+errors](../benchmarks/transfer.json) can be regenerated with
+`uv run --locked --group continent python scripts/continent/transfer.py`.
+Contains information licensed under the
+[Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
+
 ### Terrain sensitivity
 
 The optional [NOAA ETOPO 2022 surface grid](https://doi.org/10.25921/fd45-gt74)
