@@ -142,6 +142,36 @@ def test_loose_stop_limit_retains_eligible_uncapped_labels(simulate):
     assert min(v["score"] for v in candidates) <= min(eligible)
 
 
+def test_shared_departures_preserve_policy_and_incoming_inventory():
+    # Each station can be reached with different purchases and arrival
+    # times. Only departures from the same incoming label are reusable.
+    # Freeze the decisions of the original, uncached transition loop.
+    lengths = [23, 45, 50, 22, 46, 36, 54, 12]
+    powers = [150, 50, 30, 150, 50, 150, 200]
+    sites = {i: station(i, kw) for i, kw in enumerate(powers, 1)}
+    req = Trip(capacity=23, battery=16, departure_hour=15.3)
+    run = corridor(req, lengths, sites, 120)
+    for policy, visits, targets in (
+        ("fixed80", [1, 2, 3, 4, 5, 6, 7], [18.4] * 7),
+        ("full", [1, 2, 4, 5, 6], [23] * 5),
+        ("normal", [1, 2, 4, 5, 6], [18.4, 20.48650, 18.4, 10.24325, 18.77929]),
+        ("mixed", [1, 3, 4, 6], [21.23589, 4.91778, 18.32992, 18.77929]),
+    ):
+        legs = run.solve(policy)[0]
+        assert [leg.station.node for leg in legs[1:]] == visits
+        assert [leg.target for leg in legs[1:]] == pytest.approx(targets, abs=5.1e-6)
+        if policy == "mixed":
+            assert [leg.mode for leg in legs] == [
+                "normal",
+                "eco",
+                "eco",
+                "eco",
+                "normal",
+            ]
+        else:
+            assert all(leg.mode == "normal" for leg in legs)
+
+
 def test_energy_quantile_and_flexible_allowance():
     d = Driving(Trip(deviation_minutes=10, deviation_km=15))
     assert d.required(0.2 * 185, 185) == pytest.approx(

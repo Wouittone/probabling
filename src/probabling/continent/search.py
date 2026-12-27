@@ -74,7 +74,7 @@ class Label:
 
 @lru_cache(maxsize=256)
 def _minutes(integral):
-    return integral.cumulative(np.linspace(0, 1, 1001))
+    return tuple(integral.cumulative(np.linspace(0, 1, 1001)).tolist())
 
 
 def _approximate(arr, energy, capacity):
@@ -183,9 +183,58 @@ class OrderedStops:
             0,
             "",
         )
-        states = [[origin]]
         n = len(self.branches)
         cap = req.capacity
+        slowdown = self.driving.slowdown.tolist()
+        adjust = policy not in ("full", "fixed80")
+        if adjust:
+            levels = (cap * 0.40, cap * 0.65, cap * 0.8, cap)
+        else:
+            levels = (cap,) if policy == "full" else (cap * 0.8,)
+
+        def departure(i, state, potential, target):
+            # A stop's purchase, duration and departure hour are independent
+            # of the next road. Share fixed targets across all onward legs.
+            pause = fee = purchase = 0.0
+            if i:
+                purchase = max(0.0, target - state.expected)
+                pause = (
+                    req.connect
+                    + req.queue
+                    + _approximate(self.potential[i], state.expected + purchase, cap)
+                    - potential
+                )
+                fee = req.session_fee + purchase * req.public_price / req.efficiency(
+                    self.branches[i].station
+                )
+            minutes = state.minutes + pause
+            entry = int(req.departure_hour + minutes / 60) % 24
+            return (
+                target,
+                state.expected + purchase,
+                minutes,
+                state.money + fee,
+                slowdown[entry],
+            )
+
+        def prepare(i, labels):
+            result = []
+            for state in labels:
+                stops = state.stops + int(i != 0)
+                if limit is not None and stops > limit:
+                    continue
+                potential = (
+                    _approximate(self.potential[i], state.expected, cap) if i else 0
+                )
+                fixed = tuple(
+                    departure(i, state, potential, target)
+                    for target in (levels if i else (req.battery,))
+                    if not i or target > state.remaining + 1e-8
+                )
+                result.append((state, stops, potential, fixed))
+            return result
+
+        states = [prepare(0, [origin])]
         for j in range(1, n):
             candidates = {}
             b = self.branches[j]
@@ -211,62 +260,21 @@ class OrderedStops:
                     needed = self.driving.required(energy, float(leg[KM]), first=i == 0)
                     if needed > (cap if i else req.battery) + 1e-10:
                         continue
-                    if not i:
-                        targets = (req.battery,)
-                    elif policy == "full":
-                        targets = (cap,)
-                    elif policy == "fixed80":
-                        targets = (cap * 0.8,)
-                    else:
-                        targets = (
-                            min(cap, needed),
-                            cap * 0.40,
-                            cap * 0.65,
-                            cap * 0.8,
-                            cap,
-                        )
-                    for state in states[i]:
-                        stops = state.stops + int(i != 0)
-                        if limit is not None and stops > limit:
-                            continue
-                        for target in targets:
+                    minimum = min(cap, needed)
+                    draw = energy * self.driving.factor
+                    for state, stops, potential, fixed in states[i]:
+                        options = fixed
+                        if i and adjust and minimum > state.remaining + 1e-8:
+                            # Try the exact minimum first to preserve ties.
+                            options = (departure(i, state, potential, minimum), *fixed)
+                        home_used = min(state.home, energy)
+                        for target, stock, start, spent, ratio in options:
                             if target + 1e-10 < needed:
                                 continue
-                            pause = fee = purchase = 0.0
-                            if i:
-                                if target <= state.remaining + 1e-8:
-                                    continue
-                                times = self.potential[i]
-                                purchase = max(0.0, target - state.expected)
-                                pause = (
-                                    req.connect
-                                    + req.queue
-                                    + _approximate(
-                                        times, state.expected + purchase, cap
-                                    )
-                                    - _approximate(times, state.expected, cap)
-                                )
-                                fee = (
-                                    req.session_fee
-                                    + purchase
-                                    * req.public_price
-                                    / req.efficiency(a.station)
-                                )
-                            entry = (
-                                int(req.departure_hour + (state.minutes + pause) / 60)
-                                % 24
-                            )
-                            minutes = (
-                                state.minutes
-                                + pause
-                                + base
-                                + delay * self.driving.slowdown[entry]
-                            )
-                            remaining = max(0.0, target - energy * self.driving.factor)
-                            home_used = min(state.home, energy)
+                            minutes = start + base + delay * ratio
+                            remaining = max(0.0, target - draw)
                             money = (
-                                state.money
-                                + fee
+                                spent
                                 + tolls * req.toll_per_km
                                 + home_used * req.home_price / AC_EFFICIENCY
                             )
@@ -286,7 +294,7 @@ class OrderedStops:
                             if key not in candidates or candidates[key].score > score:
                                 candidates[key] = Label(
                                     remaining,
-                                    max(0.0, state.expected + purchase - energy),
+                                    max(0.0, stock - energy),
                                     state.home - home_used,
                                     minutes,
                                     money,
@@ -316,8 +324,10 @@ class OrderedStops:
                     min(keep[6:], key=lambda x: x.stops),
                     max(keep[6:], key=lambda x: x.remaining),
                 ]
-            states.append(keep)
-        return [self._plan(label) for label in states[-1][:3]]
+            if j == n - 1:
+                return [self._plan(label) for label in keep[:3]]
+            states.append(prepare(j, keep))
+        return []
 
 
 class Corridor(OrderedStops):
