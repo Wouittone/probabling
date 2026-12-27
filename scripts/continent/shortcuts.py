@@ -22,9 +22,9 @@ from probabling.continent.shortcuts import (
 from probabling.continent.stations import load
 
 
-def metrics(curves, hour, vot):
+def metrics(curves, hour, vot, hvac_kw=0):
     for i, curve in enumerate(curves):
-        d = Driving(Trip(curve=curve, departure_hour=hour, vot=vot))
+        d = Driving(Trip(curve=curve, departure_hour=hour, vot=vot, hvac_kw=hvac_kw))
         tables = d.metrics()
         if not i:
             yield "time", d.time
@@ -113,6 +113,7 @@ if __name__ == "__main__":
     p.add_argument("--degree", type=int, default=24)
     p.add_argument("--hour", type=float, default=12)
     p.add_argument("--vot", type=float, default=Trip.vot)
+    p.add_argument("--hvac-kw", type=float, default=Trip.hvac_kw)
     p.add_argument("--curves", nargs="+", choices=CURVES, default=list(CURVES))
     args = p.parse_args()
     sites = load(args.graph)
@@ -122,7 +123,7 @@ if __name__ == "__main__":
         Network(args.graph),
         args.out or args.graph / "shortcuts",
         args.degree,
-        metrics(args.curves, args.hour, args.vot),
+        metrics(args.curves, args.hour, args.vot, args.hvac_kw),
         args.workers,
         pinned=sorted({station.node for station in sites}),
     )

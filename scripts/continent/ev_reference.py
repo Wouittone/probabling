@@ -362,8 +362,10 @@ def run(args):
     metadata.setdefault("holdout", False)
     if metadata["suite"] != args.suite:
         raise ValueError("Reference and planner workloads differ")
-    if any(metadata.get(k) is not None for k in ("ac_kw", "ac_plug", "eco_kmh")) or any(
-        metadata[k] != v for k, v in expected.items()
+    if (
+        metadata.get("hvac_kw", 0)
+        or any(metadata.get(k) is not None for k in ("ac_kw", "ac_plug", "eco_kmh"))
+        or any(metadata[k] != v for k, v in expected.items())
     ):
         raise ValueError("Reference inputs differ from the published workload")
     rows = []

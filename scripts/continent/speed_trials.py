@@ -189,6 +189,7 @@ def collect(baseline, runs, output, suites):
         if (
             meta.get("adaptive_speed")
             or not options["adaptive_speed"]
+            or meta.get("hvac_kw", 0) != options.get("hvac_kw", 0)
             or any(meta.get(k) != options.get(k) for k in SETTINGS)
         ):
             raise ValueError(f"Different parameters on {trial}")

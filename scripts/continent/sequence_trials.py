@@ -84,6 +84,7 @@ def panel(runs, published, name):
             meta.get(k) != test.get(k) or meta.get(k) != source.get(k) for k in SETTINGS
         )
         or meta.get("station_links")
+        or any(data.get("hvac_kw", 0) for data in (meta, test, source, comparison))
         or not test["station_links"]
         or not meta["adaptive_speed"]
         or not test["adaptive_speed"]

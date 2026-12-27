@@ -368,6 +368,7 @@ def run(args):
             departure_hour=args.hour,
             power_factor=args.power_factor,
             consumption_factor=args.consumption_factor,
+            hvac_kw=args.hvac_kw,
             ac_kw=args.ac_kw,
             ac_plug=args.ac_plug,
             eco_kmh=args.eco_kmh,
@@ -468,6 +469,7 @@ def run(args):
         "stations_ac_sha256": settings.get("stations_ac_sha256"),
         "power_factor": args.power_factor,
         "consumption_factor": args.consumption_factor,
+        "hvac_kw": args.hvac_kw,
         "energy_sigma": args.energy_sigma,
         "stop_limit": args.max_stops,
         "risk": args.risk,
@@ -554,6 +556,7 @@ if __name__ == "__main__":
     p.add_argument("--station-links", action="store_true")
     p.add_argument("--flat", action="store_true")
     p.add_argument("--consumption-factor", type=float, default=Trip.consumption_factor)
+    p.add_argument("--hvac-kw", type=float, default=Trip.hvac_kw)
     p.add_argument("--energy-sigma", type=float, default=Trip.energy_sigma)
     p.add_argument("--max-stops", type=int)
     p.add_argument("--risk", choices=["neutral", "averse"], default="neutral")

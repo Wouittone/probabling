@@ -121,8 +121,8 @@ def coverage(net, metric, access, capacity, rate):
     }
 
 
-def evaluate(net, stations, curve, mode):
-    req = Trip(curve=curve)
+def evaluate(net, stations, curve, mode, hvac_kw=0):
+    req = Trip(curve=curve, hvac_kw=hvac_kw)
     driving = Driving(req)
     available = compatible(stations, req.connector, (), shortest_access=True)
     rate = float(driving.approach(1000)[ENERGY]) / 1000
@@ -202,10 +202,10 @@ def write_results(dest, data, settings):
     return report
 
 
-def run(graph, output, workers):
+def run(graph, output, workers, hvac_kw=0):
     net = Network(graph)
     stations = load(graph)
-    req = Trip()
+    req = Trip(hvac_kw=hvac_kw)
     settings = {
         "graph": net.stats,
         "census": junction_census(net),
@@ -220,13 +220,15 @@ def run(graph, output, workers):
         "deviation_km": 10,
         "unit": "dm denotes directed decimetres including turn copies",
     }
+    if hvac_kw:
+        settings["hvac_kw"] = hvac_kw
     output.mkdir(exist_ok=True, parents=True)
     t = perf_counter()
 
     def survey(job):
         curve, mode = job
         print("Starting", curve, mode, flush=True)
-        result = evaluate(net, stations, curve, mode)
+        result = evaluate(net, stations, curve, mode, hvac_kw)
         print(
             "Finished",
             curve,
@@ -248,5 +250,8 @@ if __name__ == "__main__":
     p.add_argument("--graph", type=Path, default=Path("data/processed/america"))
     p.add_argument("--output", type=Path, default=Path("artifacts/charger-access"))
     p.add_argument("--workers", type=int, default=1)
+    p.add_argument("--hvac-kw", type=float, default=Trip.hvac_kw)
     args = p.parse_args()
-    print(json.dumps(run(args.graph, args.output, args.workers), indent=2))
+    print(
+        json.dumps(run(args.graph, args.output, args.workers, args.hvac_kw), indent=2)
+    )
