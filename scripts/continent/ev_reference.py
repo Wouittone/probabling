@@ -448,11 +448,12 @@ def run(args):
     print(json.dumps(report, indent=2))
 
 
-if __name__ == "__main__":
+def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("suite", choices=["urban", "trips", "intercity"])
     parser.add_argument("--graph", type=Path, default=Path("data/processed/america"))
     parser.add_argument("--landmarks", type=Path)
+    parser.add_argument("--shortcuts", type=Path)
     parser.add_argument(
         "--holdout", action="store_true", help="use the frozen additional pairs"
     )
@@ -461,4 +462,8 @@ if __name__ == "__main__":
     )
     parser.add_argument("--output", type=Path)
     parser.add_argument("--resume", action="store_true")
-    run(parser.parse_args())
+    return parser.parse_args(argv)
+
+
+if __name__ == "__main__":
+    run(arguments())

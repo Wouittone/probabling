@@ -24,6 +24,16 @@ def site(node, kw=50, meters=0):
     return Station(str(node), node, kw, meters, 0, node * 0.1, "ccs", "", "US")
 
 
+def test_reference_parser_exposes_both_optional_indexes(reference, tmp_path):
+    parse = reference["arguments"]
+    for suite in ("intercity", "urban", "trips"):
+        ordinary = parse([suite])
+        assert ordinary.landmarks is None and ordinary.shortcuts is None
+        opts = parse([suite, "--shortcuts", str(tmp_path), "--landmarks", "table"])
+        assert opts.shortcuts == tmp_path
+        assert opts.landmarks.name == "table"
+
+
 def test_battery_dijkstra_matches_explicit_every_target_graph(reference):
     # A separate graph connects every incoming state directly to every
     # higher permitted departure state, with one full integrated session.
