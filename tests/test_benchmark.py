@@ -410,3 +410,21 @@ def test_parallel_surveys_resume_by_vehicle_and_cruise_policy(tmp_path):
         assert again.reused == 2
         with pytest.raises(ValueError, match="inputs changed"):
             checkpoint(conn, {"hvac_kw": 0.0}, True, perf_counter())
+
+
+def test_weather_replay_separates_sampling_variation_from_trip_dispersion():
+    pytest.importorskip("scipy")
+    from test_joint_energy import journey
+
+    trial = runpy.run_path("scripts/continent/benchmark.py")
+    sim, legs = journey(reach=0.8)
+    winner = sim.run(legs)
+    check = trial["independent_check"](sim.network, winner, sim.req)
+    assert check["replay_passed"]
+    assert check["replay_reach"] != winner["reach"]
+    assert check["replay_reach_mc_se"] > 0
+    row = {**winner.data, **check, "ms": 100, "direct_status": "range"}
+    summary = trial["summarize"]([row], [])["weather"]
+    assert summary["independent_replays"] == 1
+    assert summary["below_requested_reach_on_replay"] == 0
+    assert summary["kwh_sd_p50_p95_max"] == [round(row["kwh_sd"], 3)] * 3

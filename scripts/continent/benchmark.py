@@ -23,6 +23,7 @@ from probabling.continent.graph import ENGINE, Network, cost
 from probabling.continent.planner import Planner
 from probabling.continent.simulate import Simulation
 from probabling.continent.stations import AFDC_AC
+from probabling.continent.weather import Conditions
 
 BENCH = Path("benchmarks")
 BASELINES = ("full", "fixed80", "normal")
@@ -221,12 +222,19 @@ def independent_check(network, ev, req):
     # This tests sampling stability under the fitted model only.
     test = replace(req, seed=req.seed + 17777, deadline=ev["p95"])
     replay = Simulation(network, Driving(test)).run(ev.legs)
-    if not math.isclose(replay["reach"], ev["reach"], abs_tol=1e-12):
-        raise ValueError("Analytic probability changed with random seed")
-    return {
+    check = {
         "replay_on_time_at_p95": replay["on_time"],
         "replay_score_delta": replay["score"] - ev["score"],
     }
+    if req.conditions:
+        check.update(
+            replay_reach=replay["reach"],
+            replay_reach_mc_se=replay["reach_mc_se"],
+            replay_passed=replay["reach"] + 1e-12 >= req.reach,
+        )
+    elif not math.isclose(replay["reach"], ev["reach"], abs_tol=1e-12):
+        raise ValueError("Analytic probability changed with random seed")
+    return check
 
 
 def evaluate(planner, src, dst, req, replay=True):
@@ -298,6 +306,25 @@ def evaluate(planner, src, dst, req, replay=True):
     if outcome.alternatives:
         winner = outcome.alternatives[0]
         row.update({name: winner[name] for name in METRICS})
+        if req.conditions:
+            uncertainty = (
+                "minutes_sd",
+                "drive_sd",
+                "pause_sd",
+                "kwh_sd",
+                "euros_sd",
+                "generalized_sd",
+                "reach_mc_se",
+            )
+            row.update({name: winner[name] for name in uncertainty})
+            if not math.isclose(
+                winner["minutes_sd"] ** 2,
+                winner["drive_sd"] ** 2
+                + winner["pause_sd"] ** 2
+                + 2 * winner["drive_pause_cov_min2"],
+                abs_tol=1e-9,
+            ):
+                raise ValueError("The duration variance does not reconcile")
         if req.adaptive_speed:
             row["adaptive_legs"] = sum(leg.mode == "adaptive" for leg in winner.legs)
             original = row.get("original_score")
@@ -391,6 +418,18 @@ def summarize(rows, road_rows):
         report["replay_score_abs_delta_p50_p95_max"] = percentiles(
             [abs(r["replay_score_delta"]) for r in replay]
         )
+    checked = [r for r in replay if "replay_passed" in r]
+    if checked:
+        report["weather"] = {
+            "independent_replays": len(checked),
+            "below_requested_reach_on_replay": sum(
+                not r["replay_passed"] for r in checked
+            ),
+            "lowest_replay_reach": min(r["replay_reach"] for r in checked),
+            "mean_replay_reach": float(np.mean([r["replay_reach"] for r in checked])),
+            "kwh_sd_p50_p95_max": percentiles([r["kwh_sd"] for r in checked]),
+            "minutes_sd_p50_p95_max": percentiles([r["minutes_sd"] for r in checked]),
+        }
     return report
 
 
@@ -426,6 +465,7 @@ def run(args):
             charge_step=args.charge_step,
             via_minutes=args.via_minutes,
             energy_sigma=args.energy_sigma,
+            conditions=Conditions() if args.weather else None,
             use_terrain=not args.flat,
             max_stops=args.max_stops,
             mode=args.risk,
@@ -544,6 +584,8 @@ def run(args):
             c: summarize([r for r in rows if r["curve"] == c], []) for c in args.curves
         },
     }
+    if defaults.conditions:
+        report["conditions"] = asdict(defaults.conditions)
     if network.shortcuts:
         info = network.shortcuts.info
         report["shortcuts"] = {
@@ -613,6 +655,11 @@ if __name__ == "__main__":
         help="initial state of charge as a fraction of each preset's usable energy",
     )
     p.add_argument("--samples", type=int, default=4096)
+    p.add_argument(
+        "--weather",
+        action="store_true",
+        help="use the CLI weather and power distributions",
+    )
     p.add_argument("--power-factor", type=float, default=1.0)
     p.add_argument("--ac-kw", type=float)
     p.add_argument("--ac-plug", choices=sorted(AFDC_AC.values()))
