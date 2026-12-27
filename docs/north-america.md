@@ -164,10 +164,12 @@ The reduced graph also supports charger access searches and the minimum
 number of stops under the energy model. The subsequent EV ranking remains
 heuristic.
 
+The full build took 21 min 22 s with three workers and peaked at
+7.28 GiB of resident memory on the benchmark VM.
 Default tables cover noon driving time, a high penalty for tolls, and
 three weights per vehicle (eco energy, minimum energy and generalized
 cost at €0.80/min). Repeating the build reuses complete tables. Use
-`--curves`, `--hour` and `--vot` to add specific combinations. Use a new
+`--curves`, `--hour`, `--hvac-kw` and `--vot` to add specific combinations. Use a new
 output directory after changing the topology, road files or the set of
 retained charging junctions. The loader checks the graph file sizes and
 modification times, then verifies SHA-256 digests of the topology and
@@ -234,6 +236,14 @@ make a charging gap traversable at the cost of more driving time. The
 stock landmark index may overestimate this new minimum energy, so these
 energy searches use geographic A*. This is a sensitivity test. The model
 does not check minimum speeds, safe merging or prevailing traffic.
+
+For a cold-weather sensitivity test, add `--hvac-kw 2.2` to model a
+steady 2.2 kW of cabin heating during driving. Keep it at zero (the
+default) to use only the ordinary accessory assumption. The
+[cabin load model](calibration.md#heating-and-cooling) is independent
+of the charging acceptance factor, initial usable kWh and capacity.
+All remain manual inputs. A heating load can make a slower trip consume
+more energy even if the car uses less power for propulsion.
 
 Use [`--adaptive-speed`](#choosing-speeds-on-individual-links) to explore
 the trade-off between driving time and energy at finer resolution.

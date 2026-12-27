@@ -151,6 +151,32 @@ tails of individual trips or the effect of charging history. The tests
 do not change the preset. Run `python scripts/continent/track.py` in the
 activated environment to regenerate the [comparison](../benchmarks/track.json).
 
+### Heating and cooling
+
+[Seo et al. (2025)](https://doi.org/10.1016/j.enconman.2025.119493)
+measured a Leaf and a Bolt in a thermal chamber. At −7 °C they report
+steady cabin heating loads of 2.2 and 2.8 kW respectively. During initial
+warm-up the load was about 3.8 kW. At −18 °C it reached 4–5 kW.
+See [section 3.2 and Figure 9](https://www.osti.gov/servlets/purl/3017074).
+Both vehicles differ from the presets. The experiments also found a
+4–8% loss of usable battery energy at −18 °C. Cabin load alone cannot
+explain the full reduction in range.
+
+Use `--hvac-kw` for a constant battery-side heating or cooling load
+above the ordinary 0.7 kW of accessories. Multiply the additional kW
+by nominal driving hours, including fixed waits and the mean congestion
+delay at the departure hour. The latter is held fixed to give the road
+search and the probability calculation the same additive energy model.
+Add this energy before the downhill credit limit, consumption multiplier
+and energy uncertainty. Station driveways use 15 km/h and the distance
+allowance uses the same 125 km/h assumption as the original model.
+
+No extra load is applied while parked at a charger. Unexpected traffic
+delays, slow diversions and queues with heating on can therefore lead
+to underestimates. Choose `--capacity` and starting `--soc` for the
+usable pack under the conditions being modeled. Battery preconditioning,
+warm-up dynamics and automatic weather forecasts are outside this model.
+
 ### Transfer to 2025 and 2026 models
 
 This check keeps the city and highway offsets from the four 2024 cars
