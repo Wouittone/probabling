@@ -124,6 +124,39 @@ cost, time, energy and independent repeat under a different random seed.
 The mean on-time probability at the first run's p95 was 95.02% in that
 repeat. Both simulations use the same statistical model.
 
+### Shortcut checks
+
+The [optional index](../../docs/north-america.md#optional-shortcut-index)
+passed [488 checks](shortcuts/checks.csv) across the 20 urban, 35 named
+and six long pairs. The [audit](../../scripts/continent/check_shortcuts.py)
+requires the reduced graph to be used, verifies each directed movement
+after reconstruction and sums the original arc weights. Each pair uses
+the same vehicle as the [landmark tests](landmarks.csv).
+
+* All 305 road costs matched Dijkstra. Time, eco energy, generalized
+  cost and the toll-avoidance comparison use the earlier Dijkstra
+  results rounded to eight decimals. The minimum-energy profile uses a
+  fresh Dijkstra run. The largest absolute difference was below
+  0.000000005 in the corresponding unit. Summed over the 30 long
+  searches, Dijkstra settled 42.8 times as many vertices as the index,
+  including the index's reconstruction work.
+* The other 183 checks compared access to compatible DC sites within
+  12 minutes in each direction. Both engines found the same 2,410
+  corridor detours, 337 approaches from the origin and 216 departures
+  to the destination, counting repeated sites across trips. They agreed
+  on the travel cost of each direction, including both halves of a detour.
+* Median access time across the six long corridors was 0.67 s with the
+  index and 2.14 s with ordinary multi-source Dijkstra. On urban
+  corridors it was 97 ms and 54 ms respectively. The 12-minute
+  single-endpoint searches were also slower with the index. This run
+  alternated the order of the station searches by trip and included
+  on-demand loading and checksum verification. The earlier landmark
+  timings came from a different run. VM load and cache state varied.
+
+After building the index with the DC and Level 2 station snapshots,
+run `python scripts/continent/check_shortcuts.py` from the repository
+root. The output is `artifacts/shortcuts/checks.csv`.
+
 ### Independent checks and limitations
 
 * On the [35 named pairs](../trips.csv), the planner beat

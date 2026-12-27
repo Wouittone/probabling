@@ -509,3 +509,36 @@ def test_every_road_and_junction_in_the_directed_access_survey():
         for cell, counts in grouped["ioniq5", mode].items():
             for field in ("connected", "connected_arcs", "connected_dm"):
                 assert counts[field] == grouped["id4", mode][cell][field]
+
+
+def test_published_shortcut_paths_and_station_sweeps_cover_all_road_workloads():
+    rows = read(DATA / "shortcuts/checks.csv")
+    known = {
+        (r["suite"], r["id"], r["metric"]): r for r in read(DATA / "landmarks.csv")
+    }
+    keys = {(suite, case) for (suite, case, _) in known}
+    roads = ["time", "energy", "generalized", "avoid_tolls", "range"]
+    methods = ["access", "approaches", "departures"]
+    assert len(rows) == len(keys) * (len(roads) + len(methods))
+    assert {(r["suite"], r["id"], r["metric"]) for r in rows} == {
+        (suite, case, metric)
+        for (suite, case), metric in product(keys, roads + methods)
+    }
+    for r in rows:
+        key = (r["suite"], r["id"])
+        assert r["curve"] == known[*key, "time"]["curve"]
+        assert float(r["ms"]) >= 0 and float(r["dijkstra_ms"]) >= 0
+        assert 0 <= float(r["error"]) <= 1e-8
+        if r["metric"] in methods:
+            assert int(r["stations"]) >= 0 and r["indexed_first"] in ("True", "False")
+            assert not r["weight"]
+        else:
+            assert int(r["links"]) > 0 and int(r["settled"]) > 0
+            assert float(r["weight"]) > 0 and int(r["dijkstra_settled"]) > 0
+            if r["metric"] != "range":
+                ref = known[*key, r["metric"]]
+                assert r["dijkstra_settled"] == ref["dijkstra_settled"]
+                assert r["dijkstra_ms"] == ref["dijkstra_ms"]
+                assert float(r["weight"]) == pytest.approx(
+                    float(ref["weight"]), abs=1.1e-8
+                )
