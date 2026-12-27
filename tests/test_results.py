@@ -273,6 +273,8 @@ def verify_reference_scores(rows, report):
         ("holdout", "one-stop"),
         ("", "battery-dijkstra"),
         ("holdout", "battery-dijkstra"),
+        ("weather", "battery-dijkstra"),
+        ("weather/holdout", "battery-dijkstra"),
     ],
 )
 def test_independent_ev_references_match_frozen_requests(folder, method):
@@ -283,6 +285,14 @@ def test_independent_ev_references_match_frozen_requests(folder, method):
     rows = read(root / f"{method}.csv")
     planned = {(r["id"], r["curve"]): r for r in read(root / f"{source}.csv")}
     assert report["method"] == method
+    assert report.get("conditions") == meta.get("conditions")
+    if "conditions" in report:
+        assert report["replay_below_reach"] == sum(
+            r["replay_passed"] == "False" for r in rows
+        )
+        assert report["weather_rejected"] == sum(
+            r.get("weather_rejected") == "True" for r in rows
+        )
     for key in (
         "holdout",
         "graph",
@@ -314,6 +324,13 @@ def test_independent_ev_references_match_frozen_requests(folder, method):
         if method == "one-stop":
             assert int(r["reference_stops"]) <= 1
         assert 0.999 <= float(r["reference_reach"]) <= 1
+        if "conditions" in report:
+            assert 0 <= float(r["reference_minutes_sd"]) < np.inf
+            assert 0 <= float(r["reference_reach_mc_se"]) <= 1
+            assert (float(r["replay_reach"]) + 1e-12 >= 0.999) == (
+                r["replay_passed"] == "True"
+            )
+            assert 0 <= float(r["replay_score"]) < np.inf
         generalized = float(r["reference_cash"]) + meta["vot"] * float(
             r["reference_minutes"]
         )
