@@ -317,6 +317,10 @@ def evaluate(planner, src, dst, req, replay=True):
                 "reach_mc_se",
             )
             row.update({name: winner[name] for name in uncertainty})
+            if req.reach_margin_se:
+                row["reach_after_margin"] = winner["reach_after_margin"]
+                if winner["reach_after_margin"] + 1e-12 < req.reach:
+                    raise ValueError("Selected route failed the sampling margin")
             if not math.isclose(
                 winner["minutes_sd"] ** 2,
                 winner["drive_sd"] ** 2
@@ -466,6 +470,7 @@ def run(args):
             via_minutes=args.via_minutes,
             energy_sigma=args.energy_sigma,
             conditions=Conditions() if args.weather else None,
+            reach_margin_se=args.reach_margin_se,
             use_terrain=not args.flat,
             max_stops=args.max_stops,
             mode=args.risk,
@@ -586,6 +591,7 @@ def run(args):
     }
     if defaults.conditions:
         report["conditions"] = asdict(defaults.conditions)
+        report["reach_margin_se"] = defaults.reach_margin_se
     if network.shortcuts:
         info = network.shortcuts.info
         report["shortcuts"] = {
@@ -655,6 +661,9 @@ if __name__ == "__main__":
         help="initial state of charge as a fraction of each preset's usable energy",
     )
     p.add_argument("--samples", type=int, default=4096)
+    p.add_argument(
+        "--reach-margin-se", type=float, default=0.0, help="numeric reach margin in SE"
+    )
     p.add_argument(
         "--weather",
         action="store_true",

@@ -386,6 +386,7 @@ def run(args):
         raise ValueError("Reference and planner workloads differ")
     if (
         metadata.get("hvac_kw", 0)
+        or metadata.get("reach_margin_se", 0)
         or any(metadata.get(k) is not None for k in ("ac_kw", "ac_plug", "eco_kmh"))
         or any(metadata[k] != v for k, v in expected.items())
     ):
