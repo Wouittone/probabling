@@ -305,3 +305,36 @@ Each output directory contains the benchmark's `trips.csv` and
 `trips.json`. The checked-in files use the corresponding `leaf-*` names
 to keep the variants distinct. The summaries include the checksums of the
 station overlays used for each run.
+
+### Starting urban trips at 3%
+
+Each row below represents all four vehicles on 20 directed pairs. The
+DC-only comparison is the same workload used for the independent
+one-stop enumeration. Enabling Level 2 permits additional multi-stop
+candidates, with the same power curves and energy confidence.
+
+| Urban set | Feasible DC only | Feasible with AC enabled | Plans visiting AC | Lower score | Tied | Higher score | New solutions | p95 with AC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Original](north-america/options/urban-ac.csv) | 68 | 70 | 7 | 5 | 63 | 0 | 2 | 1.262 s |
+| [Held out](north-america/options/holdout-urban-ac.csv) | 74 | 78 | 14 | 10 | 64 | 0 | 4 | 1.520 s |
+
+A visit counts even when the policy would rarely need to plug in. For
+example, checking the remaining charge at a site may be worthwhile when
+most energy draws allow the trip to finish without making a purchase.
+The original set gained two San Juan–Carolina plans. The four further
+solutions in the holdout were Leaf trips originating in Albuquerque,
+Charlotte, Houston and Tijuana. The AC record used by a cross-border
+route may lie in another country.
+
+The timings include unsuccessful queries and exclude startup and map
+exports. Before batching station access and path summaries, the original
+set took 7.879 s at p95. Different VM loads make these timings indicative.
+The 80 recorded rows agreed on every field except elapsed time. Reproduce
+both measurements on the current solver using
+
+```sh
+uv run --locked --group continent python scripts/continent/benchmark.py urban \
+    --soc 0.03 --ac-kw 6.6 --output artifacts/options/urban-ac
+uv run --locked --group continent python scripts/continent/benchmark.py urban \
+    --holdout --soc 0.03 --ac-kw 6.6 --output artifacts/options/holdout-urban-ac
+```

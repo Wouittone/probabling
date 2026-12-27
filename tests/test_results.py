@@ -417,3 +417,24 @@ def test_changing_speed_or_adding_ac_can_change_the_best_leaf_itinerary():
         "neither": 1,
         "ac": 3,
     }
+
+
+def test_level2_urban_outcomes_and_road_checks_on_both_workloads():
+    for label, root, expected in [
+        ("urban-ac", "", {"win": 5, "tie": 63, "gained": 2, "neither": 10, "ac": 7}),
+        (
+            "holdout-urban-ac",
+            "holdout/",
+            {"win": 10, "tie": 64, "gained": 4, "neither": 2, "ac": 14},
+        ),
+    ]:
+        baseline = root + "low-soc/urban"
+        assert verify_options(label, baseline, CURVES, ac=True) == expected
+        roads = read(DATA / f"options/{label}-roads.csv")
+        assert {r["id"]: r["road_check"] for r in roads} == {
+            r["id"]: r["road_check"] for r in read(DATA / (baseline + "-roads.csv"))
+        }
+        assert (
+            Counter(r["road_check"] for r in roads)
+            == load(DATA / f"options/{label}.json")["road_checks"]
+        )

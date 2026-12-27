@@ -1,0 +1,269 @@
+{
+  "suite": "urban",
+  "holdout": false,
+  "pairs": 20,
+  "curves": [
+    "ioniq5",
+    "model3",
+    "id4",
+    "leaf"
+  ],
+  "samples": 4096,
+  "seed": 42,
+  "departure_hour": 12,
+  "initial_soc": 0.03,
+  "ac_kw": 6.6,
+  "ac_plug": null,
+  "eco_kmh": null,
+  "stations_ac_sha256": "7a5f190996aada100ccf56348ae62c7a235007028f065a68d952f310666f554b",
+  "power_factor": 1.0,
+  "consumption_factor": 1.0,
+  "energy_sigma": 0.08,
+  "stop_limit": null,
+  "risk": "neutral",
+  "vot": 0.8,
+  "uses_terrain": true,
+  "landmark_nodes": [],
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "stations_sha256": "78b291da43197b7d853de54d0147414ed614f29b459dbc21f8567d6c21cb13d6",
+  "python": "3.14.11",
+  "numpy": "2.5.5",
+  "machine": "x86_64",
+  "latency_scope": "loaded graph to ranked alternatives and explanations, excluding geometry and file exports",
+  "load_seconds": 2.363,
+  "wall_seconds": 51.419,
+  "reused_measurements": 0,
+  "first_request_ms": 2153.566,
+  "requests": 80,
+  "statuses": {
+    "ok": 70,
+    "range_unreachable": 10
+  },
+  "range_search": {
+    "exhausted": 10
+  },
+  "ms_p50_p95_max_including_failures": [
+    565.626,
+    1262.139,
+    2153.566
+  ],
+  "with_charging": 46,
+  "max_stops": 1,
+  "recovered_beyond_direct_range": 49,
+  "stopped_for_range": 46,
+  "comparisons": {
+    "full": {
+      "jointly_feasible_beyond_direct_range": 46,
+      "lower_by_over_one_cent": 46,
+      "median_eur_saved": 93.128
+    },
+    "fixed80": {
+      "jointly_feasible_beyond_direct_range": 46,
+      "lower_by_over_one_cent": 46,
+      "median_eur_saved": 57.725
+    },
+    "normal": {
+      "jointly_feasible_beyond_direct_range": 46,
+      "lower_by_over_one_cent": 42,
+      "median_eur_saved": 2.215
+    }
+  },
+  "road_checks": {
+    "equal": 20
+  },
+  "astar_ms_p50_p95_max": [
+    5.685,
+    18.614,
+    30.667
+  ],
+  "dijkstra_ms_p50_p95_max": [
+    3.262,
+    18.903,
+    39.973
+  ],
+  "mean_replay_on_time_at_p95": 0.948773,
+  "replay_score_abs_delta_p50_p95_max": [
+    0.038,
+    0.135,
+    0.182
+  ],
+  "profiles": {
+    "ioniq5": {
+      "requests": 20,
+      "statuses": {
+        "ok": 17,
+        "range_unreachable": 3
+      },
+      "range_search": {
+        "exhausted": 3
+      },
+      "ms_p50_p95_max_including_failures": [
+        707.777,
+        1520.79,
+        2153.566
+      ],
+      "with_charging": 10,
+      "max_stops": 1,
+      "recovered_beyond_direct_range": 11,
+      "stopped_for_range": 10,
+      "comparisons": {
+        "full": {
+          "jointly_feasible_beyond_direct_range": 11,
+          "lower_by_over_one_cent": 11,
+          "median_eur_saved": 69.653
+        },
+        "fixed80": {
+          "jointly_feasible_beyond_direct_range": 11,
+          "lower_by_over_one_cent": 11,
+          "median_eur_saved": 46.393
+        },
+        "normal": {
+          "jointly_feasible_beyond_direct_range": 11,
+          "lower_by_over_one_cent": 11,
+          "median_eur_saved": 2.389
+        }
+      },
+      "mean_replay_on_time_at_p95": 0.948956,
+      "replay_score_abs_delta_p50_p95_max": [
+        0.046,
+        0.141,
+        0.182
+      ]
+    },
+    "model3": {
+      "requests": 20,
+      "statuses": {
+        "ok": 19,
+        "range_unreachable": 1
+      },
+      "range_search": {
+        "exhausted": 1
+      },
+      "ms_p50_p95_max_including_failures": [
+        327.178,
+        725.879,
+        949.512
+      ],
+      "with_charging": 11,
+      "max_stops": 1,
+      "recovered_beyond_direct_range": 12,
+      "stopped_for_range": 11,
+      "comparisons": {
+        "full": {
+          "jointly_feasible_beyond_direct_range": 11,
+          "lower_by_over_one_cent": 11,
+          "median_eur_saved": 93.178
+        },
+        "fixed80": {
+          "jointly_feasible_beyond_direct_range": 11,
+          "lower_by_over_one_cent": 11,
+          "median_eur_saved": 59.222
+        },
+        "normal": {
+          "jointly_feasible_beyond_direct_range": 11,
+          "lower_by_over_one_cent": 9,
+          "median_eur_saved": 2.616
+        }
+      },
+      "mean_replay_on_time_at_p95": 0.949164,
+      "replay_score_abs_delta_p50_p95_max": [
+        0.028,
+        0.138,
+        0.182
+      ]
+    },
+    "id4": {
+      "requests": 20,
+      "statuses": {
+        "ok": 18,
+        "range_unreachable": 2
+      },
+      "range_search": {
+        "exhausted": 2
+      },
+      "ms_p50_p95_max_including_failures": [
+        629.215,
+        1266.25,
+        1381.467
+      ],
+      "with_charging": 11,
+      "max_stops": 1,
+      "recovered_beyond_direct_range": 12,
+      "stopped_for_range": 11,
+      "comparisons": {
+        "full": {
+          "jointly_feasible_beyond_direct_range": 11,
+          "lower_by_over_one_cent": 11,
+          "median_eur_saved": 90.328
+        },
+        "fixed80": {
+          "jointly_feasible_beyond_direct_range": 11,
+          "lower_by_over_one_cent": 11,
+          "median_eur_saved": 57.391
+        },
+        "normal": {
+          "jointly_feasible_beyond_direct_range": 11,
+          "lower_by_over_one_cent": 11,
+          "median_eur_saved": 2.453
+        }
+      },
+      "mean_replay_on_time_at_p95": 0.948641,
+      "replay_score_abs_delta_p50_p95_max": [
+        0.041,
+        0.117,
+        0.182
+      ]
+    },
+    "leaf": {
+      "requests": 20,
+      "statuses": {
+        "ok": 16,
+        "range_unreachable": 4
+      },
+      "range_search": {
+        "exhausted": 4
+      },
+      "ms_p50_p95_max_including_failures": [
+        642.483,
+        1048.879,
+        1083.823
+      ],
+      "with_charging": 14,
+      "max_stops": 1,
+      "recovered_beyond_direct_range": 14,
+      "stopped_for_range": 14,
+      "comparisons": {
+        "full": {
+          "jointly_feasible_beyond_direct_range": 13,
+          "lower_by_over_one_cent": 13,
+          "median_eur_saved": 214.708
+        },
+        "fixed80": {
+          "jointly_feasible_beyond_direct_range": 13,
+          "lower_by_over_one_cent": 13,
+          "median_eur_saved": 60.553
+        },
+        "normal": {
+          "jointly_feasible_beyond_direct_range": 13,
+          "lower_by_over_one_cent": 11,
+          "median_eur_saved": 1.579
+        }
+      },
+      "mean_replay_on_time_at_p95": 0.948263,
+      "replay_score_abs_delta_p50_p95_max": [
+        0.056,
+        0.107,
+        0.137
+      ]
+    }
+  }
+}
