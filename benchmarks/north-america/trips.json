@@ -13,10 +13,11 @@
   "power_factor": 1.0,
   "consumption_factor": 1.0,
   "energy_sigma": 0.08,
-  "max_stops": 7,
+  "stop_limit": null,
   "risk": "neutral",
   "vot": 0.8,
   "uses_terrain": true,
+  "landmark_nodes": [],
   "graph": {
     "version": 1,
     "ways": 30869935,
@@ -32,20 +33,24 @@
   "numpy": "2.5.5",
   "machine": "x86_64",
   "latency_scope": "loaded graph to ranked alternatives and explanations, excluding geometry and file exports",
-  "load_seconds": 4.518,
-  "wall_seconds": 218.307,
-  "first_request_ms": 477.004,
+  "load_seconds": 1.808,
+  "wall_seconds": 353.771,
+  "first_request_ms": 879.904,
   "requests": 140,
   "statuses": {
     "ok": 138,
-    "search_exhausted": 2
+    "range_unreachable": 2
+  },
+  "range_search": {
+    "exhausted": 2
   },
   "ms_p50_p95_max_including_failures": [
-    246.577,
-    7064.013,
-    17777.106
+    289.618,
+    12892.406,
+    27167.781
   ],
   "with_charging": 39,
+  "max_stops": 7,
   "recovered_beyond_direct_range": 43,
   "stopped_for_range": 39,
   "comparisons": {
@@ -69,14 +74,14 @@
     "equal": 35
   },
   "astar_ms_p50_p95_max": [
-    24.775,
-    1909.323,
-    3288.077
+    26.895,
+    2333.998,
+    3394.558
   ],
   "dijkstra_ms_p50_p95_max": [
-    24.149,
-    1533.138,
-    2410.884
+    27.718,
+    2445.656,
+    3027.712
   ],
   "mean_replay_on_time_at_p95": 0.949089,
   "replay_score_abs_delta_p50_p95_max": [
@@ -90,10 +95,11 @@
       "statuses": {
         "ok": 35
       },
+      "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        294.181,
-        6515.955,
-        17777.106
+        312.366,
+        18219.657,
+        27167.781
       ],
       "with_charging": 10,
       "max_stops": 3,
@@ -128,10 +134,11 @@
       "statuses": {
         "ok": 35
       },
+      "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        201.261,
-        5683.874,
-        7512.818
+        236.287,
+        12779.322,
+        26758.043
       ],
       "with_charging": 7,
       "max_stops": 3,
@@ -166,10 +173,11 @@
       "statuses": {
         "ok": 35
       },
+      "range_search": {},
       "ms_p50_p95_max_including_failures": [
-        184.075,
-        7686.962,
-        9948.374
+        221.893,
+        13000.318,
+        20164.38
       ],
       "with_charging": 7,
       "max_stops": 4,
@@ -203,12 +211,15 @@
       "requests": 35,
       "statuses": {
         "ok": 33,
-        "search_exhausted": 2
+        "range_unreachable": 2
+      },
+      "range_search": {
+        "exhausted": 2
       },
       "ms_p50_p95_max_including_failures": [
-        418.977,
-        6128.773,
-        11098.327
+        418.978,
+        10808.702,
+        15548.473
       ],
       "with_charging": 15,
       "max_stops": 7,
@@ -251,6 +262,5 @@
     15.311,
     37.255
   ],
-  "road_minutes_median_signed_pct": -7.874,
-  "stop_limit": null
+  "road_minutes_median_signed_pct": -7.874
 }
