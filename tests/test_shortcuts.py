@@ -200,3 +200,30 @@ def test_directed_station_approaches_and_reentry_match_all_pairs(tmp_path):
     assert fast.departures(1, [1], table, 0) == {1: []}
     assert fast.access(np.array([1]), [1], table, 0) == [(1, 0, 0, 0, [], [])]
     assert fast.shortcuts.queries == total
+
+
+def test_shortcut_audit_checks_paths_directions_and_fallbacks(tmp_path, monkeypatch):
+    net, _ = sample(tmp_path)
+    folder = tmp_path / "shortcuts"
+    table = distance_table()
+    sites = [0, 3, 5, 6, 9, 17, 18, 19, 20]
+    build = runpy.run_path("scripts/continent/shortcuts.py")["build"]
+    build(net, folder, 24, [("energy", table)], 2, pinned=sites)
+    fast = Network(tmp_path, shortcuts=folder)
+    monkeypatch.syspath_prepend("scripts/continent")
+    audit = runpy.run_path("scripts/continent/check_shortcuts.py")
+    path, ref = audit["road"](fast, 0, 1, table, None)
+    _, observed = audit["road"](fast, 0, 1, table, ref)
+    assert ref["weight"] == observed["weight"] == 2
+    assert ref["error"] == observed["error"] == 0
+    with pytest.raises(ValueError, match="missing road costs"):
+        audit["road"](fast, 0, 1, table, dict(ref, weight=3))
+    with pytest.raises(ValueError, match="fallback"):
+        audit["road"](fast, 0, 1, 2 * table, None)
+    roots = fast.vertices(0, path.arcs)
+    for method in ("access", "approaches", "departures"):
+        result = audit["stations"](fast, roots, sites, table, 15, method, False)
+        assert result["error"] == 0
+        assert 0 < result["stations"] < len(sites)
+        with pytest.raises(ValueError, match="fallback"):
+            audit["stations"](fast, roots, [1], table, 15, method, True)
