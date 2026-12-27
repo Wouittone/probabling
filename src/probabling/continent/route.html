@@ -45,10 +45,12 @@ canvas:active{cursor:grabbing}
 #figures>div:first-child{padding-left:0;border-left:none}
 .number{font-size:clamp(19px,2.1vw,27px);line-height:1.45;letter-spacing:-.036em;font-weight:660}
 #battery{display:block;width:100%;margin-top:14px}
-#timeline{margin-top:12px;max-height:300px;overflow-y:auto}
+#timeline{margin-top:12px;max-height:580px;overflow-y:auto}
+@media(max-width:650px){#timeline{max-height:none}.table::before{content:"Scroll across for details";display:block;font-size:12px;color:var(--muted);margin:8px 0}}
 .stop{display:flex;align-items:flex-start;text-align:left;width:100%;gap:12px;padding:13px 4px;border-top:1px solid var(--line)}
 .stop:hover{background:#f5f9f8}
-.stop .description{flex:1}
+.stop .description{flex:1;overflow-wrap:anywhere}
+.stop .duration{text-align:right;white-space:nowrap}
 .stop small{display:block}
 dl{margin:10px 0 0}
 dl>div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #edf1ef}
@@ -166,12 +168,20 @@ function mapDraw(){
  layer(base.roads,'#c2d0c2',.8);
  ctx.lineCap='round';ctx.lineJoin='round';
  const first=point(v.legs[0].xy[0]),last=point(v.legs.at(-1).xy.at(-1));
- const marks=v.legs.slice(1).map(l=>point(l.xy[0]));
- const taken=[...marks,first,last];
+ const sites=v.legs.slice(1).map(l=>point(l.xy[0])),taken=[first,last];
+ const marks=sites.map(([a,b])=>{
+   let label=[a,b];
+   const choices=[[0,0],[-27,0],[27,0],[0,-27],[0,27],[-25,-25],[25,25],[-25,25],[25,-25]];
+   for(const [dx,dy] of choices){
+    const x=a+dx,y=b+dy;
+    if(x>=15&&x<=w-15&&y>=15&&y<=h-54&&!taken.some(([u,t])=>Math.hypot(u-x,t-y)<28)){label=[x,y];break}
+   }
+   taken.push(label);return label;
+ });
  const pathPixels=v.legs.flatMap(l=>l.xy.filter((_,k)=>k%4===0).map(point));
  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='12px system-ui';
  for(const [x,y,name] of base.cities){
-   const [a,b]=point([x,y]);if(a<45||a>w-45||b<15||b>h-34||taken.some(([u,t])=>Math.abs(u-a)<92&&Math.abs(t-b)<32))continue;
+   const [a,b]=point([x,y]);if(a<45||a>w-45||b<15||b>h-54||(a>w-114&&b<136)||taken.some(([u,t])=>Math.abs(u-a)<92&&Math.abs(t-b)<32))continue;
    if(pathPixels.some(([u,t])=>Math.abs(u-a)<38&&Math.abs(t-b)<13))continue;
    taken.push([a,b]);ctx.lineWidth=4;ctx.strokeStyle='#ebefe5';ctx.strokeText(name,a,b);ctx.fillStyle='#49655e';ctx.fillText(name,a,b);
  }
@@ -181,12 +191,20 @@ function mapDraw(){
   ctx.fillStyle=color;ctx.strokeStyle='white';ctx.lineWidth=2;ctx.beginPath();ctx.arc(a,b,13,0,Math.PI*2);ctx.fill();ctx.stroke();
   ctx.fillStyle='white';ctx.font='bold 12px system-ui';ctx.fillText(text,a,b);
  }
- marks.forEach((p,i)=>mark(p,String(i+1),c));
+ marks.forEach((p,i)=>{
+   ctx.beginPath();ctx.moveTo(...sites[i]);ctx.lineTo(...p);ctx.strokeStyle=c;ctx.lineWidth=2;ctx.stroke();
+   mark(p,String(i+1),c);
+ });
  [[first,0],[last,1]].forEach(([[a,b],i])=>{
    mark([a,b],i?'E':'S','#173337');
    const name=data.places[i];ctx.font='bold 13px system-ui';
    const length=ctx.measureText(name).width+14;
-   const x=Math.min(w-length/2-5,Math.max(length/2+5,a)), y=b<35?b+27:b-26;
+   const offsets=[[0,-26],[0,27],[-length/2-18,0],[length/2+18,0],[-length/2-12,-26],[length/2+12,-26]];
+   const position=offsets.map(([dx,dy])=>[a+dx,b+dy]).find(([x,y])=>
+    x>length/2&&x<w-length/2&&y>10&&y<h-54&&!(x>w-70-length/2&&y<132)&&
+    !marks.some(([u,t])=>Math.abs(u-x)<length/2+12&&Math.abs(t-y)<22));
+   if(!position)return;
+   const [x,y]=position;
    ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.strokeText(name,x,y);ctx.fillStyle='#153835';ctx.fillText(name,x,y);
  });
 }
@@ -205,7 +223,7 @@ canvas.onkeydown=e=>{
 new ResizeObserver(mapDraw).observe(canvas);
 function chart(id,points,limit,max,unit,xunit,fill=null){
  const el=$(id), width=el.parentElement.clientWidth-48;
- const W=Math.max(285,width),H=186,left=42,right=W-18,bottom=H-26;
+ const W=Math.max(285,width),H=186,left=fill?58:42,right=W-18,bottom=H-26;
  const x=a=>left+(right-left)*a/(limit||1), y=a=>bottom-(bottom-14)*a/max;
  el.setAttribute('viewBox','0 0 '+W+' '+H);
  let s='<g font-family="system-ui" font-size="11" fill="#54696b">';
@@ -249,13 +267,20 @@ function choose(i){
  ['Energy reach',(100*v.reach).toFixed(3)+'%','Model estimate only']
  ].map(([label,value,note])=>'<div><div class="cap">'+label+'</div><div class="number">'+value+'</div><small>'+note+'</small></div>').join('');
  $('stopCount').textContent=v.stops+' stop'+(v.stops===1?'':'s');
- $('drive').textContent='Mean arrival charge of '+pct(v.legs.at(-1).arrival_kwh/req.capacity)+'. Lines join leg endpoints. Vertical steps show energy added.';
+ const sessions=v.legs.slice(1).reduce((total,leg)=>total+leg.station.probability_of_charging,0);
+ $('drive').textContent='Mean arrival charge of '+pct(v.legs.at(-1).arrival_kwh/req.capacity)+'. Lines join leg endpoints. Vertical steps show mean energy added.'+
+   (v.stops?' The route visits each stop. Plug in only below the target, averaging '+sessions.toFixed(2)+' sessions across simulated trips.':'');
  $('timeline').replaceChildren();
  v.legs.forEach((leg,j)=>{
   if(!j)return;
   const s=leg.station, b=document.createElement('button');b.className='stop';b.style.setProperty('--route',c);
   b.setAttribute('title','Center this stop on the map');
-  b.innerHTML='<span class="marker">'+j+'</span><span class="description"><b>'+escapeText(s.label||s.id)+' · '+s.kw+' kW'+(s.estimated_kw?' estimated':'')+'</b><small>'+pct(s.arrival_kwh/req.capacity)+' on arrival · target '+pct(s.target_kwh/req.capacity)+' · +'+s.added_kwh.toFixed(1)+' kWh</small><small>'+(s.label?escapeText(s.id)+' · ':'')+s.coordinates.map(t=>t.toFixed(4)).join(', ')+' · '+num(s.access_m)+' m from junction</small><small>'+escapeText(s.reported_hours||'Hours unknown')+' · '+(s.verified?'Last confirmed '+escapeText(s.verified):'Date unknown')+'</small></span><b>'+time(s.minutes)+'</b>';
+  const p=s.probability_of_charging;
+  const amount=p?'+'+(s.added_kwh/p).toFixed(1)+' kWh per session':'No plug-in in sampled trips';
+  const duration=p?'<b>'+time(s.minutes/p)+'</b><small>per session</small>':'—';
+  const chance=p>0&&p<1?'<small>Charged on '+(p*100).toFixed(2)+'% of simulated trips</small>':'';
+  const label=escapeText((s.label||s.id).replace(/^(.+), \1$/,'$1'));
+  b.innerHTML='<span class="marker">'+j+'</span><span class="description"><b>'+label+' · '+s.kw+' kW'+(s.estimated_kw?' estimated':'')+'</b><small>'+pct(s.arrival_kwh/req.capacity)+' mean arrival · target '+pct(s.target_kwh/req.capacity)+' · '+amount+'</small>'+chance+'<small>'+(s.label?escapeText(s.id)+' · ':'')+s.coordinates.map(t=>t.toFixed(4)).join(', ')+' · '+num(s.access_m)+' m from junction</small><small>'+escapeText(s.reported_hours||'Hours unknown')+' · '+(s.verified?'Last confirmed '+escapeText(s.verified):'Date unknown')+'</small></span><span class="duration">'+duration+'</span>';
   b.onclick=()=>{zoom=4;tx=ty=0;mapDraw();const [x,y]=point(leg.xy[0]);tx=w/2-x;ty=h/2-y;mapDraw();$('map').scrollIntoView({block:'center'})};
   $('timeline').append(b);
  });
@@ -276,7 +301,7 @@ function choose(i){
  if(v.on_time!==null)metrics.push(['On time',pct(v.on_time)]);
  $('detail').innerHTML=metrics.map(([k,a])=>'<div><dt>'+k+'</dt><dd>'+a+'</dd></div>').join('');
  const info=v.traffic_evidence;
- $('warning').textContent=(info.observations?num(info.observations)+' local samples cover '+pct(info.coverage)+' of the route. ':'Cold start. No local traffic samples. ')+(info.stale_km?'Some local observations are stale. ':'')+'The traffic prior uses 2012 California data. '+v.assumed_limit_km.toFixed(1)+' km have assumed speeds.';
+ $('warning').textContent=(info.observations?num(info.observations)+' local samples cover '+pct(info.coverage)+' of the route. ':'Cold start. No local traffic samples. ')+(info.stale_km?'Some local observations are stale. ':'')+'The traffic prior uses 2012 California data. '+v.assumed_limit_km.toFixed(1)+' km have assumed speeds. Field tests found that the model can underestimate delays and energy risk.';
  $('comparison').innerHTML=Object.entries({'Selected':v,'Fastest road':data.baselines.fastest_road,'Efficient road':data.baselines.efficient_road,'Charge to 100%':data.baselines.full,'Charge to 80%':data.baselines.fixed80,'Partial, normal speed':data.baselines.normal}).map(([name,r],j)=>{
   const cells=r?[r.km.toFixed(1),time(r.minutes),time(r.p95),r.stops,eur(r.euros),eur(r.score),({range:'Out of range',ok:'Feasible',late:'Deadline missed',stops:'Stop limit'})[r.status]]:['—','—','—','—','—','—','No plan found'];
   return '<tr class="'+(j?'':'selected')+'"><td>'+name+'</td>'+cells.map(n=>'<td>'+n+'</td>').join('')+'</tr>';

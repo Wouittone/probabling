@@ -2,7 +2,16 @@
 
 import pytest
 
-from probabling.continent.cli import parser, request
+from probabling.continent.cli import describe_charge, parser, request
+
+
+def test_conditional_charges_are_reported_per_session():
+    stop = {"probability_of_charging": 0.01, "added_kwh": 0.02, "minutes": 0.06}
+    text = describe_charge(stop)
+    assert "1.00%" in text and "2.0 kWh" in text and "6.0 min" in text
+    assert "no plug-in" in describe_charge({"probability_of_charging": 0.0})
+    stop.update(probability_of_charging=1, added_kwh=12, minutes=15)
+    assert describe_charge(stop) == "+12.0 kWh • 15.0 min"
 
 
 def test_defaults_and_overrides():

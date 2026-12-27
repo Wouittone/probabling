@@ -199,6 +199,20 @@ def request(args):
     return Trip(**opts)
 
 
+def describe_charge(stop):
+    """Keep the per-session amount distinct from the mean across all trips."""
+    probability = stop["probability_of_charging"]
+    if not probability:
+        return "no plug-in in sampled trips"
+    if probability == 1:
+        return f"+{stop['added_kwh']:.1f} kWh • {stop['minutes']:.1f} min"
+    return (
+        f"plug in on {probability:.2%} of sampled trips • "
+        f"+{stop['added_kwh'] / probability:.1f} kWh in "
+        f"{stop['minutes'] / probability:.1f} min when needed"
+    )
+
+
 def show(result, seconds):
     req = result.request
     print(
@@ -234,7 +248,7 @@ def show(result, seconds):
             s = leg["station"]
             if s:
                 print(
-                    f"  {s['id']} • {s['kw']:g} kW • target {s['target_kwh'] / req.capacity:.1%} • +{s['added_kwh']:.1f} kWh • {s['minutes']:.1f} min"
+                    f"  {s['id']} • {s['kw']:g} kW • target {s['target_kwh'] / req.capacity:.1%} • {describe_charge(s)}"
                 )
         for i, item in enumerate(result.alternatives[1:]):
             print(f"{'BC'[i]} vs A • {explain(item, winner)}")
