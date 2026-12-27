@@ -130,7 +130,8 @@ uv run --locked --group continent probabling-na \
 uv run --locked --group continent probabling-na \
     --from 43.6532,-79.3832 --to 45.5017,-73.5673 --curve model3 \
     --depart 2026-06-17T08:00:00-04:00 --arrive-by 2026-06-17T18:00:00-04:00 \
-    --risk deadline --confidence 0.95 --max-stops 3 --professional
+    --risk deadline --confidence 0.95 --deadline-validation 0.95 \
+    --max-stops 3 --professional
 
 # A willingness to deviate, with energy reserved on every leg
 uv run --locked --group continent probabling-na \
@@ -159,7 +160,9 @@ uncertainty and deadline options run `probabling-na --help` in the
 activated environment. Without a dated departure the planner uses local
 noon on Wednesday 17 June 2026. `--departure-hour` changes the time of day.
 Use explicit offsets with `--depart` and `--arrive-by`. Alternatively,
-`--deadline` gives minutes from departure.
+`--deadline` gives minutes from departure. In `--risk deadline` mode,
+`--confidence` sets the required probability of arriving on time. Add
+`--deadline-validation` to require an [independent simulation check](#checking-an-arrival-deadline).
 
 For a slower candidate on high-speed roads try `--eco-kmh 80`. This
 limits the eco target to 80 km/h wherever the ordinary eco policy would
@@ -508,8 +511,8 @@ on physically completing the trip. Expected time and cost use those
 successful journeys. On-time probability multiplies the conditional
 fraction meeting the deadline by the probability of physical completion.
 A missed deadline or failed journey counts against this probability. The
-reported Monte Carlo standard error covers sampling only. The deadline
-gate uses the point estimate and can be unstable near the threshold.
+reported Monte Carlo standard error covers sampling only. By default the
+deadline gate uses the point estimate and can be unstable near the threshold.
 Energy reachability assumes a working compatible station. It excludes
 station uptime and queue uncertainty.
 
@@ -520,6 +523,33 @@ repeat within 0.2° cells. Queue draws are exponential with a user-supplied
 mean. These assumptions can underestimate extreme congestion. A source
 speed limit is a ceiling for simulation. Lack of a source cap is explicitly
 flagged. Do not treat modeled speeds as instructions to drive at that speed.
+
+### Checking an arrival deadline
+
+For `--risk deadline --confidence 0.95 --deadline-validation 0.95`, the first
+0.95 is the required arrival probability. The second controls uncertainty
+from estimating that probability with a finite simulation. Once the search
+and refinement finish, freeze the **m** distinct candidates that met all
+constraints. Simulate each again on a new set of `--samples` draws for
+consumption, regional congestion and queues. All candidates share the new
+scenarios. The original seed reproduces both sets of draws.
+
+For a validation level L, take α = (1 − L) / m. If k of n new trips
+conditional on physical completion meet the deadline, use the lower α
+quantile of Beta(k, n − k + 1), or zero if k is zero. Multiply by the
+analytical probability of physical completion. A zero-length trip with
+no stops has known on-time probability one. The one-sided
+[Clopper–Pearson interval](https://doi.org/10.1093/biomet/26.4.404)
+and Bonferroni correction give at least L simultaneous coverage under the
+simulator, even with shared scenarios. Rank the original scores only among
+plans whose lower bound clears the requested probability.
+
+The CLI, JSON and route report show the independent estimate and lower
+bound. If none pass, the status is `deadline_uncertain`. A diversion then
+issues an alert. If no proposal passed the original point estimate, the
+usual `deadline` failure still applies. These bounds cover sampling error
+within one request. They cannot correct traffic model error, missing
+chargers or repeated selection across requests.
 
 ### Opt-in local observations
 

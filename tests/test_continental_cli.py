@@ -32,6 +32,7 @@ def test_defaults_and_overrides():
     assert first.battery == 0.8 * 77
     assert first.vot == 0.8
     assert first.max_stops is None
+    assert first.deadline_validation is None
     changed = request(
         p.parse_args(
             [
@@ -67,6 +68,10 @@ def test_defaults_and_overrides():
         "--deviation-minutes 5",
         "--soc 1.1",
         "--risk deadline",
+        "--deadline-validation 0.95",
+        "--risk deadline --deadline 10 --deadline-validation 0",
+        "--risk deadline --deadline 10 --deadline-validation 1",
+        "--risk deadline --deadline 10 --deadline-validation nan",
         "--reach 1",
         "--curve leaf --battery 40",
     ],
@@ -85,10 +90,17 @@ def test_deadline_uses_elapsed_time_across_offsets():
                 "2026-03-08T01:55:00-05:00",
                 "--arrive-by",
                 "2026-03-08T03:05:00-04:00",
+                "--risk",
+                "deadline",
+                "--confidence",
+                "0.91",
+                "--deadline-validation",
+                "0.99",
             ]
         )
     )
     assert req.deadline == 10
+    assert req.confidence == 0.91 and req.deadline_validation == 0.99
     with pytest.raises(ValueError):
         request(p.parse_args(["--depart", "2026-03-08T01:55:00"]))
 

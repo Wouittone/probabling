@@ -1141,3 +1141,37 @@ def test_replacement_does_not_override_an_uncertain_deadline(simulate):
     assert result.diagnostics["reason"] == "deadline_uncertain"
     assert result.diagnostics["deadline_validation"]["passed"] == 0
     assert recover(planner, 0, 3, replace(req, samples=4096), event).status == "ok"
+
+
+def test_deadline_check_in_cli_and_portable_report(
+    simulate, capsys, tmp_path, monkeypatch
+):
+    import json
+
+    from probabling.continent import report
+    from probabling.continent.cli import show
+    from probabling.continent.planner import Planner
+
+    net = Line([10], speed=90)
+    planner = Planner(net, [])
+    req = Trip(samples=1, mode="deadline", deadline=90, deadline_validation=0.95)
+    unavailable = planner.solve(0, 1, req)
+    show(unavailable, 0.2)
+    text = capsys.readouterr().out
+    assert "0 of 3" in text and "Best lower bound 1.667%" in text
+    assert "could not confirm" in text
+    accepted = planner.solve(0, 1, replace(req, samples=512))
+    show(accepted, 0.3)
+    text = capsys.readouterr().out
+    assert "3 of 3" in text and "A • replay" in text and "lower bound" in text
+    assert "sampling error only" in text and "could not confirm" not in text
+
+    monkeypatch.setattr(report, "context", lambda _: {"cities": []})
+    monkeypatch.setattr(report, "roads", lambda *_: [])
+    path = tmp_path / "deadline.html"
+    report.render(net, accepted, path)
+    content = path.read_text()
+    payload = json.loads(content.split('id="journey">')[1].split("</script>")[0])
+    assert payload["diagnostics"]["deadline_validation"]["passed"] == 3
+    assert payload["alternatives"][0]["deadline_check"]["lower"] >= req.confidence
+    assert "On-time lower bound" in content and "Deadline unconfirmed" in content

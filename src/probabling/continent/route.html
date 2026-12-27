@@ -129,7 +129,9 @@ footer p+p{margin-top:8px}
 <svg id="battery" role="img" aria-label="Expected state of charge by distance"></svg>
 <p class="small" id="drive"></p><div id="timeline"></div>
 </div>
-<div class="panel"><h2>Cost and uncertainty</h2><dl id="detail"></dl><div class="note" id="warning"></div></div>
+<div class="panel"><h2>Cost and uncertainty</h2><dl id="detail"></dl>
+<p id="deadlineNote" class="small" style="margin-top:12px" hidden></p>
+<div class="note" id="warning"></div></div>
 </section>
 <section class="panel">
 <div class="row"><h2>Driving legs</h2><span class="cap" id="landscape"></span></div>
@@ -386,12 +388,24 @@ function choose(i){
  if(req.deviation_km)factors.push('Allowance for '+req.deviation_km+' km of deviation per leg.');
  $('assumptions').textContent='Arrival shows mean usable charge. Reach is modeled energy confidence. It assumes a working station. '+(terrain?'Coarse elevations may miss hills, bridges and tunnels. ':'')+factors.join(' ');
  const metrics=[['Starting energy used',eur(v.initial_eur)],['Public charging',eur(v.charging_eur)],['Tolls',eur(v.tolls_eur)],['Expected cash cost',eur(v.euros)],['Generalized cost',eur(v.generalized)],['Risk penalty',eur(v.penalty)],['Total score',eur(v.score)],['p50 / p90 / p95',num(v.p50)+' / '+num(v.p90)+' / '+num(v.p95)+' min']];
- if(v.on_time!==null)metrics.push(['On time',pct(v.on_time)]);
+ const precise=x=>(100*x).toFixed(3)+'%';
+ if(v.on_time!==null){
+  metrics.push(['Time budget',req.deadline+' min'],['On-time estimate',precise(v.on_time)]);
+  if(req.mode==='deadline')metrics.push(['Required probability',precise(req.confidence)]);
+ }
+ $('deadlineNote').hidden=!v.deadline_check;
+ if(v.deadline_check){
+  const check=v.deadline_check, test=data.diagnostics.deadline_validation;
+  metrics.push(['Independent estimate',precise(check.estimate)],['On-time lower bound',precise(check.lower)]);
+  $('deadlineNote').textContent=test.passed+' of '+test.candidates+' plans passed an independent check with '+
+   num(test.samples)+' new simulations per plan. The lower bounds have '+pct(test.level)+
+   ' simultaneous confidence. They cover simulation sampling error only.';
+ }
  $('detail').innerHTML=metrics.map(([k,a])=>'<div><dt>'+k+'</dt><dd>'+a+'</dd></div>').join('');
  const info=v.traffic_evidence;
  $('warning').textContent=(info.observations?num(info.observations)+' local samples cover '+pct(info.coverage)+' of the route. ':'Cold start. No local traffic samples. ')+(info.stale_km?'Some local observations are stale. ':'')+'The traffic prior uses 2012 California data. '+v.assumed_limit_km.toFixed(1)+' km have assumed speeds. Field tests found that the model can underestimate delays and energy risk.';
  $('comparison').innerHTML=Object.entries({'Selected':v,'Fastest road':data.baselines.fastest_road,'Efficient road':data.baselines.efficient_road,'Charge to 100%':data.baselines.full,'Charge to 80%':data.baselines.fixed80,'Partial, normal speed':data.baselines.normal}).map(([name,r],j)=>{
-  const cells=r?[r.km.toFixed(1),time(r.minutes),time(r.p95),r.stops,eur(r.euros),eur(r.score),({range:'Out of range',ok:'Feasible',late:'Deadline missed',stops:'Stop limit',fallback:'Outside fallback rules'})[r.status]]:['—','—','—','—','—','—','No plan found'];
+  const cells=r?[r.km.toFixed(1),time(r.minutes),time(r.p95),r.stops,eur(r.euros),eur(r.score),({range:'Out of range',ok:'Feasible',late:'Deadline missed',deadline_uncertain:'Deadline unconfirmed',stops:'Stop limit',fallback:'Outside fallback rules'})[r.status]]:['—','—','—','—','—','—','No plan found'];
   return '<tr class="'+(j?'':'selected')+'"><td>'+name+'</td>'+cells.map(n=>'<td>'+n+'</td>').join('')+'</tr>';
  }).join('');
  reset();battery();
@@ -419,6 +433,7 @@ else{
   range_unreachable:'The available charging network cannot bridge the gaps at this energy confidence.',
   disconnected:'No road path connects these junctions.',
   deadline:'No evaluated plan met the arrival probability.',
+  deadline_uncertain:'The independent simulations could not confirm the requested on-time probability.',
   search_exhausted:'The search found no plan satisfying these settings.'
  })[data.status]||'No plan meets these settings.';
  const valid=payload.variants.filter(v=>v.request.curve===req.curve&&v.request.vot===req.vot&&v.alternatives.length);

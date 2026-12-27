@@ -115,6 +115,11 @@ def parser():
         help="minimum on-time probability in deadline mode",
     )
     p.add_argument(
+        "--deadline-validation",
+        type=float,
+        help="confidence level for a simultaneous lower bound from independent simulations in deadline mode",
+    )
+    p.add_argument(
         "--reach", type=float, default=0.999, help="minimum energy reliability"
     )
     for option, unit in {
@@ -265,7 +270,7 @@ def show(result, seconds):
         if ev is None:
             print(f"{name:<16}  no candidate")
             return
-        p = "—" if ev["on_time"] is None else f"{ev['on_time']:.1%}"
+        p = "—" if ev["on_time"] is None else f"{ev['on_time']:.3%}"
         print(
             f"{name:<16} {ev['km']:6.1f} {ev['minutes']:7.1f} {ev['p95']:7.1f} {ev['stops']:6}"
             f" {ev['euros']:8.2f} {ev['generalized']:8.2f} {ev['score']:8.2f} {ev['reach']:8.3%} {p:>8}  {ev['status']}"
@@ -275,6 +280,24 @@ def show(result, seconds):
         row(name, ev)
     for i, ev in enumerate(result.alternatives):
         row("ABC"[i], ev)
+    if validation := result.diagnostics.get("deadline_validation"):
+        print(
+            f"Independent deadline check with {validation['samples']:,} new draws per plan. "
+            f"{validation['passed']} of {validation['candidates']} plans cleared the "
+            f"{req.confidence:.3%} on-time requirement at {validation['level']:.2%} "
+            "simultaneous confidence."
+        )
+        for letter, item in zip("ABC", result.alternatives):
+            check = item["deadline_check"]
+            print(
+                f"  {letter} • replay {check['estimate']:.3%} • lower bound {check['lower']:.3%}"
+            )
+        if not validation["passed"]:
+            print(
+                f"Best lower bound {validation['best_lower']:.3%}. "
+                "The simulations could not confirm the requested probability."
+            )
+        print("These bounds cover Monte Carlo sampling error only.")
     if result.alternatives:
         from .planner import explain
 
