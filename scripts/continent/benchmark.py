@@ -9,6 +9,7 @@ import platform
 import sqlite3
 import sys
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import closing
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -44,8 +45,8 @@ METRICS = (
 )
 
 
-def identity(args, network, names, defaults, stations):
-    """Prevent reusing results after an input, model or workload change."""
+def model_identity(network, *extra, landmarks=None):
+    """Track model sources and the particular mapped graph used in a run."""
     digest = hashlib.sha256()
     root = Path("src/probabling")
     for path in [
@@ -53,6 +54,7 @@ def identity(args, network, names, defaults, stations):
         ENGINE,
         *sorted(root.rglob("*.py")),
         root / "continent/coefficients.json",
+        *extra,
     ]:
         digest.update(path.read_bytes())
     maps = [
@@ -64,24 +66,31 @@ def identity(args, network, names, defaults, stations):
         network.sizes,
     ]
     paths = [Path(m.filename) for m in maps]
-    if args.landmarks:
-        paths.extend(sorted(args.landmarks.glob("*.bin")))
-        paths.append(args.landmarks / "index.json")
+    if landmarks:
+        paths.extend(sorted(landmarks.glob("*.bin")))
+        paths.append(landmarks / "index.json")
     if network.shortcuts:
         paths.extend(sorted(network.shortcuts.directory.glob("*.npy")))
         paths.append(network.shortcuts.directory / "shortcuts.json")
     return {
-        "request": asdict(defaults),
-        "cases": names,
-        "curves": args.curves,
-        "check_roads": not args.skip_road_check,
-        "stations": stations,
         "files": [
             (str(p.resolve()), p.stat().st_size, p.stat().st_mtime_ns) for p in paths
         ],
         "model": digest.hexdigest(),
         "python": platform.python_version(),
         "numpy": np.__version__,
+    }
+
+
+def identity(args, network, names, defaults, stations):
+    """Prevent reusing results after an input, model or workload change."""
+    return {
+        **model_identity(network, landmarks=args.landmarks),
+        "request": asdict(defaults),
+        "cases": names,
+        "curves": args.curves,
+        "check_roads": not args.skip_road_check,
+        "stations": stations,
     }
 
 
@@ -118,20 +127,43 @@ class Checkpoint:
     def elapsed(self):
         return self.previous + perf_counter() - self.start
 
-    def run(self, key, fn, *args):
+    def _lookup(self, key):
         saved = self.db.execute(
             "SELECT payload FROM results WHERE id=?", (key,)
         ).fetchone()
         if saved:
             self.reused += 1
-            return json.loads(saved[0])
-        payload = fn(*args)
+        return saved
+
+    def _store(self, key, payload):
         with self.db:
             self.db.execute(
                 "INSERT INTO results VALUES (?,?,?)",
                 (key, self.elapsed(), json.dumps(payload, allow_nan=False)),
             )
         return payload
+
+    def run(self, key, fn, *args):
+        saved = self._lookup(key)
+        if saved:
+            return json.loads(saved[0])
+        return self._store(key, fn(*args))
+
+    def parallel(self, jobs, fn, workers):
+        """Only the calling thread reads or commits SQLite transactions."""
+        results = {}
+        pending = {}
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for key, job in jobs.items():
+                saved = self._lookup(key)
+                if saved:
+                    results[job] = json.loads(saved[0])
+                else:
+                    pending[pool.submit(fn, job)] = (key, job)
+            for future in as_completed(pending):
+                key, job = pending[future]
+                results[job] = self._store(key, future.result())
+        return results
 
 
 def inputs(network, suite, *, holdout=False):

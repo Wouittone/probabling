@@ -12,7 +12,8 @@ import gzip
 import hashlib
 import io
 import json
-from concurrent.futures import ThreadPoolExecutor
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from time import perf_counter
 
@@ -202,7 +203,9 @@ def write_results(dest, data, settings):
     return report
 
 
-def run(graph, output, workers, hvac_kw=0):
+def run(graph, output, workers, hvac_kw=0, resume=False):
+    from benchmark import Checkpoint, model_identity
+
     net = Network(graph)
     stations = load(graph)
     req = Trip(hvac_kw=hvac_kw)
@@ -237,11 +240,18 @@ def run(graph, output, workers, hvac_kw=0):
             "s elapsed",
             flush=True,
         )
-        return job, result
+        return result
 
-    jobs = [(curve, mode) for curve in CURVES for mode in MODES]
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        results = dict(pool.map(survey, jobs))
+    jobs = {f"{curve}/{mode}": (curve, mode) for curve in CURVES for mode in MODES}
+    config = {
+        **model_identity(net, Path(__file__), Path(__file__).with_name("audit.py")),
+        "survey": settings,
+        "jobs": jobs,
+    }
+    with closing(sqlite3.connect(output / "charger-access.sqlite")) as db:
+        checkpoint = Checkpoint(db, config, resume, t)
+        results = checkpoint.parallel(jobs, survey, workers)
+        print(f"Reused {checkpoint.reused} of {len(jobs)} surveys", flush=True)
     return write_results(output, results, settings)
 
 
@@ -250,8 +260,16 @@ if __name__ == "__main__":
     p.add_argument("--graph", type=Path, default=Path("data/processed/america"))
     p.add_argument("--output", type=Path, default=Path("artifacts/charger-access"))
     p.add_argument("--workers", type=int, default=1)
+    p.add_argument(
+        "--resume",
+        action="store_true",
+        help="reuse completed vehicle and speed combinations",
+    )
     p.add_argument("--hvac-kw", type=float, default=Trip.hvac_kw)
     args = p.parse_args()
     print(
-        json.dumps(run(args.graph, args.output, args.workers, args.hvac_kw), indent=2)
+        json.dumps(
+            run(args.graph, args.output, args.workers, args.hvac_kw, args.resume),
+            indent=2,
+        )
     )

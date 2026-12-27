@@ -296,3 +296,32 @@ def test_intercity_pairs_are_distinct_and_separate_from_prior_workloads():
             "CA": 7,
             "MX": 3,
         }
+
+
+def test_parallel_surveys_resume_by_vehicle_and_cruise_policy(tmp_path):
+    pytest.importorskip("scipy")
+    checkpoint = runpy.run_path("scripts/continent/benchmark.py")["Checkpoint"]
+    database = tmp_path / "charger-access.sqlite"
+    config = {"hvac_kw": 2.2}
+    jobs = {"leaf/normal": ("leaf", "normal"), "leaf/range": ("leaf", "range")}
+    saved = {"43/-81": {"reach_20": 2}}
+    other = {"43/-81": {"reach_20": 3}}
+
+    def measure(job):
+        if job == ("leaf", "normal"):
+            pytest.fail("A completed survey was repeated")
+        return other
+
+    with closing(sqlite3.connect(database)) as conn:
+        first = checkpoint(conn, config, False, perf_counter())
+        first.run("leaf/normal", lambda: saved)
+    with closing(sqlite3.connect(database)) as conn:
+        resumed = checkpoint(conn, config, True, perf_counter())
+        results = resumed.parallel(jobs, measure, 2)
+        assert results == {("leaf", "normal"): saved, ("leaf", "range"): other}
+        assert resumed.reused == 1
+        again = checkpoint(conn, config, True, perf_counter())
+        assert again.parallel(jobs, pytest.fail, 1) == results
+        assert again.reused == 2
+        with pytest.raises(ValueError, match="inputs changed"):
+            checkpoint(conn, {"hvac_kw": 0.0}, True, perf_counter())
