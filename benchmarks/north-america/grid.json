@@ -17,6 +17,24 @@
   "risk": "neutral",
   "vot": 0.8,
   "uses_terrain": true,
+  "landmark_nodes": [
+    35222959,
+    15875080,
+    42315077,
+    34030073,
+    46012560,
+    8640682,
+    47401643,
+    14293129,
+    45727066,
+    8792649,
+    48052283,
+    102266,
+    35043546,
+    30076884,
+    2016609,
+    43457253
+  ],
   "graph": {
     "version": 1,
     "ways": 30869935,
@@ -32,9 +50,10 @@
   "numpy": "2.5.5",
   "machine": "x86_64",
   "latency_scope": "loaded graph to ranked alternatives and explanations, excluding geometry and file exports",
-  "load_seconds": 5.036,
-  "wall_seconds": 1248.723,
-  "first_request_ms": 208.539,
+  "load_seconds": 2.472,
+  "wall_seconds": 966.346,
+  "reused_measurements": 0,
+  "first_request_ms": 539.417,
   "requests": 10156,
   "statuses": {
     "ok": 10049,
@@ -46,9 +65,9 @@
     "ok": 23
   },
   "ms_p50_p95_max_including_failures": [
-    48.965,
-    236.563,
-    6472.487
+    40.507,
+    180.411,
+    9552.959
   ],
   "with_charging": 162,
   "max_stops": 10,
@@ -76,16 +95,16 @@
     "disconnected": 5
   },
   "astar_ms_p50_p95_max": [
-    1.448,
-    17.078,
-    384.95
+    3.264,
+    17.407,
+    255.057
   ],
   "dijkstra_ms_p50_p95_max": [
-    0.854,
-    16.285,
-    347.928
+    0.769,
+    18.839,
+    808.872
   ],
-  "mean_replay_on_time_at_p95": 0.950197,
+  "mean_replay_on_time_at_p95": 0.950198,
   "replay_score_abs_delta_p50_p95_max": [
     0.038,
     0.302,
@@ -104,9 +123,9 @@
         "ok": 3
       },
       "ms_p50_p95_max_including_failures": [
-        51.092,
-        226.436,
-        3686.903
+        46.935,
+        194.376,
+        2415.237
       ],
       "with_charging": 24,
       "max_stops": 6,
@@ -129,10 +148,10 @@
           "median_eur_saved": 2.133
         }
       },
-      "mean_replay_on_time_at_p95": 0.950202,
+      "mean_replay_on_time_at_p95": 0.950205,
       "replay_score_abs_delta_p50_p95_max": [
         0.039,
-        0.304,
+        0.303,
         4.37
       ]
     },
@@ -148,12 +167,12 @@
         "ok": 5
       },
       "ms_p50_p95_max_including_failures": [
-        47.736,
-        199.126,
-        6472.487
+        38.624,
+        155.622,
+        9552.959
       ],
       "with_charging": 22,
-      "max_stops": 4,
+      "max_stops": 6,
       "recovered_beyond_direct_range": 24,
       "stopped_for_range": 22,
       "comparisons": {
@@ -176,7 +195,7 @@
       "mean_replay_on_time_at_p95": 0.950211,
       "replay_score_abs_delta_p50_p95_max": [
         0.038,
-        0.295,
+        0.294,
         4.37
       ]
     },
@@ -192,9 +211,9 @@
         "ok": 3
       },
       "ms_p50_p95_max_including_failures": [
-        47.129,
-        206.036,
-        4257.964
+        38.238,
+        155.016,
+        2921.327
       ],
       "with_charging": 23,
       "max_stops": 6,
@@ -217,7 +236,7 @@
           "median_eur_saved": 0.001
         }
       },
-      "mean_replay_on_time_at_p95": 0.950212,
+      "mean_replay_on_time_at_p95": 0.950215,
       "replay_score_abs_delta_p50_p95_max": [
         0.038,
         0.303,
@@ -236,9 +255,9 @@
         "ok": 12
       },
       "ms_p50_p95_max_including_failures": [
-        48.668,
-        310.44,
-        3467.239
+        39.202,
+        218.857,
+        3121.075
       ],
       "with_charging": 93,
       "max_stops": 10,
@@ -261,10 +280,10 @@
           "median_eur_saved": 0.91
         }
       },
-      "mean_replay_on_time_at_p95": 0.950164,
+      "mean_replay_on_time_at_p95": 0.95016,
       "replay_score_abs_delta_p50_p95_max": [
         0.038,
-        0.293,
+        0.295,
         4.369
       ]
     }
