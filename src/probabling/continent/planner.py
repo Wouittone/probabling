@@ -24,6 +24,10 @@ def _admissible(ev):
     return ev["status"] == "ok"
 
 
+def _best_score(cache):
+    return min((ev["score"] for ev in cache.values() if _admissible(ev)), default=None)
+
+
 def frontier(evaluations, *, for_display=False):
     """Choose the best feasible score and representative nondominated extremes."""
     active = ("minutes", "euros", "penalty")
@@ -230,15 +234,18 @@ class Planner:
             self._mixed = self.stations + load(self.network.directory, level2=True)
         return self._mixed
 
-    def _sites(self, req, *, shortest_access=False):
-        key = (req.connector, req.ac_connector, shortest_access)
+    def _sites(self, req, *, shortest_access=False, dc_only=False):
+        # Keep the complete list for outage matching. A failed AC connector
+        # can be another record for a DC charger at the same location.
+        ac_plug = None if dc_only else req.ac_connector
+        key = (req.connector, ac_plug, shortest_access)
         if not req.unavailable and key in self.by_plug:
             return self.by_plug[key]
         selected = compatible(
             self.station_records(req),
             req.connector,
             req.unavailable,
-            ac_plug=req.ac_connector,
+            ac_plug=ac_plug,
             shortest_access=shortest_access,
         )
         if not req.unavailable:
@@ -301,6 +308,30 @@ class Planner:
         cache, counts, witness = self._candidates(
             outcome, sim, paths, sites, approaches
         )
+        # AC stops widen the feasible set but can displace an earlier DC
+        # proposal during pruning. Keep both inventories' candidates before
+        # validating deadlines, with one correction for the combined set.
+        if (
+            req.ac_kw is not None
+            and req.max_stops != 0
+            and (not witness or witness.status == "ok")
+            and (counts or (witness and witness.stations))
+        ):
+            dc = self._sites(req, dc_only=True)
+            if dc and (len(dc) < len(sites) or witness):
+                previous = len(cache)
+                mixed_score = _best_score(cache)
+                control = Outcome(req, origin, destination)
+                other, _, _ = self._candidates(
+                    control, sim, paths, dc, approaches, dc_only=True, reuse=cache
+                )
+                cache.update(other)
+                outcome.diagnostics["dc_comparison"] = {
+                    "mixed_score": mixed_score,
+                    "dc_score": _best_score(other),
+                    "extra_evaluations": len(cache) - previous,
+                    "reused_evaluations": len(other) - (len(cache) - previous),
+                }
         if req.deadline_validation is not None and any(
             map(_admissible, cache.values())
         ):
@@ -331,7 +362,9 @@ class Planner:
             outcome.status = "stop_limit"
         return outcome
 
-    def _candidates(self, outcome, sim, paths, sites, approaches):
+    def _candidates(
+        self, outcome, sim, paths, sites, approaches, *, dc_only=False, reuse=None
+    ):
         """Generate plans for one station inventory using shared road routes."""
         n = self.network
         req, origin, destination = outcome.request, outcome.origin, outcome.destination
@@ -344,6 +377,8 @@ class Planner:
                 (leg.station, leg.target, leg.mode, leg.cruise, leg.arcs.tobytes())
                 for leg in legs
             )
+            if reuse is not None and key in reuse:
+                cache[key] = reuse[key]
             if key not in cache:
                 for leg in legs:
                     u = leg.station.node if leg.station else origin
@@ -442,7 +477,7 @@ class Planner:
         ):
             # At the same junction a lower-power charger with shorter
             # access can be the only reachable option.
-            nearest = self._sites(req, shortest_access=True)
+            nearest = self._sites(req, shortest_access=True, dc_only=dc_only)
             witness = find_witness(n, origin, destination, driving, nearest)
             outcome.diagnostics["range_search"] = {
                 "status": witness.status,
@@ -496,9 +531,7 @@ class Planner:
             # Freeze the original choices. A leg that is too long at one
             # uniform speed can be feasible at a mix of cruising speeds.
             previous = len(cache)
-            best_before = min(
-                (ev["score"] for ev in cache.values() if _admissible(ev)), default=None
-            )
+            best_before = _best_score(cache)
             visits, _ = _refinement_candidates(
                 [ev for ev in cache.values() if ev["stops"]], req
             )
@@ -516,9 +549,7 @@ class Planner:
 
         def link_stations(links, *, through=False):
             previous = len(cache)
-            best_before = min(
-                (ev["score"] for ev in cache.values() if _admissible(ev)), default=None
-            )
+            best_before = _best_score(cache)
             if links:
                 # Preserve the earlier winners, even when trying extra stop
                 # sequences changes which ones look best before refinement.
@@ -553,9 +584,7 @@ class Planner:
             outcome.diagnostics["station_links"] = link_stations(links)
         if req.charge_step is not None:
             previous = len(cache)
-            best_before = min(
-                (ev["score"] for ev in cache.values() if _admissible(ev)), default=None
-            )
+            best_before = _best_score(cache)
             visits, _ = _refinement_candidates(
                 [ev for ev in cache.values() if ev["stops"]], req
             )

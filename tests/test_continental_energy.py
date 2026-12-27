@@ -1391,3 +1391,47 @@ def test_heating_changes_charge_decision_and_respects_user_limit(simulate):
     route = planner.solve(0, 2, replace(cold, max_stops=1)).alternatives[0]
     assert route["stops"] == 1
     assert route["reach"] >= cold.reach - 1e-12
+
+
+def test_level_two_search_keeps_dc_proposals_and_shared_deadline_check(simulate):
+    from probabling.continent.planner import Planner
+
+    # All three sites fall in one 4 km bucket. The two higher-ranked AC
+    # sites lie just beyond the starting range. The DC site has a driveway.
+    req = Trip(
+        capacity=20,
+        queue=0,
+        traffic_scale=0,
+        samples=512,
+        max_stops=1,
+        mode="deadline",
+        deadline=300,
+        deadline_validation=0.95,
+    )
+    driver = Driving(req)
+    demand = driver.energy["normal"][0, 50, 0, 0] * 21 + driver.approach(1000)[3]
+    req = replace(req, battery=driver.required(demand, 22) + 0.04)
+    net = Line([21, 2.4, 0.4, 40], 50)
+    dc = replace(station(1, 25), meters=1000)
+    ac = [replace(station(n, 19.2), plug="j1772") for n in (2, 3)]
+    planner = Planner(net, [dc, *ac])
+    original = planner.solve(0, 4, req)
+    extended = replace(req, ac_kw=19.2)
+    result = planner.solve(0, 4, extended)
+    check = result.diagnostics["dc_comparison"]
+    assert check["mixed_score"] is None
+    assert check["dc_score"] == original.alternatives[0]["score"]
+    assert check["extra_evaluations"] > 0 and check["reused_evaluations"] == 3
+    assert result.alternatives[0]["score"] == check["dc_score"]
+    assert result.alternatives[0].legs[1].station == dc
+    assert (
+        result.diagnostics["deadline_validation"]
+        == original.diagnostics["deadline_validation"]
+    )
+    assert result.diagnostics["evaluations"] == original.diagnostics["evaluations"]
+    assert not planner.solve(0, 4, replace(extended, max_stops=0)).alternatives
+    # A reported outage at another connector on the same premises must
+    # not let the additional DC search reuse the failed location.
+    other_port = replace(dc, name="same property", plug="j1772", kw=11)
+    failed = replace(extended, unavailable=(other_port.name,))
+    assert not Planner(net, [dc, *ac, other_port]).solve(0, 4, failed).alternatives

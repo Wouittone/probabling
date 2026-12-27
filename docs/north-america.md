@@ -286,6 +286,19 @@ at the failed site. Normal station selection prefers DC if both types
 map to one junction. The energy feasibility check prefers the shortest
 access path.
 
+Adding AC sites can crowd a reachable DC station out of a short list.
+For charging searches with both types of stop, the planner now also
+generates the DC-only proposals. It shares the initial road paths and
+the results for identical plans. This costs extra search time. It can
+skip the second search when the energy check has already ruled out the
+larger set. Both passes respect reported outages and the remaining stop
+budget. `diagnostics.dc_comparison` gives the best score from each pass,
+plus the numbers of new and reused evaluations. The optional independent
+deadline check applies to all distinct eligible candidates together.
+Its simultaneous lower bounds can tighten when the candidate count grows.
+See the [earlier combined search](../benchmarks/north-america/multileg/README.md#adding-level-2-sites)
+for examples of missed DC routes.
+
 The [US Department of Energy's equipment guide](https://afdc.energy.gov/fuels/electricity-stations)
 gives a Level 2 range of 2.9–19.2 kW. The importer keeps public,
 in-service, unrestricted sites with a positive port count and a reported
