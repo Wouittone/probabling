@@ -103,7 +103,7 @@ def test_charge_grid_pairs_cannot_change_the_upstream_search(sequence):
     reference = [dict(initial, planner_score="27", reference_score="26.75")]
 
     def run(row):
-        return sequence["paired"]([initial], [row], reference, [initial], joint=True)
+        return sequence["paired"]([initial], [row], reference, [initial], method="grid")
 
     result = run(changed)
     assert result["control_vs_battery_dijkstra"]["higher"] == 1
@@ -117,3 +117,34 @@ def test_charge_grid_pairs_cannot_change_the_upstream_search(sequence):
     ):
         with pytest.raises(ValueError):
             run(dict(changed, **{field: "100"}))
+
+    wide = {
+        **changed,
+        "via_original_score": changed["score"],
+        "via_extra_evaluations": "4",
+        "via_sites": "2",
+        "via_eligible": "5",
+        "via_direct_legs": "4",
+        "score": "25.70",
+    }
+
+    def compare(row):
+        baseline = [dict(reference[0], planner_score=changed["score"])]
+        return sequence["paired"]([changed], [row], baseline, [changed], method="via")
+
+    stats = compare(wide)
+    assert stats["via_vs_battery_dijkstra"]["lower"] == 1
+    assert (
+        stats["requests_with_eligible_sites"] == stats["requests_with_direct_legs"] == 1
+    )
+    assert stats["extra_evaluations"] == 4
+    for field in (
+        "links_original_score",
+        "grid_seeds",
+        "grid_original_score",
+        "via_sites",
+        "via_direct_legs",
+        "via_original_score",
+    ):
+        with pytest.raises(ValueError):
+            compare(dict(wide, **{field: "100"}))

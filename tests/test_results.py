@@ -710,7 +710,7 @@ def verify_sequence_panel(root, name, monkeypatch):
                 r["minutes"]
             ) == pytest.approx(float(r["score"]), abs=2e-6)
             assert 0 <= float(r["replay_on_time_at_p95"]) <= 1
-    if name in ("intercity", "multileg"):
+    if name in ("intercity", "multileg", "via"):
         ref = root / "reference" / f"{suite}-battery-dijkstra"
         expected = load(ref.with_suffix(".json"))
         rows = read(ref.with_suffix(".csv"))

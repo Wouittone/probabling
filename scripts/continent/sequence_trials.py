@@ -7,32 +7,43 @@ from pathlib import Path
 import numpy as np
 from speed_trials import SETTINGS, compare_reference, index, records, summarize
 
-# The first three panels compare direct charger connections. The multi-leg
-# panel keeps those connections on both sides and varies charge targets.
+# Successive panels keep the preceding search options on both sides.
 LINK_PANELS = {
     "intercity": ("intercity", "control", "links"),
     "named": ("trips", "named", "variant"),
     "prior": ("trips", "prior", "followup"),
 }
-PANELS = {**LINK_PANELS, "multileg": ("multileg", "control", "joint")}
+PANELS = {
+    **LINK_PANELS,
+    "multileg": ("multileg", "control", "joint"),
+    "via": ("via", "control", "wide"),
+}
 
 
 def read_meta(stem):
     return json.loads(stem.with_suffix(".json").read_bytes())
 
 
-def paired(control, variant, ref, original, *, joint=False):
+def paired(control, variant, ref, original, *, method="links"):
     """Check that the two sets of draws refer to the same original plans."""
     baseline = index(original)
-    method = "grid" if joint else "links"
+    prior = {"links": (), "grid": ("links_",), "via": ("links_", "grid_")}[method]
     previous = method + "_original_score"
     for a, b in zip(control, variant, strict=True):
         if (a["id"], a["curve"]) != (b["id"], b["curve"]):
             raise ValueError("Charging trial order changed")
         if a["original_score"] != b["original_score"]:
             raise ValueError("Score before adaptive speed changed")
-        if joint and any(a[k] != b[k] for k in a if k.startswith("links_")):
-            raise ValueError("Station proposals changed before the charge grid")
+        if any(
+            a.get(k) != b.get(k) for k in a.keys() | b.keys() if k.startswith(prior)
+        ):
+            raise ValueError("Upstream charging search changed")
+        if method == "via":
+            eligible = int(b["via_eligible"] or 0)
+            sites = int(b["via_sites"] or 0)
+            legs = int(b["via_direct_legs"] or 0)
+            if not 0 <= sites <= eligible or not 0 <= legs <= sites * (sites + 3) // 2:
+                raise ValueError("Inconsistent via-site search")
         if a["status"] == "ok" and not b[previous]:
             raise ValueError("Missing pre-search score")
     info = summarize(control, [dict(r, original_score=r[previous]) for r in variant])
@@ -56,10 +67,14 @@ def paired(control, variant, ref, original, *, joint=False):
             .tolist()
         )
 
+    if method == "via":
+        info["requests_with_eligible_sites"] = sum(
+            int(r["via_eligible"] or 0) > 0 for r in variant
+        )
     count, feature = (
         ("requests_with_grid_seeds", "grid_seeds")
-        if joint
-        else ("requests_with_direct_legs", "links_direct_legs")
+        if method == "grid"
+        else ("requests_with_direct_legs", method + "_direct_legs")
     )
     return {
         **info,
@@ -78,8 +93,8 @@ def panel(runs, published, name):
     suite, before, after = PANELS[name]
     a, b = runs / before / suite, runs / after / suite
     meta, test = read_meta(a), read_meta(b)
-    joint = name == "multileg"
-    if name in ("intercity", "multileg"):
+    method = {"multileg": "grid", "via": "via"}.get(name, "links")
+    if name in ("intercity", "multileg", "via"):
         ref = runs / f"reference/{name}-battery-dijkstra"
         original = a
     else:
@@ -90,9 +105,11 @@ def panel(runs, published, name):
         any(
             meta.get(k) != test.get(k) or meta.get(k) != source.get(k) for k in SETTINGS
         )
-        or bool(meta.get("station_links")) != joint
-        or meta.get("charge_step") is not None
-        or test.get("charge_step") != (1 if joint else None)
+        or bool(meta.get("station_links")) != (method != "links")
+        or meta.get("charge_step") != (1 if method == "via" else None)
+        or test.get("charge_step") != (1 if method != "links" else None)
+        or meta.get("via_minutes") is not None
+        or test.get("via_minutes") != (60 if method == "via" else None)
         or any(data.get("hvac_kw", 0) for data in (meta, test, source, comparison))
         or not test["station_links"]
         or not meta["adaptive_speed"]
@@ -111,7 +128,7 @@ def panel(runs, published, name):
     rows = [records(stem.with_suffix(".csv")) for stem in (a, b, ref, original)]
     if not all(len(group) == meta["requests"] == test["requests"] for group in rows):
         raise ValueError("Incomplete panel")
-    return paired(*rows, joint=joint)
+    return paired(*rows, method=method)
 
 
 if __name__ == "__main__":
