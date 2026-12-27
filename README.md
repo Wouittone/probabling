@@ -20,9 +20,11 @@ python3 scripts/preview.py
 
 Open `artifacts/compare.html` in a browser. Switch vehicles, adjust the
 value of time and try a charging-stop limit for San Francisco to Los
-Angeles. The report ranks saved results from 64 queries and includes a
-charging-curve calculator. For example, on the ID.4, switching from
-€0.80/min to €2/min saves about 3.6 minutes for €3.21 more.
+Angeles. The report compares two searches across the same 64 settings
+and includes a charging-curve calculator. For example, on the ID.4 at
+€0.80/min with unlimited stops, switch **Search** from **Standard** to
+**Expanded**. The best saved route uses three visits instead of four,
+saves €1.08 in cash and arrives about 1.5 minutes earlier.
 [Reproduce the trips on the road network](docs/north-america.md#offline-settings-comparison)
 to change the endpoints or try other settings.
 

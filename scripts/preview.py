@@ -2,20 +2,62 @@
 
 import argparse
 import gzip
+import json
 import runpy
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def compare_searches(base, expanded):
+    """Keep the saved rankings separate. The two runs share map context."""
+    for field in ("places", "lab", "map"):
+        if base[field] != expanded[field]:
+            raise ValueError(f"Different {field} in the two demos")
+    if len(base["variants"]) != len(expanded["variants"]):
+        raise ValueError("Incomplete search comparison")
+    defaults = {
+        "eco_kmh": None,
+        "ac_kw": None,
+        "ac_plug": None,
+        "hvac_kw": 0.0,
+        "deadline_validation": None,
+        "adaptive_speed": False,
+        "station_links": False,
+        "charge_step": None,
+    }
+    for first, second in zip(base["variants"], expanded["variants"]):
+        expected = dict(defaults, **first["request"])
+        if (
+            expected["adaptive_speed"]
+            or expected["station_links"]
+            or expected["charge_step"] is not None
+        ):
+            raise ValueError("Expected standard search as the first run")
+        expected.update(adaptive_speed=True, station_links=True, charge_step=1)
+        if expected != second["request"] or any(
+            first[k] != second[k] for k in ("origin", "destination", "connector")
+        ):
+            raise ValueError("Different trip settings in the two demos")
+    return {
+        **base,
+        "expanded": {k: expanded[k] for k in ("paths", "variants")},
+    }
+
+
 def preview(output):
     template = (ROOT / "src/probabling/continent/route.html").read_text(
         encoding="utf-8"
     )
-    with gzip.open(
-        ROOT / "benchmarks/north-america/demo.json.gz", "rt", encoding="utf-8"
-    ) as file:
-        raw = file.read().replace("<", "\\u003c")
+
+    def load(directory):
+        path = ROOT / "benchmarks/north-america" / directory / "demo.json.gz"
+        with gzip.open(path, "rt", encoding="utf-8") as file:
+            return json.load(file)
+
+    both = compare_searches(load(""), load("expanded"))
+    raw = json.dumps(both, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    raw = raw.replace("<", "\\u003c")
     output.parent.mkdir(exist_ok=True, parents=True)
     output.write_text(template.replace("__JOURNEY__", raw), encoding="utf-8")
 

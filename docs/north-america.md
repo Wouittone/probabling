@@ -318,11 +318,9 @@ Open `artifacts/demo/compare.html` while parked. No server, map download
 or browser network connection is needed to explore the generated file.
 Use `--from`, `--to` and `--caps` to build a different set of examples.
 `--report-only` regenerates the HTML, CSV and compressed report data from
-the saved `cases.json`. To refresh the repository's offline example, copy
-`demo.csv` and `demo.json.gz` from the default run into
-`benchmarks/north-america/` together. Anyone with a checkout can then
-rebuild the page with `python3 scripts/preview.py`. That command needs only
-the Python standard library and writes `artifacts/compare.html`.
+the saved `cases.json`. Anyone with a checkout can rebuild the combined
+page with `python3 scripts/preview.py`. That command needs only the Python
+standard library and writes `artifacts/compare.html`.
 The separate charging calculator only changes its own plug-time estimate.
 
 To compare the same 64 requests using per-link speed choices, direct
@@ -343,6 +341,24 @@ vehicle. Set the AC limit only when the Level 2 overlay is available.
 Resuming checks the planning settings, model, indexes and station files
 against the saved run. Use a new directory when changing an input.
 `--report-only` always displays the settings saved in `cases.json`.
+
+To update the combined offline example, copy `demo.csv` and `demo.json.gz`
+from each run to the corresponding directory. The standard example goes
+in `benchmarks/north-america/` and the expanded example goes in
+`benchmarks/north-america/expanded/`. The preview verifies the endpoints,
+request settings, map and vehicle presets before combining them. Use
+the **Search** selector to switch between the two runs. The difference
+shown above the map compares the best route from each search, regardless
+of which route is selected for inspection.
+
+The [standard example](../benchmarks/north-america/demo.csv) and
+[expanded example](../benchmarks/north-america/expanded/demo.csv) both
+found feasible trips at 50 settings. The expanded run at `5ecbe73`
+improved 27 best scores by more than €0.01 and tied the other 23 within
+a cent. Eight settings changed their visit count. This comparison uses
+the saved recommendations from two versions of the planner and includes
+the optional shortcut index in the expanded run. It cannot attribute a
+change to a particular feature.
 
 The demo saves each independent plan, then ranks every saved alternative
 eligible for the selected vehicle and stop ceiling. The driving time,

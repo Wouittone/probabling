@@ -23,6 +23,10 @@ header>div{height:58px}.brand{font-weight:680;letter-spacing:-.03em;font-size:21
 #picker{margin-bottom:18px;padding:15px 20px}
 #picker .inputs{display:grid;grid-template-columns:1.55fr 1fr .8fr;gap:14px}
 #picker label{display:grid;min-width:0;gap:4px;font-size:13px;font-weight:600}
+#picker label[hidden]{display:none}
+#searchDelta{color:var(--green);font-weight:600}
+@media(min-width:941px){#picker .inputs.paired{grid-template-columns:1.55fr 1fr .8fr .78fr}}
+@media(min-width:441px) and (max-width:940px){#picker .inputs.paired{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}#picker .paired label:first-child{grid-column:auto}}
 #picker select{background:white;border:1px solid #bdceca;border-radius:8px;min-width:0;width:100%;padding:8px;font-size:15px;font-weight:500}
 #picker p{margin-top:8px}
 #noPlan{margin-bottom:18px;border-left:5px solid #ba5e14}
@@ -114,7 +118,9 @@ footer p+p{margin-top:8px}
 <label for="vehicle">Vehicle<select id="vehicle"></select></label>
 <label for="vot">Value of time<select id="vot"></select></label>
 <label for="cap">Maximum stops<select id="cap"></select></label>
+<label for="search" id="searchPicker" hidden>Search<select id="search"><option value="standard">Standard</option><option value="expanded">Expanded</option></select></label>
 </div>
+<p id="searchDelta" aria-live="polite" hidden></p>
 <p class="small" id="offline"></p>
 </div>
 <div id="noPlan" hidden class="panel" role="status"><h2>No feasible route found</h2><p id="reason"></p><p class="small" id="hint"></p></div>
@@ -480,17 +486,38 @@ else{
   deadline_uncertain:'The independent simulations could not confirm the requested on-time probability.',
   search_exhausted:'The search found no plan satisfying these settings.'
  })[data.status]||'No plan meets these settings.';
- const valid=payload.variants.filter(v=>v.request.curve===req.curve&&v.request.vot===req.vot&&v.alternatives.length);
+ const valid=selectedRun().variants.filter(v=>v.request.curve===req.curve&&v.request.vot===req.vot&&v.alternatives.length);
  const n=Math.min(...valid.map(v=>v.alternatives[0].stops));
  $('hint').textContent=valid.length?'The fewest stops in a feasible example for this vehicle is '+n+'. The limit stays in effect until you change it.':'Try another vehicle. No feasible example was found for this one.';
 }
 calculate();
 }
 for(const [k,v] of Object.entries(payload.lab))$('profile').add(new Option(v.name,k));
+function selectedRun(){
+ return payload.expanded&&$('search').value==='expanded'?payload.expanded:payload;
+}
+function compareSearches(a,b){
+ if(!a&&!b)return 'Neither search found a feasible route at this stop limit.';
+ if(!a||!b)return 'Only the '+(a?'standard':'expanded')+' search found a feasible route.';
+ const gap=b.score-a.score;
+ const visits=b.stops-a.stops;
+ const stops=visits===0?'same stop count':Math.abs(visits)+(visits<0?' fewer':' more')+' stop'+(Math.abs(visits)===1?'':'s');
+ const delta=(change,units,less,more)=>Math.abs(change)<.05?'same '+units:Math.abs(change).toFixed(1)+' min '+(change<0?less:more);
+ const travel=delta(b.minutes-a.minutes,'time','faster','slower');
+ const diff=b.euros-a.euros;
+ const cash=Math.abs(diff)<.005?'same cash cost':eur(Math.abs(diff))+(diff<0?' less cash':' more cash');
+ const score=Math.abs(gap)<.005?'the same score':eur(Math.abs(gap))+(gap<0?' lower':' higher')+' generalized cost';
+ return 'Expanded vs standard, best routes · '+score+' · '+travel+' · '+cash+' · '+stops+'.';
+}
 function selectTrip(){
  const curve=$('vehicle').value, vot=+$('vot').value, cap=$('cap').value;
- const options=payload.variants.filter(v=>v.request.vot===vot&&String(v.request.max_stops)===cap);
+ const matches=v=>v.request.vot===vot&&String(v.request.max_stops)===cap;
+ const options=selectedRun().variants.filter(matches);
  const active=options.find(v=>v.request.curve===curve);
+ if(payload.expanded){
+  const best=run=>run.variants.find(v=>matches(v)&&v.request.curve===curve).alternatives[0];
+  $('searchDelta').textContent=compareSearches(best(payload),best(payload.expanded));
+ }
  $('vehicles').replaceChildren();
  for(const item of options){
   const key=item.request.curve, plan=item.alternatives[0], row=$('vehicles').insertRow();
@@ -510,17 +537,25 @@ function selectTrip(){
  showJourney({...active,map:payload.map,lab:payload.lab,places:payload.places});
 }
 if(payload.variants){
- for(const item of payload.variants)for(const plan of item.alternatives){
-  for(const leg of plan.legs)leg.xy=payload.paths[leg.path];
+ for(const run of [payload,payload.expanded].filter(Boolean)){
+  for(const item of run.variants)for(const plan of item.alternatives){
+   for(const leg of plan.legs)leg.xy=run.paths[leg.path];
+  }
  }
  $('picker').hidden=$('summary').hidden=false;
- $('offline').textContent=payload.variants.length+' offline scenarios. Each setting ranks all saved routes that fit the vehicle and stop limit. Explore only while parked.';
+ if(payload.expanded){
+  $('searchPicker').hidden=$('searchDelta').hidden=false;
+  document.querySelector('#picker .inputs').classList.add('paired');
+  $('offline').textContent=payload.variants.length+' offline settings per search. Expanded adds per-road speed choices, direct routes between chargers and joint charging targets in 1% steps. Explore only while parked.';
+ }else{
+  $('offline').textContent=payload.variants.length+' offline scenarios. Each setting ranks all saved routes that fit the vehicle and stop limit. Explore only while parked.';
+ }
  const values=k=>[...new Set(payload.variants.map(item=>item.request[k]))];
  for(const key of values('curve'))$('vehicle').add(new Option(payload.lab[key].name,key));
  if(values('curve').includes('id4'))$('vehicle').value='id4';
  for(const value of values('vot'))$('vot').add(new Option((value===.8?'Personal · ':value===2?'Work · ':'')+eur(value)+'/min',value));
  for(const limit of values('max_stops'))$('cap').add(new Option(limit===null?'Unlimited':limit,String(limit)));
- for(const id of ['vehicle','vot','cap'])$(id).onchange=selectTrip;
+ for(const id of ['vehicle','vot','cap','search'])$(id).onchange=selectTrip;
  selectTrip();
 }else showJourney(payload);
 </script>

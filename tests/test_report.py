@@ -191,7 +191,6 @@ def test_demo_search_settings_and_checkpoint_identity(tmp_path, monkeypatch):
 
 
 def test_offline_preview_requires_no_site_packages(tmp_path):
-    import csv
     import subprocess
     import sys
     from pathlib import Path
@@ -203,7 +202,31 @@ def test_offline_preview_requires_no_site_packages(tmp_path):
     )
     data = extract(out)
     assert data["places"] == ["San Francisco", "Los Angeles"]
-    with Path("benchmarks/north-america/demo.csv").open() as file:
+    directory = Path("benchmarks/north-america")
+    check_saved_options(data, directory / "demo.csv")
+    check_saved_options(data["expanded"], directory / "expanded/demo.csv")
+    better = tied = changed = failed = 0
+    for before, after in zip(
+        data["variants"], data["expanded"]["variants"], strict=True
+    ):
+        assert before["status"] == after["status"]
+        if before["status"] != "ok":
+            failed += 1
+            continue
+        a = before["alternatives"][0]
+        b = after["alternatives"][0]
+        assert b["score"] <= a["score"] + 0.01
+        better += a["score"] - b["score"] > 0.01
+        tied += abs(b["score"] - a["score"]) <= 0.01
+        changed += b["stops"] != a["stops"]
+    assert (better, tied, changed, failed) == (27, 23, 8, 14)
+
+
+def check_saved_options(data, path):
+    import csv
+
+    assert len(data["variants"]) == 64
+    with path.open() as file:
         for record, case in zip(csv.DictReader(file), data["variants"], strict=True):
             req = case["request"]
             assert req["curve"] == record["curve"]
@@ -230,3 +253,34 @@ def test_offline_preview_requires_no_site_packages(tmp_path):
                         assert delta["extra_base_minutes"] == delta["saved_kwh"] == 0
                     if leg["profile"] == "normal":
                         assert delta["reduced_km"] == 0
+
+
+def test_search_comparison_rejects_mismatched_trips():
+    import runpy
+
+    join = runpy.run_path("scripts/preview.py")["compare_searches"]
+    a = {**example(), "connector": "ccs"}
+    base = {"places": [], "lab": {}, "map": {}, "variants": [a], "paths": []}
+    request = dict(
+        a["request"],
+        adaptive_speed=True,
+        station_links=True,
+        charge_step=1,
+        ac_kw=None,
+        ac_plug=None,
+        eco_kmh=None,
+        hvac_kw=0,
+        deadline_validation=None,
+    )
+    b = dict(a, request=request)
+    trial = dict(base, variants=[b])
+    assert join(base, trial)["expanded"]["variants"] == [b]
+    with pytest.raises(ValueError, match="standard"):
+        join(trial, trial)
+    with pytest.raises(ValueError, match="Incomplete"):
+        join(base, dict(trial, variants=[]))
+    with pytest.raises(ValueError, match="Different map"):
+        join(base, dict(trial, map={"cities": []}))
+    for change in ({"destination": 2}, {"request": dict(request, vot=2)}):
+        with pytest.raises(ValueError, match="Different trip"):
+            join(base, dict(trial, variants=[dict(b, **change)]))
