@@ -68,6 +68,37 @@ assumptions. On Amarillo–Tulsa the Leaf covered 1,484 km against
 588 km. Missing station records and the constraints of the selected
 connector matter in these cases. No outcome verifies actual chargers.
 
+## Adding Level 2 sites
+
+This follow-up uses the same 80 requests and joint search with
+`--ac-kw 6.6`. The [mixed run](mixed/multileg.csv) used `253a9a0`, which
+also cached repeated state transitions. The [DC control](joint/multileg.csv)
+precedes that performance change. All 20 road weights again matched
+Dijkstra. The extended inventory made one more trip feasible, from Casper
+to Rapid City in the Leaf. It required seven visits and a modeled 36.4
+hours. Six requests still exhausted the compatible charging network.
+
+Among the 73 pairs that both solved, ten scores fell by over one cent,
+57 tied and **six rose**. The second simulation seed gave the same
+counts. Twelve changed stop count. In total 15 of 74 mixed plans called
+for Level 2 charging, with 40 planned AC visits. Loaded p95 rose from
+8.39 to 17.85 seconds. Other jobs shared the machine.
+
+| Leaf example | DC distance | Mixed distance | Visits, DC / mixed | Expected minutes at AC sites | Total minutes, DC / mixed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Tucson–Santa Fe | 4,795 km | 839 km | 53 / 9 | 135 | 7,005 / 1,060 |
+| Amarillo–Tulsa | 1,484 km | 987 km | 13 / 11 | 736 | 2,517 / 1,966 |
+| Cleveland–Philadelphia | 826 km | 721 km | 7 / 9 | 251 | 913 / 1,038 |
+
+This version selected a limited number of charging proposals from the
+combined inventory. Even a plan using only DC could change. The largest
+loss was €74.12 in Cleveland. The other five were Raleigh–Pittsburgh
+(Leaf, €54.46), Des Moines–Chicago (Ioniq 5, €3.96 and ID.4, €4.29),
+Kelowna–Banff (Model 3, €1.54) and Edmonton–Regina (Ioniq 5, €1.50).
+This experiment measures the combined effect of station availability
+and search pruning. An exact minimizer could retain every feasible DC
+route when adding more choices.
+
 ## Reproduction
 
 Build the graph and optional indexes in the [continental guide](../../../docs/north-america.md).
@@ -87,6 +118,8 @@ charge_trial() {
 }
 charge_trial control
 charge_trial joint --charge-step 1
+# Use revision 253a9a0 and the optional AFDC Level 2 overlay for this run.
+charge_trial mixed --charge-step 1 --ac-kw 6.6
 python scripts/continent/ev_reference.py multileg --landmarks "$landmarks" \
     --results "$runs/control" --output "$runs/reference" --resume
 python scripts/continent/sequence_trials.py --runs "$runs" --panels multileg \

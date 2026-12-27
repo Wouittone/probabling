@@ -765,3 +765,84 @@ def test_joint_charge_grid_and_independent_reference_on_all_multileg_trips(monke
             if float(ref["reference_score"]) + 0.01 < float(trial["score"]):
                 losses.add((trial["id"], trial["curve"]))
     assert losses == {("detroit-louisville", "leaf"), ("puebla-guadalajara", "model3")}
+
+
+def test_level_two_sensitivity_preserves_inputs_and_includes_cost_increases():
+    root = DATA / "multileg"
+    dc = load(root / "joint/multileg.json")
+    meta = load(root / "mixed/multileg.json")
+    for field in (
+        "suite",
+        "curves",
+        "initial_soc",
+        "graph",
+        "stations_sha256",
+        "uses_terrain",
+        "seed",
+        "samples",
+        "risk",
+        "vot",
+        "stop_limit",
+        "energy_sigma",
+        "consumption_factor",
+        "power_factor",
+        "departure_hour",
+        "eco_kmh",
+        "hvac_kw",
+        "adaptive_speed",
+        "station_links",
+        "charge_step",
+        "landmark_nodes",
+        "road_checks",
+    ):
+        assert dc.get(field) == meta.get(field)
+    assert dc["ac_kw"] is None and meta["ac_kw"] == 6.6 and meta["ac_plug"] is None
+    assert (
+        meta["stations_ac_sha256"]
+        == load(DATA / "options/leaf-ac.json")["stations_ac_sha256"]
+    )
+    assert meta["shortcuts"]["tables"] == dc["shortcuts"]["tables"]
+    rows = read(root / "mixed/multileg.csv")
+    check_summary(meta, rows)
+    for curve in CURVES:
+        check_summary(meta["profiles"][curve], [r for r in rows if r["curve"] == curve])
+    roads = read(root / "mixed/multileg-roads.csv")
+    assert len(roads) == 20
+    assert {r["id"] for r in roads} == {r["id"] for r in rows}
+    assert all(
+        r["road_check"] == "equal" and r["used_shortcut"] == "True" for r in roads
+    )
+    gained, changed = set(), 0
+    outcomes, replay = Counter(), Counter()
+    for a, b in zip(read(root / "joint/multileg.csv"), rows, strict=True):
+        for k in (
+            "id",
+            "curve",
+            "road_km",
+            "road_minutes",
+            "road_kwh",
+            "direct_status",
+        ):
+            assert a[k] == b[k]
+        if b["status"] != "ok":
+            assert a["status"] == b["status"] == "range_unreachable"
+            assert not b["score"] and not b["ac_stops"]
+            continue
+        assert 0.999 <= float(b["reach"]) <= 1
+        assert 0 <= int(b["ac_stops"]) <= int(b["stops"])
+        assert 0 <= float(b["ac_minutes"]) <= float(b["pause"])
+        assert bool(int(b["ac_stops"])) == bool(float(b["ac_input_kwh"]))
+        if a["status"] != "ok":
+            gained.add((b["id"], b["curve"]))
+            continue
+        changed += a["stops"] != b["stops"]
+        saving = float(a["score"]) - float(b["score"])
+        repeat = (
+            saving + float(a["replay_score_delta"]) - float(b["replay_score_delta"])
+        )
+        for counts, diff in ((outcomes, saving), (replay, repeat)):
+            counts["tie" if abs(diff) <= 0.01 else "win" if diff > 0 else "loss"] += 1
+    assert gained == {("casper-rapid-city", "leaf")} and changed == 12
+    assert outcomes == replay == {"win": 10, "tie": 57, "loss": 6}
+    assert sum(int(r["ac_stops"] or 0) > 0 for r in rows) == 15
+    assert sum(int(r["ac_stops"] or 0) for r in rows) == 40
