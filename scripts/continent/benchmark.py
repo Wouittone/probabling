@@ -130,7 +130,9 @@ class Checkpoint:
         return payload
 
 
-def inputs(network, suite):
+def inputs(network, suite, *, holdout=False):
+    if holdout and suite not in ("urban", "trips"):
+        raise ValueError("Held-out pairs are available for the urban and trips suites")
     if suite == "grid":
         with (network.directory / "pairs.csv").open() as file:
             for r in csv.DictReader(file):
@@ -141,7 +143,8 @@ def inputs(network, suite):
                     int(r["destination"]),
                 )
         return
-    with (BENCH / (suite + ".csv")).open() as file:
+    directory = BENCH / "holdout" if holdout else BENCH
+    with (directory / (suite + ".csv")).open() as file:
         for r in csv.DictReader(file):
             points = [
                 (float(r[x + "_lat"]), float(r[x + "_lon"]))
@@ -308,9 +311,9 @@ def run(args):
     network = Network(args.graph, landmarks=args.landmarks)
     planner = Planner(network)
     loaded = perf_counter() - before
-    dest = args.output or args.graph
+    dest = args.output or (args.graph / "holdout" if args.holdout else args.graph)
     dest.mkdir(exist_ok=True, parents=True)
-    names = list(inputs(network, args.suite))
+    names = list(inputs(network, args.suite, holdout=args.holdout))
     if args.ids:
         names = [entry for entry in names if entry[0] in args.ids]
         if len(names) != len(args.ids):
@@ -399,6 +402,7 @@ def run(args):
                 )
     report = {
         "suite": args.suite,
+        "holdout": args.holdout,
         "pairs": len(names),
         "curves": args.curves,
         "samples": args.samples,
@@ -428,7 +432,7 @@ def run(args):
             c: summarize([r for r in rows if r["curve"] == c], []) for c in args.curves
         },
     }
-    if args.suite == "trips":
+    if args.suite == "trips" and not args.holdout:
         with (BENCH / "osrm.csv").open() as file:
             reference = {r["id"]: r for r in csv.DictReader(file)}
         common = [r for r in rows if r["curve"] == args.curves[0] and "road_km" in r]
@@ -462,6 +466,11 @@ if __name__ == "__main__":
     p.add_argument("--output", type=Path)
     p.add_argument("--curves", nargs="+", choices=CURVES, default=list(CURVES))
     p.add_argument("--ids", nargs="+")
+    p.add_argument(
+        "--holdout",
+        action="store_true",
+        help="use the separate frozen urban or trips pairs",
+    )
     p.add_argument("--hour", type=float, default=12)
     p.add_argument(
         "--soc",

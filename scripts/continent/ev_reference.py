@@ -330,7 +330,8 @@ def evaluate(method, network, positions, request, sites):
 def run(args):
     low = args.suite == "urban"
     stem = "one-stop" if low else "battery-dijkstra"
-    source = (ROOT / "low-soc" if low else ROOT) / args.suite
+    root = args.results or (ROOT / "holdout" if args.holdout else ROOT)
+    source = (root / "low-soc" if low else root) / args.suite
     metadata = json.loads(source.with_suffix(".json").read_bytes())
     with source.with_suffix(".csv").open() as file:
         observed = {(row["id"], row["curve"]): row for row in csv.DictReader(file)}
@@ -340,6 +341,7 @@ def run(args):
     sha = hashlib.sha256((network.directory / "stations.json").read_bytes()).hexdigest()
     soc = 0.03 if low else 0.80
     expected = {
+        "holdout": args.holdout,
         "graph": network.stats,
         "stations_sha256": sha,
         "initial_soc": soc,
@@ -355,16 +357,22 @@ def run(args):
         "consumption_factor": 1,
         "stop_limit": None,
     }
+    metadata.setdefault("holdout", False)
     if any(metadata[k] != v for k, v in expected.items()):
         raise ValueError("Reference inputs differ from the published workload")
     rows = []
-    cases = list(inputs(network, args.suite))
+    cases = list(inputs(network, args.suite, holdout=args.holdout))
+    if set(observed) != {(name, c) for name, *_ in cases for c in CURVES}:
+        raise ValueError("Missing or unexpected planner results")
     args.skip_road_check = True
     args.curves = list(CURVES)
     cfg = identity(args, network, cases, Trip(), sha)
     cfg.update(soc=soc, script=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
-    args.output.mkdir(exist_ok=True, parents=True)
-    prefix = args.output / stem
+    directory = args.output or Path("artifacts/ev-reference") / (
+        "holdout" if args.holdout else ""
+    )
+    directory.mkdir(exist_ok=True, parents=True)
+    prefix = directory / stem
     with closing(sqlite3.connect(prefix.with_suffix(".sqlite"))) as db:
         checkpoint = Checkpoint(db, cfg, args.resume, perf_counter())
         for name, _, src, dst in cases:
@@ -432,6 +440,12 @@ if __name__ == "__main__":
     parser.add_argument("suite", choices=["urban", "trips"])
     parser.add_argument("--graph", type=Path, default=Path("data/processed/america"))
     parser.add_argument("--landmarks", type=Path)
-    parser.add_argument("--output", type=Path, default=Path("artifacts/ev-reference"))
+    parser.add_argument(
+        "--holdout", action="store_true", help="use the frozen additional pairs"
+    )
+    parser.add_argument(
+        "--results", type=Path, help="directory with corresponding planner results"
+    )
+    parser.add_argument("--output", type=Path)
     parser.add_argument("--resume", action="store_true")
     run(parser.parse_args())

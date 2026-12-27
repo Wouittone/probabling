@@ -159,3 +159,22 @@ def test_saved_vehicle_comparisons_choose_best_eligible_routes():
             ),
             abs=3e-6,
         )
+
+
+def test_held_out_pairs_are_distinct_and_local():
+    pytest.importorskip("scipy")
+    cases = runpy.run_path("scripts/continent/benchmark.py")["inputs"]
+    sample = [
+        entry for suite in ("urban", "trips", "long") for entry in cases(None, suite)
+    ]
+    additional = [
+        entry
+        for suite in ("urban", "trips")
+        for entry in cases(None, suite, holdout=True)
+    ]
+    assert len(additional) == 40
+    all_pairs = sample + additional
+    assert len(all_pairs) == len({r[0] for r in all_pairs})
+    assert len(all_pairs) == len({r[2:] for r in all_pairs})
+    with pytest.raises(ValueError, match="urban and trips"):
+        list(cases(None, "long", holdout=True))
