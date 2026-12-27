@@ -121,6 +121,7 @@ struct Side {
 #include "landmarks.hpp"
 
 class Graph {
+  friend class Shortcuts;
   I32 points_;
   U32 offsets_, arcs_, revptr_, rev_, component_;
   const Point *points;
@@ -522,6 +523,8 @@ public:
     return result;
   }
 };
+#include "shortcuts.hpp"
+
 PYBIND11_MODULE(_evroads, m) {
   py::class_<Graph>(m, "Graph")
       .def(py::init<I32, U32, U32, U32, U32, U32, Id>())
@@ -538,4 +541,9 @@ PYBIND11_MODULE(_evroads, m) {
            py::arg("stations"), py::arg("table"), py::arg("limit"),
            py::arg("backwards") = false)
       .def("snap", &Graph::snap);
+  py::class_<Shortcuts>(m, "Shortcuts")
+      .def_static("partition", &Shortcuts::partition)
+      .def(py::init<Graph &, U32, U32, U32>(), py::keep_alive<1, 2>())
+      .def("route", &Shortcuts::route)
+      .def("weights", &Shortcuts::weights);
 }
