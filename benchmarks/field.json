@@ -1,0 +1,162 @@
+{
+  "source": "gsoh/VED@6baa4963782d515a67d32a5490bd5d11f5d9bf0d",
+  "graph": {
+    "version": 1,
+    "ways": 30869935,
+    "junctions": 48402546,
+    "turn_states": 530692,
+    "arcs": 116947851,
+    "via_way_rules": 55442,
+    "unsupported_turns": 30849,
+    "missing_refs": 0
+  },
+  "terrain": true,
+  "vehicle": "2013 Nissan Leaf fragments compared to Leaf 40 kWh preset",
+  "first_test_day": "2018-07-01",
+  "total": 504,
+  "excluded": {
+    "short": 119,
+    "cadence": 64,
+    "same_junction": 1
+  },
+  "all_routed": {
+    "train": 228,
+    "test": 92,
+    "test_measured_km": 561.1,
+    "test_max_snap_m_p95": 49.6,
+    "temp_median_c_train_test": [
+      5.0,
+      21.5
+    ],
+    "distance_km": {
+      "mae": 0.7217,
+      "abs_error_pct_median": 4.12,
+      "sum_abs_error_pct": 11.83,
+      "bias_pct": -4.35
+    },
+    "fit": {
+      "consumption_factor": 1.190485,
+      "energy_sigma": 0.604298,
+      "minutes_factor": 1.962875,
+      "minutes_p95_factor": 2.447036,
+      "minutes_per_km": 1.897552,
+      "kwh_per_km": 0.168198
+    },
+    "minutes": {
+      "constant_pace": {
+        "mae": 3.851,
+        "abs_error_pct_median": 20.21,
+        "sum_abs_error_pct": 35.8,
+        "bias_pct": 2.92
+      },
+      "default": {
+        "mae": 2.9267,
+        "abs_error_pct_median": 14.75,
+        "sum_abs_error_pct": 27.21,
+        "bias_pct": -16.55,
+        "p95_coverage": 0.6522
+      },
+      "local_fit": {
+        "mae": 7.7953,
+        "abs_error_pct_median": 102.46,
+        "sum_abs_error_pct": 72.47,
+        "bias_pct": 63.8,
+        "p95_coverage": 0.9674
+      }
+    },
+    "battery_kwh": {
+      "constant_rate": {
+        "mae": 0.2494,
+        "abs_error_pct_median": 23.97,
+        "sum_abs_error_pct": 30.08,
+        "bias_pct": 18.34
+      },
+      "default": {
+        "mae": 0.3032,
+        "abs_error_pct_median": 27.17,
+        "sum_abs_error_pct": 36.57,
+        "bias_pct": 24.3,
+        "p95_coverage": 0.8478,
+        "q999_coverage": 0.9022
+      },
+      "local_fit": {
+        "mae": 0.4567,
+        "abs_error_pct_median": 48.74,
+        "sum_abs_error_pct": 55.08,
+        "bias_pct": 47.98,
+        "p95_coverage": 0.9891,
+        "q999_coverage": 0.9891
+      }
+    }
+  },
+  "distance_within_10pct": {
+    "train": 173,
+    "test": 69,
+    "test_measured_km": 406.1,
+    "test_max_snap_m_p95": 49.6,
+    "temp_median_c_train_test": [
+      5.0,
+      22.0
+    ],
+    "distance_km": {
+      "mae": 0.1792,
+      "abs_error_pct_median": 2.81,
+      "sum_abs_error_pct": 3.05,
+      "bias_pct": -0.91
+    },
+    "fit": {
+      "consumption_factor": 1.020141,
+      "energy_sigma": 0.398757,
+      "minutes_factor": 1.053782,
+      "minutes_p95_factor": 1.624076,
+      "minutes_per_km": 1.806047,
+      "kwh_per_km": 0.168207
+    },
+    "minutes": {
+      "constant_pace": {
+        "mae": 2.7208,
+        "abs_error_pct_median": 17.74,
+        "sum_abs_error_pct": 28.0,
+        "bias_pct": 8.4
+      },
+      "default": {
+        "mae": 2.0351,
+        "abs_error_pct_median": 13.42,
+        "sum_abs_error_pct": 20.94,
+        "bias_pct": -7.88,
+        "p95_coverage": 0.6957
+      },
+      "local_fit": {
+        "mae": 2.0999,
+        "abs_error_pct_median": 16.12,
+        "sum_abs_error_pct": 21.61,
+        "bias_pct": -2.93,
+        "p95_coverage": 0.9275
+      }
+    },
+    "battery_kwh": {
+      "constant_rate": {
+        "mae": 0.2154,
+        "abs_error_pct_median": 25.07,
+        "sum_abs_error_pct": 26.42,
+        "bias_pct": 20.31
+      },
+      "default": {
+        "mae": 0.2677,
+        "abs_error_pct_median": 27.34,
+        "sum_abs_error_pct": 32.83,
+        "bias_pct": 27.35,
+        "p95_coverage": 0.8986,
+        "q999_coverage": 0.9565
+      },
+      "local_fit": {
+        "mae": 0.2844,
+        "abs_error_pct_median": 29.9,
+        "sum_abs_error_pct": 34.87,
+        "bias_pct": 29.91,
+        "p95_coverage": 1.0,
+        "q999_coverage": 1.0
+      }
+    }
+  }
+}

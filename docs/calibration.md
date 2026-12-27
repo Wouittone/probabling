@@ -232,6 +232,36 @@ per routed km. These local fits do not change defaults elsewhere. Even a
 perfect result on this small panel would be insufficient evidence for the
 99.9% reachability tail.
 
+### What happened on the held-out drives
+
+One fragment snapped to the same junction at both ends. The other 320
+yielded directed paths, with 228 for calibration and 92 later fragments
+covering 561.1 measured km for testing. The median temperature rose from
+5.0 °C to 21.5 °C between periods. Median absolute distance error was
+4.12%, and the p95 of the larger endpoint offset was 49.6 m.
+
+| Forecast on the 92 later fragments | Time MAE (min) | Time p95 coverage | Battery MAE (kWh) | Battery p95 coverage | Battery 99.9% coverage |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Constant measured rate per km | 3.85 | — | 0.249 | — | — |
+| Continental defaults | 2.93 | 65.2% | 0.303 | 84.8% | 90.2% |
+| Local multiplicative fit | 7.80 | 96.7% | 0.457 | 98.9% | 98.9% |
+
+Coverage counts fragments where observed minutes or kWh were at or
+below the predicted quantile. The default mean travel time beat the
+constant pace, and the constant energy rate beat the default energy
+model. The default p95 time covered only 60 of 92 fragments. Nine
+observations exceeded even the modeled 99.9% energy quantile.
+**Do not interpret the requested reliability as a measured safety rate.**
+
+Local scaling increased coverage at a substantial cost in mean accuracy.
+The ratio fit is sensitive to small denominators, including trips for
+which the shortest path poorly represents the drive. In the distance
+sensitivity check, 173 earlier and 69 later fragments remained. The mean
+time multiplier fell from 1.963 to 1.054. The default time and energy p95
+covered 69.6% and 89.9% of those 69 cases. We retained the full comparison
+and did not apply either local fit to other regions. See the
+[aggregate measurements and fitted parameters](../benchmarks/field.json).
+
 ## Reproduction
 
 The data source URLs, checksums and commit IDs are in
