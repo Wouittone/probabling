@@ -71,6 +71,9 @@ def test_index_reuse_integrity_and_metric_selection(tmp_path):
     with pytest.raises(ValueError, match="charging junction"):
         build(net, folder, 3, tables, 1, pinned=[20])
     indexed = Network(tmp_path, shortcuts=folder)
+    assert indexed.shortcuts.covers([12, 0, 6, 0])
+    assert not indexed.shortcuts.covers([0, 20])
+    assert not indexed.shortcuts.covers([0, len(net.coords)])
     for i, (_, table) in enumerate(tables, start=1):
         path = indexed.route(0, 1, table.copy())
         expected = indexed.route(0, 1, table, astar=False)

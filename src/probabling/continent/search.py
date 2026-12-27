@@ -335,7 +335,16 @@ class OrderedStops:
 
 class Corridor(OrderedStops):
     def __init__(
-        self, network, origin, path, driving, sites, budget=12.0, approaches=None
+        self,
+        network,
+        origin,
+        path,
+        driving,
+        sites,
+        budget=12.0,
+        approaches=None,
+        *,
+        options=None,
     ):
         self.network = network
         self.driving = driving
@@ -348,17 +357,18 @@ class Corridor(OrderedStops):
             summaries = driving.summarize(network.arcs[path], mode)
             self.prefix[mode] = np.vstack([np.zeros(6), summaries.cumsum(axis=0)])
         distance = self.prefix["normal"][:, KM]
-        options = (
-            _branches(network, self.vertices, sites, driving, budget)
-            if sites and len(path)
-            else []
-        )
+        if options is None:
+            options = (
+                _branches(network, self.vertices, sites, driving, budget)
+                if sites and len(path)
+                else []
+            )
         # Retain short access and high power options every few km. Short packs
         # get a finer grid. This bounds labels on long, dense corridors.
         # A site eliminated by the power/access ranking can still be a
         # good low-detour visit if plugging in is rarely necessary.
         self.nearby = tuple(b.station.node for _, b in options)
-        self.options = options if self.req.station_links else ()
+        self.options = options
         self.budget = budget
         self.available = len(options)
         self.branches = [Branch(None, 0, 0)]

@@ -1091,6 +1091,65 @@ def test_one_stop_keeps_stable_ties_and_late_batch_winners(simulate):
     assert stats == {"sites": 130, "options": 130}
     assert [b.station.node for _, b in plans] == [128, *range(11)]
 
+    # Keep DC leaders in their original order even if the mixed batch
+    # has enough faster AC options to fill the first twelve ranks.
+    d = Driving(Trip(battery=2, samples=128, ac_kw=19.2))
+    mixed = {
+        k: replace(station(k, 19.2), plug="j1772")
+        if k < 64 or k % 2
+        else station(k, 10)
+        for k in range(261)
+    }
+    mixed[258] = station(258, 12)
+    dc = {k: v for k, v in mixed.items() if not v.is_ac}
+    separate, _ = one_stop(net, 0, 1, d, dc, baseline, [])
+    shared = []
+    both, _ = one_stop(net, 0, 1, d, mixed, baseline, [], dc_finalists=shared)
+    assert all(leg.station.is_ac for _, leg in both[:12])
+    assert not both[-1][1].station.is_ac  # cheaper electricity after losses
+    assert separate[0][1].station.node == 258
+    assert [b.station for _, b in shared] == [b.station for _, b in separate]
+
+
+def test_reuse_station_roads_only_for_the_same_request_and_index(simulate):
+    from types import SimpleNamespace
+
+    from probabling.continent.planner import Planner
+
+    class Count(Line):
+        searches = 0
+
+        def access(self, *args):
+            self.searches += 1
+            return super().access(*args)
+
+        def approaches(self, *args):
+            self.searches += 1
+            return super().approaches(*args)
+
+        def departures(self, destination, sites, table, budget):
+            self.searches += 1
+            return {v: self.route(v, destination, table).arcs.tolist() for v in sites}
+
+    request = Trip(ac_kw=6.6, battery=3, samples=128)
+    net = Count([2, 4, 17], 50)
+    ac = replace(station(1, 6.6), plug="j1772")
+    sites = [ac, station(2)]
+    planner = Planner(net, sites)
+    result = planner.solve(0, 3, request)
+    assert net.searches == 5  # one corridor and four one-stop sweeps
+    assert result.diagnostics["dc_comparison"]["dc_score"] is not None
+    assert planner.solve(0, 3, request).diagnostics == result.diagnostics
+    assert net.searches == 10
+    net.searches = 0
+    net.shortcuts = SimpleNamespace(covers=lambda sites: False)
+    separate = Planner(net, sites).solve(0, 3, request)
+    assert net.searches == 10
+    assert result.diagnostics == separate.diagnostics
+    assert [ev["score"] for ev in result.alternatives] == [
+        ev["score"] for ev in separate.alternatives
+    ]
+
 
 def test_deadline_bound_at_extremes_and_against_binomial_tail(simulate):
     from math import comb

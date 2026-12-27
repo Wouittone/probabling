@@ -98,12 +98,16 @@ def _leaders(scores):
     return list(dict.fromkeys(indices))
 
 
-def one_stop(network, origin, destination, driving, sites, fastest, nearby):
+def one_stop(
+    network, origin, destination, driving, sites, fastest, nearby, *, dc_finalists=None
+):
     """Connect sites without requiring a return to the original road.
 
     A station off the fastest road can be reached from one direction and
     left in another. Four bounded sweeps avoid per-site shortest paths.
     Finalists are evaluated by the same simulator as all other candidates.
+    For a short drive, a separate screening of just the DC options can
+    share every road and score with the mixed-inventory search.
     """
     req = driving.req
     metric = driving.range_metric()
@@ -139,7 +143,21 @@ def one_stop(network, origin, destination, driving, sites, fastest, nearby):
     quick_out = network.departures(destination, inbound, driving.time, time_budget)
     q = (np.arange(32) + 0.5) * (req.reach / 32)
     draws = np.exp(req.energy_sigma * ndtri(q) - req.energy_sigma**2 / 2)
-    choices, estimates = [], []
+
+    def retain(pool, scores, pairs, indices=None):
+        # Every global finalist is a finalist within its own batch.
+        eligible = scores if indices is None else scores[indices]
+        for i in sorted(_leaders(eligible)):
+            j = i if indices is None else indices[i]
+            pool.append((scores[j], pairs[j]))
+
+    def select(pool):
+        if not pool:
+            return []
+        scores = np.stack([row for row, _ in pool])
+        return [pool[i][1] for i in _leaders(scores)]
+
+    finalists, dc = [], []
     used = count = 0
     for nodes in batched(inbound, 64):
         paths = (
@@ -160,15 +178,17 @@ def one_stop(network, origin, destination, driving, sites, fastest, nearby):
                 options.append((site, first, last))
         if options:
             scores, pairs = _screen(driving, options, draws)
-            # Every global finalist is a finalist within its own batch.
-            indices = sorted(_leaders(scores))
-            estimates.append(scores[indices])
-            choices.extend(pairs[i] for i in indices)
+            retain(finalists, scores, pairs)
+            if dc_finalists is not None:
+                # Preserve the traversal order even across batch boundaries.
+                keep = [i for i, (_, leg) in enumerate(pairs) if not leg.station.is_ac]
+                if keep:
+                    retain(dc, scores, pairs, keep)
             used += len(options)
             count += len(pairs)
-    if choices:
-        choices = [choices[i] for i in _leaders(np.vstack(estimates))]
-    return choices, {"sites": used, "options": count}
+    if dc_finalists is not None:
+        dc_finalists.extend(select(dc))
+    return select(finalists), {"sites": used, "options": count}
 
 
 def reconnect(network, origin, destination, driving, legs):

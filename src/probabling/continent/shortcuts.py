@@ -44,8 +44,18 @@ class ShortcutIndex:
             raise ValueError("Shortcuts belong to a different graph")
         topology = [self.read(name, np.uint32) for name in TOPOLOGY]
         self.engine = _load().Shortcuts(network.engine, *topology)
+        self.vertices = topology[0]  # sorted and validated by the native constructor
         self.weights = {}
         self.queries = 0
+
+    def covers(self, sites):
+        """Can a station sweep and all of its subsets use the same graph?"""
+        nodes = np.fromiter(sites, dtype=np.int64)
+        positions = np.searchsorted(self.vertices, nodes)
+        return bool(
+            np.all(positions < self.vertices.size)
+            and np.array_equal(self.vertices[positions], nodes)
+        )
 
     def read(self, name, dtype):
         array = np.load(self.directory / (name + ".npy"), mmap_mode="r")

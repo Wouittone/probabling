@@ -215,6 +215,14 @@ class Outcome:
         return data
 
 
+@dataclass
+class _DCPaths:
+    """Unpruned detours and one-stop finalists shared in one solve only."""
+
+    detours: dict = field(default_factory=dict)
+    finalists: list | None = None
+
+
 class Planner:
     """Reusable road workspace and station index. One request at a time."""
 
@@ -226,6 +234,7 @@ class Planner:
         # AFDC file is large enough to keep it out of ordinary DC requests.
         self._mixed = stations
         self.by_plug = {}
+        self._shareable = {}
 
     def station_records(self, req):
         if req.ac_connector is None:
@@ -251,6 +260,22 @@ class Planner:
         if not req.unavailable:
             self.by_plug[key] = selected
         return selected
+
+    def _dc_paths(self, req, sites):
+        if req.ac_kw is None or req.max_stops == 0 or req.unavailable:
+            return None
+        key = (req.connector, req.ac_connector)
+        if key not in self._shareable:
+            dc = self._sites(req, dc_only=True)
+            index = getattr(self.network, "shortcuts", None)
+            # Filtering must preserve tie order. A partially indexed
+            # inventory can switch routing engines, changing equal-cost paths.
+            self._shareable[key] = (
+                0 < len(dc) < len(sites)
+                and [node for node, s in sites.items() if not s.is_ac] == list(dc)
+                and (index is None or index.covers(sites))
+            )
+        return _DCPaths() if self._shareable[key] else None
 
     def plan(self, start, end, req):
         origin, first = self.network.snap(start)
@@ -305,8 +330,9 @@ class Planner:
             settled["avoid_tolls"] = avoid.settled
             paths["avoid_tolls"] = avoid.arcs
 
+        shared = None if diversion else self._dc_paths(req, sites)
         cache, counts, witness = self._candidates(
-            outcome, sim, paths, sites, approaches
+            outcome, sim, paths, sites, approaches, shared=shared
         )
         # AC stops widen the feasible set but can displace an earlier DC
         # proposal during pruning. Keep both inventories' candidates before
@@ -323,7 +349,14 @@ class Planner:
                 mixed_score = _best_score(cache)
                 control = Outcome(req, origin, destination)
                 other, _, _ = self._candidates(
-                    control, sim, paths, dc, approaches, dc_only=True, reuse=cache
+                    control,
+                    sim,
+                    paths,
+                    dc,
+                    approaches,
+                    dc_only=True,
+                    reuse=cache,
+                    shared=shared,
                 )
                 cache.update(other)
                 outcome.diagnostics["dc_comparison"] = {
@@ -363,7 +396,16 @@ class Planner:
         return outcome
 
     def _candidates(
-        self, outcome, sim, paths, sites, approaches, *, dc_only=False, reuse=None
+        self,
+        outcome,
+        sim,
+        paths,
+        sites,
+        approaches,
+        *,
+        dc_only=False,
+        reuse=None,
+        shared=None,
     ):
         """Generate plans for one station inventory using shared road routes."""
         n = self.network
@@ -423,9 +465,27 @@ class Planner:
             nearby = ()
             for budget in (12.0, 35.0):
                 for path in needs_charge:
+                    options = None
+                    if shared is not None:
+                        key = (budget, path.tobytes())
+                        if dc_only:
+                            options = shared.detours.pop(key, None)
                     corridor = Corridor(
-                        n, origin, path, driving, sites, budget, approaches
+                        n,
+                        origin,
+                        path,
+                        driving,
+                        sites,
+                        budget,
+                        approaches,
+                        options=options,
                     )
+                    if shared is not None and not dc_only:
+                        shared.detours[key] = [
+                            (rank, b)
+                            for rank, b in corridor.options
+                            if not b.station.is_ac
+                        ]
                     counts.append(
                         [budget, corridor.available, len(corridor.branches) - 2]
                     )
@@ -458,11 +518,27 @@ class Planner:
                 and refs["fastest_road"]["status"] == "range"
                 and hasattr(n, "departures")
             ):
-                proposals, stats = one_stop(
-                    n, origin, destination, driving, sites, refs["fastest_road"], nearby
-                )
-                if stats:
-                    outcome.diagnostics["one_stop"] = stats
+                fastest = refs["fastest_road"]
+                if dc_only and shared is not None and shared.finalists is not None:
+                    proposals = shared.finalists
+                else:
+                    dc_finalists = None
+                    if shared is not None and not dc_only and fastest["drive"] <= 60:
+                        # Longer drives use corridor sites. The DC pass can
+                        # require a different corridor budget in that case.
+                        dc_finalists = shared.finalists = []
+                    proposals, stats = one_stop(
+                        n,
+                        origin,
+                        destination,
+                        driving,
+                        sites,
+                        fastest,
+                        nearby,
+                        dc_finalists=dc_finalists,
+                    )
+                    if stats:
+                        outcome.diagnostics["one_stop"] = stats
                 for legs in proposals:
                     evaluate(legs)
 
