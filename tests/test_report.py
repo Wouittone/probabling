@@ -1,5 +1,6 @@
 """Portable report exports for one plan or an offline settings comparison."""
 
+import itertools
 import json
 from types import SimpleNamespace
 
@@ -121,3 +122,36 @@ def test_compare_uses_every_eligible_route_and_recomputes_tradeoffs(monkeypatch)
     rows[-1]["request"].update(mode="neutral", seed=10)
     with pytest.raises(ValueError, match="settings disagree"):
         share(rows)
+
+
+def test_offline_preview_requires_no_site_packages(tmp_path):
+    import csv
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    out = tmp_path / "offline.html"
+    script = Path("scripts/preview.py").resolve()
+    subprocess.run(
+        [sys.executable, "-I", "-S", script, "--out", out], cwd=tmp_path, check=True
+    )
+    data = extract(out)
+    assert data["places"] == ["San Francisco", "Los Angeles"]
+    with Path("benchmarks/north-america/demo.csv").open() as file:
+        for record, case in zip(csv.DictReader(file), data["variants"], strict=True):
+            req = case["request"]
+            assert req["curve"] == record["curve"]
+            assert req["vot"] == float(record["vot"])
+            assert req["max_stops"] == (
+                int(record["max_stops"]) if record["max_stops"] else None
+            )
+            assert case["status"] == record["status"]
+            if case["alternatives"]:
+                assert case["alternatives"][0]["score"] == pytest.approx(
+                    float(record["score"]), abs=1e-6
+                )
+            for option in case["alternatives"]:
+                paths = [data["paths"][leg["path"]] for leg in option["legs"]]
+                assert len(paths) == option["stops"] + 1
+                for a, b in itertools.pairwise(paths):
+                    assert a[-1] == b[0]

@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import gzip
 import hashlib
 import itertools
 import json
@@ -122,7 +123,8 @@ def share_options(records):
 
 def report(network, raw, output):
     records = share_options(raw)
-    render_variants(network, records, output / "compare.html")
+    payload = render_variants(network, records, output / "compare.html")
+    (output / "demo.json.gz").write_bytes(gzip.compress(payload.encode(), mtime=0))
     metrics = [
         "km",
         "minutes",

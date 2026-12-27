@@ -108,8 +108,9 @@ def render(network, outcome, output):
 
 
 def render_variants(network, cases, output):
+    """Render the report and return its portable, HTML-safe JSON payload."""
     validate_variants(cases)
-    _render(network, cases, output, interactive=True)
+    return _render(network, cases, output, interactive=True)
 
 
 def _render(network, cases, output, *, interactive):
@@ -155,4 +156,5 @@ def _render(network, cases, output, *, interactive):
         data, ensure_ascii=False, allow_nan=False, separators=(",", ":")
     ).replace("<", "\\u003c")
     output.parent.mkdir(exist_ok=True, parents=True)
-    output.write_text(template.replace("__JOURNEY__", raw))
+    output.write_text(template.replace("__JOURNEY__", raw), encoding="utf-8")
+    return raw

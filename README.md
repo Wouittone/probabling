@@ -9,6 +9,23 @@ with optional risk and arrival-deadline constraints.
 current limits, physical station access, outages or real battery reserves.
 Do not use these estimates for navigation or battery safety decisions.
 
+## Try the EV comparison offline
+
+From a checkout, run this command with Python 3. No package installation
+or map download is needed.
+
+```sh
+python3 scripts/preview.py
+```
+
+Open `artifacts/compare.html` in a browser. Switch vehicles, adjust the
+value of time and try a charging-stop limit for San Francisco to Los
+Angeles. The report ranks saved results from 64 queries and includes a
+charging-curve calculator. For example, on the ID.4, switching from
+€0.80/min to €2/min saves about 3.6 minutes for €3.21 more.
+[Reproduce the trips on the road network](docs/north-america.md#offline-settings-comparison)
+to change the endpoints or try other settings.
+
 ## North America
 
 [Build the road graph and run a trip](docs/north-america.md). The Python

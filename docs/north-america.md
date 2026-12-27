@@ -160,7 +160,12 @@ uv run --locked --group continent python scripts/continent/demo.py \
 Open `artifacts/demo/compare.html` while parked. No server, map download
 or browser network connection is needed to explore the generated file.
 Use `--from`, `--to` and `--caps` to build a different set of examples.
-`--report-only` regenerates the HTML and CSV from the saved `cases.json`.
+`--report-only` regenerates the HTML, CSV and compressed report data from
+the saved `cases.json`. To refresh the repository's offline example, copy
+`demo.csv` and `demo.json.gz` from the default run into
+`benchmarks/north-america/` together. Anyone with a checkout can then
+rebuild the page with `python3 scripts/preview.py`. That command needs only
+the Python standard library and writes `artifacts/compare.html`.
 The separate charging calculator only changes its own plug-time estimate.
 
 The demo saves each independent plan, then ranks every saved alternative
