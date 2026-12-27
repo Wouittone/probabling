@@ -121,6 +121,14 @@ def test_sensitivity_reconstructs_every_paired_contrast():
             assert key not in rows
             rows[key] = record
     assert len(indexed["default"]) == data["pairs"] * len(data["curves"])
+    with (root / "trips.csv").open() as file:
+        published = {
+            (r["id"], r["curve"]): {k: r[k] for k in sensitivity["FIELDS"]}
+            for r in csv.DictReader(file)
+        }
+    assert indexed["default"] == {
+        key: {"case": "default", **row} for key, row in published.items()
+    }
     for case, rows in indexed.items():
         result = sensitivity["contrast"](indexed["default"], rows)
         report = data["experiments"][case]

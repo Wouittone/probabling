@@ -141,8 +141,8 @@ a charging visit under the default. A positive change means more time.
 | Condition | Feasible of 140 | With charging | Changed stop count | Median kWh change | Median minutes added on default charging trips |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Default | 138 | 39 | 0 | 0% | 0 |
-| Flat terrain | 138 | 36 | 5 | −6.35% | −2.47 |
-| 62% charge acceptance | 138 | 39 | 7 | 0% | +7.78 |
+| Flat terrain | 138 | 36 | 5 | −6.31% | −2.30 |
+| 62% charge acceptance | 138 | 39 | 7 | 0% | +7.64 |
 | 17:00 departure | 138 | 39 | 4 | 0% | +3.03 |
 | Risk averse | 138 | 39 | 1 | 0% | 0 |
 | 20% higher demand and log SD of 0.12 | 134 | 53 | 40 | +20% | +20.07 |

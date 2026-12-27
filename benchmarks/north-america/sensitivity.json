@@ -97,25 +97,25 @@
       "paired": {
         "count": 138,
         "stop_count_changed": 5,
-        "median_kwh_change_pct": -6.3535,
+        "median_kwh_change_pct": -6.3112,
         "median_change": {
           "minutes": 0.0,
           "p95": 0.0,
           "pause": 0.0,
-          "euros": -0.5895,
-          "generalized": -0.8603
+          "euros": -0.6323,
+          "generalized": -0.8813
         }
       },
       "paired_with_default_charging": {
         "count": 39,
         "stop_count_changed": 5,
-        "median_kwh_change_pct": -2.7172,
+        "median_kwh_change_pct": -2.9813,
         "median_change": {
-          "minutes": -2.4737,
-          "p95": -2.6514,
-          "pause": -1.6641,
-          "euros": -1.1055,
-          "generalized": -3.6051
+          "minutes": -2.3036,
+          "p95": -2.3391,
+          "pause": -1.4418,
+          "euros": -1.0029,
+          "generalized": -3.1836
         }
       }
     },
@@ -147,11 +147,11 @@
         "stop_count_changed": 7,
         "median_kwh_change_pct": 0.0,
         "median_change": {
-          "minutes": 7.7798,
-          "p95": 9.2492,
-          "pause": 4.925,
+          "minutes": 7.6447,
+          "p95": 8.8548,
+          "pause": 4.6898,
           "euros": 0.0,
-          "generalized": 3.5447
+          "generalized": 3.4917
         }
       }
     },
@@ -252,19 +252,19 @@
           "minutes": 0.0,
           "p95": 0.0,
           "pause": 0.0,
-          "euros": 1.7117,
+          "euros": 1.6968,
           "generalized": 1.8351
         }
       },
       "paired_with_default_charging": {
         "count": 39,
         "stop_count_changed": 26,
-        "median_kwh_change_pct": 19.9217,
+        "median_kwh_change_pct": 19.8298,
         "median_change": {
           "minutes": 20.0677,
           "p95": 22.7599,
           "pause": 12.1578,
-          "euros": 7.2864,
+          "euros": 7.3126,
           "generalized": 23.3674
         }
       }
