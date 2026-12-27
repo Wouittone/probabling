@@ -34,6 +34,9 @@ each of the four vehicles in all 2,539 occupied one-degree cells. Select a
 cell to see the route outcome and the local speed-limit calibration.
 Choose a charging measure to explore how much of the network is within
 reach of a compatible DC charger at 3%, 20%, 80% or full charge.
+Select **Energy model comparison** to compare the Leaf and Model 3
+presets against [RouteE-Powertrain](benchmarks/north-america/routee/README.md)
+on the same roads at normal and eco speeds.
 The [continental results](benchmarks/north-america/README.md) include
 the whole-network checks, failed journeys, comparative scores and runtime.
 

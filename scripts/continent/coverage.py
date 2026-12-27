@@ -33,6 +33,61 @@ def metrics(row):
     ]
 
 
+def powertrains(folder, summary, cells):
+    """Compare two sets of model predictions on matching directed roads."""
+    root = folder / "routee"
+    if not (root / "energy.json").exists():
+        return None
+    meta = json.loads((root / "energy.json").read_bytes())
+    if (
+        meta["graph"] != summary["graph"]
+        or meta["terrain"] != summary["uses_terrain"]
+        or set(meta["profiles"]) != {"leaf", "model3"}
+    ):
+        raise ValueError("Energy comparison uses different inputs")
+
+    def rates(row):
+        dm = float(row["dm"])
+        if not dm > 0:
+            raise ValueError("Missing road distance in energy comparison")
+        values = {"km": dm / 10000}
+        for mode in ("normal", "eco"):
+            values[mode] = {
+                name: round(10_000_000 * float(row[f"{mode}_{name}_kwh"]) / dm, 4)
+                for name in ("planner", "routee", "absolute")
+            }
+            values[mode]["above"] = round(float(row[mode + "_above_dm"]) / dm, 8)
+        return values
+
+    results = {key: {} for key in cells}
+    profiles = meta["profiles"]
+    totals = {name: {} for name in profiles}
+    for row in read(root, "energy.csv"):
+        key, name = row.pop("id"), row.pop("curve")
+        if name not in profiles or key not in results or name in results[key]:
+            raise ValueError("Unexpected cell or profile in energy comparison")
+        results[key][name] = rates(row)
+        for field, value in row.items():
+            totals[name][field] = totals[name].get(field, 0) + float(value)
+    if any(
+        row.keys() != profiles.keys() or row["leaf"]["km"] != row["model3"]["km"]
+        for row in results.values()
+    ):
+        raise ValueError("Incomplete geographical energy comparison")
+    for name, profile in profiles.items():
+        if any(
+            not math.isclose(totals[name][k], value, rel_tol=1e-12, abs_tol=0.00005)
+            for k, value in profile["all"].items()
+        ):
+            raise ValueError("Energy totals disagree with the summary")
+    return {
+        "cells": results,
+        "all": {k: rates(v["all"]) for k, v in profiles.items()},
+        "reach": meta["reach"],
+        "hour": meta["hour"],
+    }
+
+
 def charging(folder, summary, cells):
     """Keep junction-only cells separate from the sampled journey grid."""
     if not (folder / "charger-access.json").exists():
@@ -212,6 +267,7 @@ def collect(folder, names=None):
         "cells": list(cells.values()),
         "limits": limits,
         "charging": charging(folder, summary, cells),
+        "energy": powertrains(folder, summary, cells),
         "curves": {c: names[c] for c in curves},
         "samples": summary["samples"],
         "arcs": graph.get("arcs"),

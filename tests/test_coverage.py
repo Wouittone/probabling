@@ -30,6 +30,60 @@ def test_offline_grid_preview_from_outside_checkout(tmp_path):
     assert data["cities"] and all(data["map"][k] for k in ("land", "lakes", "borders"))
     assert set(data["charging"]["cells"]) == set(data["limits"])
     assert "0/0" not in data["charging"]["cells"]
+    energy = data["energy"]
+    assert set(energy["cells"]) == set(data["limits"])
+    assert set(energy["all"]) == {"model3", "leaf"}
+    assert energy["reach"] == 0.999 and energy["hour"] == 12
+    for curve, total in energy["all"].items():
+        rows = [r[curve] for r in energy["cells"].values()]
+        assert sum(r["km"] for r in rows) == pytest.approx(total["km"])
+        for mode in ("normal", "eco"):
+            for name in ("planner", "routee", "absolute", "above"):
+                average = sum(r[mode][name] * r["km"] for r in rows) / total["km"]
+                assert average == pytest.approx(total[mode][name], abs=0.00011)
+
+
+def test_energy_comparison_uses_wh_per_km_and_requires_identical_inputs(tmp_path):
+    import csv
+
+    read = runpy.run_path("scripts/continent/coverage.py")["powertrains"]
+    summary = {"graph": {"arcs": 2}, "uses_terrain": True}
+    folder = tmp_path / "routee"
+    folder.mkdir()
+    counts = {"dm": 20_000}
+    for mode in ("normal", "eco"):
+        counts[mode + "_planner_kwh"] = 0.4
+        counts[mode + "_routee_kwh"] = 0.3
+        counts[mode + "_absolute_kwh"] = 0.18
+        counts[mode + "_above_dm"] = 5000
+    meta = {
+        "graph": summary["graph"],
+        "terrain": True,
+        "reach": 0.999,
+        "hour": 12,
+        "profiles": {c: {"all": counts} for c in ("leaf", "model3")},
+    }
+    (folder / "energy.json").write_text(json.dumps(meta))
+    with (folder / "energy.csv").open("w") as stream:
+        writer = csv.DictWriter(stream, ["id", "curve", *counts])
+        writer.writeheader()
+        for curve in meta["profiles"]:
+            writer.writerow({"id": "40/-82", "curve": curve, **counts})
+    data = read(tmp_path, summary, {"40/-82"})
+    assert data["cells"]["40/-82"]["leaf"]["eco"] == {
+        "planner": 200,
+        "routee": 150,
+        "absolute": 90,
+        "above": 0.25,
+    }
+    with pytest.raises(ValueError, match="Incomplete"):
+        read(tmp_path, summary, {"40/-82", "41/-82"})
+    with pytest.raises(ValueError, match="different inputs"):
+        read(tmp_path, {**summary, "uses_terrain": False}, {"40/-82"})
+    counts["dm"] += 1
+    (folder / "energy.json").write_text(json.dumps(meta))
+    with pytest.raises(ValueError, match="totals disagree"):
+        read(tmp_path, summary, {"40/-82"})
 
 
 def test_survey_keeps_one_way_sources_and_sinks_without_counting_unused_slots(

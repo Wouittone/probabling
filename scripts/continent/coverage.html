@@ -87,6 +87,10 @@ a{color:inherit}
 <option value="deviation_arcs">Links with 10 km reserved</option>
 </optgroup></select></label>
 <label id="vehiclePicker">Vehicle<select id="vehicle"></select></label>
+<label id="familyPicker" hidden>Vehicle family<select id="family">
+<option value="leaf">Nissan Leaf</option><option value="model3">Tesla Model 3</option></select></label>
+<label id="cruisePicker" hidden>Cruising policy<select id="cruise">
+<option value="normal">Normal speed</option><option value="eco">Eco speed</option></select></label>
 <label id="supplyPicker" hidden>Charger types<select id="supply">
 <option value="dc">DC only</option>
 <option value="ac">DC + Level 2</option></select></label>
@@ -103,6 +107,7 @@ a{color:inherit}
 </div>
 <div class="legend" id="journeyKey"><span><b style="color:#007361">●</b>No stop</span><span><b style="color:#2c57bc">◆</b>Charging</span><span><b style="color:#a0390f">×</b>No plan</span><span><b>○</b>Disconnected</span></div>
 <div class="legend" id="accessKey" hidden><span><b style="color:#007361">●</b>99% to 100%</span><span><b style="color:#2c57bc">◆</b>90% to &lt;99%</span><span><b style="color:#a0390f">×</b>Above 0%, below 90%</span><span><b>○</b>Zero</span></div>
+<div class="legend" id="energyKey" hidden><span><b style="color:#007361">●</b>Under 40 Wh/km</span><span><b style="color:#2c57bc">◆</b>40 to &lt;65</span><span><b>○</b>65 to &lt;90</span><span><b style="color:#a0390f">×</b>90 or more</span></div>
 </div>
 <aside class="panel">
 <div class="row"><h2 id="inspectTitle">Inspect a journey</h2></div>
@@ -143,6 +148,12 @@ if(survey){
  for(const option of $('measure').options){
   option.textContent=option.textContent.replace('10 km',survey.deviation_km+' km');
  }
+}else{
+ $('measure').querySelectorAll('optgroup').forEach(group=>group.remove());
+}
+if(data.energy){
+ $('measurePicker').hidden=false;
+ $('measure').add(new Option('Energy model comparison','energy'));
 }
 let cells=data.cells, measure='trip', mode='range', unit='', kinds=[], dots=[];
 const vehicles=Object.keys(data.curves), names={ioniq5:'Ioniq 5',leaf:'Leaf',model3:'Model 3',id4:'ID.4'};
@@ -212,12 +223,35 @@ function draw(){
  ctx.beginPath();ctx.arc(x,y,Math.max(8,size*2),0,Math.PI*2);
  ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle='#0a2630';ctx.lineWidth=2.5;ctx.stroke();
 }
-function table(columns,values){
+function table(columns,values,profiles=vehicles){
  $('columns').innerHTML=columns.map(label=>'<th>'+label+'</th>').join('');
- $('profiles').innerHTML=vehicles.map(car=>{
+ $('profiles').innerHTML=profiles.map(car=>{
   const cells=values(car).map(v=>'<td>'+v+'</td>').join('');
   return '<tr class="'+(car===vehicle?'active':'')+'"><td>'+names[car]+'</td>'+cells+'</tr>';
  }).join('');
+}
+function energyClass(c){
+ const gap=data.energy.cells[id(c)][vehicle][mode].absolute;
+ return gap<40?'direct':gap<65?'stop':gap<90?'island':'missing';
+}
+function inspectEnergy(c){
+ const rows=data.energy.cells[id(c)], summary=rows[vehicle], r=summary[mode];
+ $('selected').textContent=r.absolute.toFixed(1)+' Wh/km difference';
+ table(['Family','Planner','RouteE','Abs. gap'],car=>{
+  const row=rows[car][mode];
+  return [row.planner,row.routee,row.absolute].map(n=>n.toFixed(1));
+ },['leaf','model3']);
+ $('note').innerHTML='<b>'+summary.km.toLocaleString('en-US',{maximumFractionDigits:2})+' directed km · Wh/km</b>'+
+  'RouteE exceeds the planner’s '+pct(data.energy.reach)+' energy estimate on '+pct(r.above)+' of this cell’s road length. The models use different car versions.';
+}
+function energyInfo(){
+ const r=data.energy.all[vehicle][mode];
+ $('subtitle').textContent='Predicted battery use on the same roads at the same speeds. Both models estimate consumption.';
+ $('testLabel').textContent='Comparing vehicle families';
+ $('roadCheck').textContent=vehicle==='leaf'?'The planner uses a 40 kWh Leaf. RouteE uses a 2016 Leaf with a 24 kWh pack.':'The planner uses a Model 3 Long Range. RouteE uses the 2022 rear-wheel drive version.';
+ $('meaning').textContent='The map sums absolute differences on individual links and divides by directed distance. A higher estimate on one road cannot cancel a lower one elsewhere.';
+ $('scope').textContent='Above estimate is the share of directed km where RouteE predicts more energy than the planner’s '+pct(data.energy.reach)+' quantile. It does not measure a failure rate. Neither estimate uses live data.';
+ return [['Planner · Wh/km',r.planner.toFixed(1)],['RouteE · Wh/km',r.routee.toFixed(1)],['Abs. gap · Wh/km',r.absolute.toFixed(1)],['Above estimate',pct(r.above)]];
 }
 function inspectTrip(c){
  const rec=c[4][vehicle], kind=type(rec);
@@ -250,7 +284,9 @@ function inspect(i){
  const near=data.cities.map(([lon,lat,name])=>[Math.hypot((x-lon)*Math.cos(y*radians),y-lat)*111.2,name]).sort((a,b)=>a[0]-b[0])[0];
  const region=measure==='trip'?(c[2]==='arc'?'Single edge':'Local pair'):'1° grid cell';
  $('location').textContent=(near&&near[0]<90?'Near '+near[1]+' · ':'')+region;
- if(measure==='trip')inspectTrip(c);else inspectAccess(c);
+ if(measure==='trip')inspectTrip(c);
+ else if(measure==='energy')inspectEnergy(c);
+ else inspectAccess(c);
  const fit=data.limits[id(c)];
  $('calibration').textContent=fit?('Speed limits · '+num(fit[0])+' training links, '+num(fit[1])+' held out and '+num(fit[2])+' unknown. '+(fit[1]?'Mean absolute error '+fit[3]+' km/h. Assumed caps exceeded posted limits on '+fit[4]+'% of held-out links.':'No local holdout available.')):'';
  draw();
@@ -276,15 +312,17 @@ function accessInfo(){
   (survey.hvac_kw?' The '+survey.hvac_kw+' kW load applies during modeled driving. Battery capacity and charger power stay fixed.':'');
 }
 function update(){
- vehicle=$('vehicle').value;
- mode=$('speed').value;
- const journey=measure==='trip';
- kinds=cells.map(c=>journey?type(c[4][vehicle]):fractionClass(share(c,vehicle,mode)));
+ const journey=measure==='trip', energy=measure==='energy';
+ vehicle=$(energy?'family':'vehicle').value;
+ mode=$(energy?'cruise':'speed').value;
+ kinds=energy?cells.map(energyClass):cells.map(c=>journey?type(c[4][vehicle]):fractionClass(share(c,vehicle,mode)));
  const count=t=>kinds.filter(k=>k===t).length;
  const ok=count('direct')+count('stop'), missing=kinds.length-ok;
  let figures;
  if(journey){
   figures=[['Cells tested',num(cells.length)],['Feasible plans',num(ok)],['With charging',num(count('stop'))],['No plan',num(missing)]];
+ }else if(energy){
+  figures=energyInfo();
  }else{
   const sum=(field,source=survey)=>cells.reduce((n,c)=>n+countIn(c,vehicle,mode,field,source),0);
   const total=sum(unit), valid=sum(measure);
@@ -304,31 +342,38 @@ function setup(){
  const keep=id(cells[selected]);
  const previous=measure;
  measure=$('measure').value;
- const journey=measure==='trip';
- inventory=!journey&&$('supply').value==='ac'?data.charging.ac:data.charging;
- survey=!journey&&$('cabin').value==='heating'&&inventory.heating?inventory.heating:inventory;
+ const journey=measure==='trip', energy=measure==='energy', access=!journey&&!energy;
+ if(energy&&previous!=='energy'&&data.energy.all[vehicle])$('family').value=vehicle;
+ inventory=access&&$('supply').value==='ac'?data.charging.ac:data.charging;
+ survey=access&&$('cabin').value==='heating'&&inventory.heating?inventory.heating:inventory;
  dc=survey===inventory?data.charging:data.charging.heating;
- const nextUnit=measure.startsWith('reach')?'junctions':measure.endsWith('_dm')?'dm':'arcs';
- if(!dots.length||journey!==(previous==='trip')||unit!==nextUnit){
+ const nextUnit=access?(measure.startsWith('reach')?'junctions':measure.endsWith('_dm')?'dm':'arcs'):measure;
+ if(!dots.length||unit!==nextUnit){
   unit=nextUnit;
-  cells=journey?data.cells:allCells.filter(c=>countIn(c,vehicles[0],'normal',unit)>0);
+  cells=access?allCells.filter(c=>countIn(c,vehicles[0],'normal',unit)>0):data.cells;
   selected=Math.max(0,cells.findIndex(c=>id(c)===keep));
   dots=cells.map(([y,x])=>project(x+.5,y+.5));
   $('cell').replaceChildren(...cells.map((c,i)=>new Option(where(c)+(journey?' · '+(c[2]==='arc'?'edge':'pair'):''),i)));
  }
- $('speedPicker').hidden=journey;
- $('supplyPicker').hidden=journey||!data.charging?.ac;
- $('cabinPicker').hidden=journey||!inventory?.heating;
+ $('vehiclePicker').hidden=energy;
+ $('familyPicker').hidden=!energy;
+ $('cruisePicker').hidden=!energy;
+ $('speedPicker').hidden=!access;
+ $('supplyPicker').hidden=!access||!data.charging?.ac;
+ $('cabinPicker').hidden=!access||!inventory?.heating;
  $('journeyKey').hidden=!journey;
- $('accessKey').hidden=journey;
- $('inspectTitle').textContent=journey?'Inspect a journey':'Inspect charger access';
- $('charge').textContent=journey?'Next charging trip':'Next ≥90%';
- $('next').textContent=journey?'Next failure':'Next below 90%';
+ $('accessKey').hidden=!access;
+ $('energyKey').hidden=!energy;
+ $('inspectTitle').textContent=journey?'Inspect a journey':energy?'Inspect energy use':'Inspect charger access';
+ $('charge').textContent=journey?'Next charging trip':energy?'Next gap <65':'Next ≥90%';
+ $('next').textContent=journey?'Next failure':energy?'Next gap ≥65':'Next below 90%';
  if(journey)tripInfo();
  update();
 }
 for(const [k,name] of Object.entries(data.curves))$('vehicle').add(new Option(name,k));
 $('vehicle').onchange=update;
+$('family').onchange=update;
+$('cruise').onchange=update;
 $('speed').onchange=update;
 $('supply').onchange=setup;
 $('cabin').onchange=setup;
