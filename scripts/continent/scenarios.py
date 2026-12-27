@@ -39,6 +39,23 @@ CASES = {
     "vancouver": "--from 49.2827,-123.1207 --to 51.0447,-114.0719 --curve leaf",
 }
 
+COAST = "--from 37.7749,-122.4194 --to 40.7128,-74.006 --curve leaf"
+VEGAS = "--from 36.1699,-115.1398 --to 40.7608,-111.8910 --curve leaf"
+LEAF_CASES = {
+    "leaf-coast-41": COAST + " --max-stops 41",
+    "leaf-coast-42": COAST + " --max-stops 42",
+    **{
+        name + suffix: command + flags
+        for name, command in (("vegas", VEGAS), ("leaf-coast", COAST))
+        for suffix, flags in (
+            ("", ""),
+            ("-ac", " --ac-kw 6.6"),
+            ("-eco", " --eco-kmh 80"),
+            ("-both", " --ac-kw 6.6 --eco-kmh 80"),
+        )
+    },
+}
+
 
 def summarize(outcome):
     info = {"status": outcome.status}
@@ -93,7 +110,7 @@ def solve(planner, options):
     return result
 
 
-def run(graph, output, landmarks, reports):
+def run(graph, output, landmarks, reports, *, leaf=False):
     network = Network(graph, landmarks=landmarks)
     planner = Planner(network)
     data = {
@@ -105,9 +122,26 @@ def run(graph, output, landmarks, reports):
         "examples": {},
     }
     output.mkdir(exist_ok=True, parents=True)
-    for name, options in CASES.items():
+    if leaf:
+        data["stations_ac_sha256"] = hashlib.sha256(
+            (graph / "stations-ac.json").read_bytes()
+        ).hexdigest()
+    for name, options in (LEAF_CASES if leaf else CASES).items():
         outcome = solve(planner, options)
         info = summarize(outcome)
+        if leaf and outcome.baselines:
+            info["road_km"] = round(outcome.baselines["fastest_road"]["km"], 6)
+            if outcome.alternatives:
+                ev = outcome.alternatives[0]
+                ac = [
+                    leg["station"]
+                    for leg in ev["legs"][1:]
+                    if leg["station"]["connector"] == outcome.request.ac_connector
+                ]
+                info["ac_stops"] = len(ac)
+                info["ac_minutes"] = round(sum(s["minutes"] for s in ac), 6)
+                info["kwh"] = round(ev["kwh"], 6)
+                info["charge"] = round(ev["charge"], 6)
         data["examples"][name] = {"options": options, **info}
         print(name, info["status"], info.get("stops"), flush=True)
         if reports:
@@ -119,9 +153,8 @@ def run(graph, output, landmarks, reports):
             )
             if outcome.alternatives:
                 render(network, outcome, output / (name + ".html"))
-    (output / "scenarios.json").write_text(
-        json.dumps(data, indent=2, allow_nan=False) + "\n"
-    )
+    filename = "leaf-cases.json" if leaf else "scenarios.json"
+    (output / filename).write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
 
 
 if __name__ == "__main__":
@@ -132,5 +165,10 @@ if __name__ == "__main__":
     p.add_argument(
         "--reports", action="store_true", help="also export HTML and JSON per example"
     )
+    p.add_argument(
+        "--leaf",
+        action="store_true",
+        help="run the extended stop-limit, AC and eco cases on a 36 kWh Leaf",
+    )
     args = p.parse_args()
-    run(args.graph, args.output, args.landmarks, args.reports)
+    run(args.graph, args.output, args.landmarks, args.reports, leaf=args.leaf)
