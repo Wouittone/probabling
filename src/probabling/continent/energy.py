@@ -1,0 +1,91 @@
+"""Joint battery reachability conditional on spatially varying road demand."""
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+from scipy.optimize import brentq
+from scipy.special import ndtr, ndtri
+
+
+def moments(demand, sigma):
+    """Mean and SD of D × X, where log X is N(−σ²/2, σ²), independent of D."""
+    mean = float(np.mean(demand))
+    var = float(np.var(demand))
+    return mean, math.sqrt(var + (mean * mean + var) * math.expm1(sigma**2))
+
+
+def limit(target, demand):
+    """Largest residual multiplier that the given inventory can cover."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(demand > 0, np.divide(target, demand), np.inf)
+
+
+def cdf(cutoff, sigma):
+    """Conditional survival probability of an energy budget in each scenario."""
+    with np.errstate(divide="ignore"):
+        return ndtr((np.log(cutoff) + 0.5 * sigma**2) / sigma)
+
+
+def probability(cutoff, sigma):
+    return float(np.mean(cdf(cutoff, sigma)))
+
+
+def standard_error(values):
+    """Monte Carlo SE across independent conditions, separate from trip SD."""
+    return (
+        float(np.std(values, ddof=1) / math.sqrt(len(values)))
+        if len(values) > 1
+        else None
+    )
+
+
+def quantile(demand, sigma, q):
+    """Standalone kWh needed to cover a leg with probability q."""
+    upper = float(np.max(demand)) * math.exp(sigma * ndtri(q) - 0.5 * sigma**2)
+    if upper == 0:
+        return 0.0
+
+    def residual(kwh):
+        return probability(limit(kwh, demand), sigma) - q
+
+    if residual(0) >= 0:
+        return 0.0
+    if residual(upper) <= 0:
+        return upper
+    return brentq(residual, 0, upper, xtol=1e-10)
+
+
+@dataclass(frozen=True)
+class Inventory:
+    """For each past departure, retain its floor and demand since then.
+
+    All bounds apply pointwise to each weather scenario. The shared
+    residual X can be integrated out exactly even when inventory carries
+    through several visits. 'arrival' excludes the diversion allowance,
+    'safe' requires that allowance at every arrival along the way.
+    """
+
+    stocks: tuple = ()
+    arrival: float | np.ndarray = math.inf
+    safe: float | np.ndarray = math.inf
+    leg: float | np.ndarray = math.inf
+
+    def advance(self, target, demand, extra=0.0):
+        stocks = tuple((kwh, used + demand) for kwh, used in self.stocks) + (
+            (target, demand),
+        )
+
+        def bound(reserve):
+            return np.maximum.reduce(
+                [limit(kwh, used + reserve) for kwh, used in stocks]
+            )
+
+        arrival = bound(0)
+        safe = bound(extra) if extra else arrival
+        return Inventory(
+            stocks,
+            np.minimum(self.arrival, arrival),
+            np.minimum(self.safe, safe),
+            safe,
+        )
